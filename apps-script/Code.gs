@@ -1,6 +1,7 @@
 /**
  * 數位發展部 需求申請單 後端（Google Apps Script）
  * 資料存在這份試算表的「需求」工作表。設定方式見 admin.html「需求統整」頁的說明。
+ * LINE 機器人在 Line.gs；LINE 的金鑰放「專案設定 → 指令碼屬性」的 LINE_TOKEN。
  *
  * ▼▼▼ 只需要改這一段 ▼▼▼
  */
@@ -23,8 +24,10 @@ function doGet() { return out({ ok: true, service: 'dd-requests' }); }
 function doPost(e) {
   let req;
   try { req = JSON.parse(e.postData.contents); } catch (err) { return out({ ok: false, error: '格式錯誤' }); }
+  if (Array.isArray(req.events)) { if (typeof lineWebhook === 'function') lineWebhook(req); return out({ ok: true }); }
   try {
     if (req.action === 'submit') return out(submit(req));
+    if (req.action === 'track') return out(track(req));
     const me = auth(req.pin);
     if (req.action === 'login') return out({ ok: true, name: me.name, role: me.role });
     if (req.action === 'list') return out({ ok: true, items: readAll(), me: { name: me.name, role: me.role } });
@@ -65,6 +68,7 @@ function submit(req) {
   const s = d.summary || {};
   if (!s.title || !s.name || !s.dept) throw new Error('缺少必填資料');
   const lock = LockService.getScriptLock(); lock.waitLock(20000);
+  let rec;
   try {
     const sh = sheet();
     const now = new Date();
@@ -75,25 +79,53 @@ function submit(req) {
     const head = prefix + ym + '-';
     const n = ids.filter(x => x.indexOf(head) === 0).length + 1;
     const id = head + String(n).padStart(3, '0');
-    const rec = {
-      id: id, created: now.toISOString(), updated: now.toISOString(), status: '待主管審核',
+    rec = {
+      id: id, code: newCode(), watchers: [], created: now.toISOString(), updated: now.toISOString(), status: '待主管審核',
       summary: clip(s), fields: (d.fields || []).slice(0, 80).map(f => ({ id: String(f.id).slice(0, 40), label: String(f.label).slice(0, 120), value: clipVal(f.value), long: !!f.long })),
       review: null, plan: null, log: [{ at: now.toISOString(), by: s.name, action: '送出申請' }]
     };
     sh.appendRow(row(rec));
-    mail(NOTIFY.approver, '【待審核】' + id + ' ' + s.title, s.dept + ' ' + s.name + ' 提出需求：' + s.title + '\n優先等級：' + (s.pri || '') + '\n請到後台審核。');
-    return { ok: true, id: id };
   } finally { lock.releaseLock(); }
+  mail(NOTIFY.approver, '【待審核】' + rec.id + ' ' + s.title, s.dept + ' ' + s.name + ' 提出需求：' + s.title + '\n優先等級：' + (s.pri || '') + '\n請到後台審核。');
+  if (typeof lineNotify === 'function') lineNotify(rec, 'submit');
+  return { ok: true, id: rec.id, code: rec.code };
 }
 
-/* ---------- 更新（主管、數位發展部） ---------- */
-function update(me, req) {
+/* ---------- 查進度（任何人，要單號＋申請人姓名） ---------- */
+function track(req) {
+  const cache = CacheService.getScriptCache();
+  const fails = +(cache.get('tfails') || 0);
+  if (fails >= 30) throw new Error('查詢太多次，請 10 分鐘後再試');
+  const id = normId(req.id), name = half(req.name).trim();
+  const sh = sheet(), r = id ? findRow(sh, id) : 0;
+  const rec = r ? JSON.parse(sh.getRange(r, COLS.length).getValue()) : null;
+  if (!rec || !name || half((rec.summary || {}).name).trim() !== name) {
+    cache.put('tfails', String(fails + 1), 600);
+    throw new Error('查不到，請確認單號和申請人姓名');
+  }
+  return { ok: true, item: publicView(rec) };
+}
+function publicView(rec) {
+  const s = rec.summary || {}, rv = rec.review, p = rec.plan;
+  return {
+    id: rec.id, code: rec.code || '', status: rec.status, created: rec.created, updated: rec.updated,
+    title: s.title || '', dept: s.dept || '', name: s.name || '', pri: s.pri || '', due: s.due || '',
+    review: rv ? { result: rv.result, at: rv.at, note: rv.result === '退回' ? rv.note : '' } : null,
+    plan: p ? { owner: p.owner, start: p.start, end: p.end } : null,
+    log: (rec.log || []).map(l => ({ at: l.at, by: l.by, action: l.action }))
+  };
+}
+
+/* ---------- 更新（主管、數位發展部）；dry＝只檢查不寫入 ---------- */
+function update(me, req, dry) {
   const lock = LockService.getScriptLock(); lock.waitLock(20000);
+  const fx = [];
+  let rec;
   try {
     const sh = sheet();
     const r = findRow(sh, req.id);
     if (!r) throw new Error('找不到這張單');
-    const rec = JSON.parse(sh.getRange(r, COLS.length).getValue());
+    rec = JSON.parse(sh.getRange(r, COLS.length).getValue());
     const p = req.payload || {};
     const now = new Date().toISOString();
     const note = String(p.note || '').slice(0, 2000);
@@ -106,7 +138,7 @@ function update(me, req) {
         rec.status = '已核准'; rec.review = { by: me.name, at: now, result: '核准', note: note };
         if (p.pri) rec.summary.pri = String(p.pri).slice(0, 20);
         log('核准' + (p.pri ? '（優先等級：' + rec.summary.pri + '）' : ''));
-        mail(NOTIFY.executor, '【已核准】' + rec.id + ' ' + rec.summary.title, me.name + ' 已核准，請排程。' + (note ? '\n備註：' + note : ''));
+        fx.push(() => mail(NOTIFY.executor, '【已核准】' + rec.id + ' ' + rec.summary.title, me.name + ' 已核准，請排程。' + (note ? '\n備註：' + note : '')));
         break;
       case 'reject':
         if (me.role !== 'approver') throw new Error('只有主管可以退回');
@@ -134,10 +166,13 @@ function update(me, req) {
         break;
       default: throw new Error('未知的操作');
     }
+    if (dry) return { ok: true, item: rec };
     rec.updated = now;
     sh.getRange(r, 1, 1, COLS.length).setValues([row(rec)]);
-    return { ok: true, item: rec };
   } finally { lock.releaseLock(); }
+  fx.forEach(f => f());
+  if (typeof lineNotify === 'function') lineNotify(rec, req.op);
+  return { ok: true, item: rec };
 }
 
 /* ---------- 工具 ---------- */
@@ -161,4 +196,7 @@ function row(r) {
 }
 function clip(o) { const r = {}; Object.keys(o || {}).slice(0, 20).forEach(k => r[k] = clipVal(o[k])); return r; }
 function clipVal(v) { if (Array.isArray(v)) return v.slice(0, 30).map(x => String(x).slice(0, 200)); if (typeof v === 'boolean') return v; return String(v == null ? '' : v).slice(0, 5000); }
+function half(s) { return String(s == null ? '' : s).replace(/[！-～]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)).replace(/　/g, ' '); }
+function normId(s) { return half(s).trim().toUpperCase(); }
+function newCode() { const A = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; let s = ''; for (let i = 0; i < 4; i++) s += A.charAt(Math.floor(Math.random() * A.length)); return s; }
 function mail(to, subject, body) { if (!to) return; try { MailApp.sendEmail(to, subject, body); } catch (e) { } }

@@ -232,7 +232,7 @@
   function pPublish(){
     const p = pubCfg();
     return '<h2>發布設定</h2><p class="desc">按「發布」會把設定寫回 GitHub，大約 1 分鐘後申請單網站更新。</p>' +
-      '<div class="card"><div class="row">' + inp('backend.url','後端網址',{full:1,hint:'Google Apps Script 部署後的網頁應用程式網址；設定步驟見「需求統整」頁。留空＝同仁無法送出申請',ph:'https://script.google.com/macros/s/…/exec'}) + '</div></div>' +
+      '<div class="card"><div class="row">' + inp('backend.url','後端網址',{full:1,hint:'Google Apps Script 部署後的網頁應用程式網址；設定步驟見「需求統整」頁。留空＝同仁無法送出申請',ph:'https://script.google.com/macros/s/…/exec'}) + inp('backend.lineId','LINE 官方帳號 ID',{full:1,hint:'有填，送出後會出現「用 LINE 收通知」',ph:'@123abcde'}) + '</div></div>' +
       '<div class="card"><div class="row">' +
       '<div class="fld full"><label class="lbl">GitHub 權杖<span class="hint">只存在這台電腦的瀏覽器，不會放進網站</span></label><input type="password" id="pToken" value="' + esc(p.token) + '" autocomplete="off" placeholder="github_pat_…"></div>' +
       '<div class="fld"><label class="lbl">倉庫</label><input type="text" id="pRepo" value="' + esc(p.repo) + '"></div>' +

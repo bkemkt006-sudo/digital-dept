@@ -26,7 +26,7 @@
   const today = () => { const d=new Date(); return d.getFullYear()+'/'+pad(d.getMonth()+1)+'/'+pad(d.getDate()); };
   const OTHER = '__other__';
   const DRAFT = 'dd-draft-v2';
-  let C, FIELDS = [], lastNo = '';
+  let C, FIELDS = [], lastNo = '', lastCode = '';
 
   /* ---------- 載入設定：?preview 讀後台暫存，否則讀 form.json ---------- */
   async function loadConfig(){
@@ -418,8 +418,8 @@
       '<div class="actions"><button type="submit" class="primary" id="submitBtn">送出申請</button><button type="button" id="printBlank">列印空白紙本</button><button type="button" class="ghost" id="clear">清空重填</button></div>' +
       '</form>' +
       '<section class="card" id="result" hidden><h2 class="sec-h"><span class="idx">OK</span>申請完成</h2>' +
-      '<div class="ticket"><span>申請單號 <b id="tno"></b></span><span>申請日期 <b id="tdate"></b></span></div>' +
-      '<div class="actions"><button type="button" id="print">列印／存 PDF</button><button type="button" class="ghost" id="edit">再填一張</button></div></section>';
+      '<div class="ticket"><span>申請單號 <b id="tno"></b></span><span>申請日期 <b id="tdate"></b></span><span>驗證碼 <b id="tcode"></b></span></div>' +
+      '<div class="actions">' + ((C.backend||{}).lineId ? '<button type="button" class="primary" id="lineBind">用 LINE 收通知</button>' : '') + '<button type="button" id="trackBtn">查進度</button><button type="button" id="print">列印／存 PDF</button><button type="button" class="ghost" id="edit">再填一張</button></div></section>';
   }
 
   /* ---------- 部門、申請人、主管連動 ---------- */
@@ -551,7 +551,7 @@
       const r = await fetch(api(), { method:'POST', body: JSON.stringify(body), signal: ctl.signal });
       const j = await r.json();
       if(!j.ok) throw new Error(j.error || '送出失敗');
-      return j.id;
+      return j;
     } finally { clearTimeout(t); }
   }
   function bind(){
@@ -567,10 +567,11 @@
       if(sb.disabled) return;
       if(!api()){ toast('系統尚未接上，請聯絡數位發展部'); return; }
       sb.disabled = true; sb.classList.add('loading'); sb.textContent = '送出中…';
-      try{ lastNo = await send(o); }
+      try{ const j = await send(o); lastNo = j.id; lastCode = j.code || ''; }
       catch(err){ toast('送出失敗：' + (err.name === 'AbortError' ? '連線逾時' : err.message) + '，請再按一次送出'); return; }
       finally{ sb.disabled = false; sb.classList.remove('loading'); sb.textContent = '送出申請'; }
-      try{ localStorage.removeItem(DRAFT); }catch(_){}
+      try{ localStorage.removeItem(DRAFT); localStorage.setItem('dd-name', summary(o).name); }catch(_){}
+      $('tcode').textContent = lastCode;
       $('tdate').textContent = today();
       buildSheet(o);
       form.hidden = true; $('result').hidden = false;
@@ -582,6 +583,8 @@
       $('result').hidden = true; form.hidden = false; buildSheet(null); form.scrollIntoView();
     };
     $('print').onclick = () => window.print();
+    $('trackBtn').onclick = () => { location.href = 'track.html?id=' + encodeURIComponent(lastNo); };
+    if($('lineBind')) $('lineBind').onclick = () => window.open('https://line.me/R/oaMessage/' + encodeURIComponent(C.backend.lineId.trim()) + '/?' + encodeURIComponent('綁定 ' + lastNo + ' ' + lastCode), '_blank', 'noopener');
     $('printBlank').onclick = () => { buildSheet(null); window.print(); };
     let armed = null;
     $('clear').onclick = () => {
