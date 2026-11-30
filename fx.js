@@ -28,7 +28,7 @@
     function refresh(){
       const o = sel.options[IDX.get.call(sel)];
       const v = btn.querySelector('.cs-val');
-      v.textContent = o ? o.textContent : '';
+      v.innerHTML = o ? esc(o.textContent) + (o.dataset.tag ? '<em class="cs-tag">' + esc(o.dataset.tag) + '</em>' : '') : '';
       btn.classList.toggle('placeholder', !o || o.value === '');
       btn.disabled = sel.disabled;
       wrap.classList.toggle('bad', sel.classList.contains('bad'));
@@ -36,8 +36,8 @@
     }
     function build(filter){
       const q = (filter || '').trim().toLowerCase();
-      items = opts().filter(o => !q || o.textContent.toLowerCase().includes(q));
-      list.innerHTML = items.length ? items.map((o,i) => '<li role="option" id="' + id + '-o' + i + '" data-i="' + i + '" aria-selected="' + (o.selected) + '" class="' + (o.value === '' ? 'ph ' : '') + (o.selected ? 'sel' : '') + '" style="--d:' + Math.min(i, 12) * 22 + 'ms"><span>' + esc(o.textContent) + '</span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></li>').join('')
+      items = opts().filter(o => !q || (o.textContent + ' ' + (o.dataset.tag || '')).toLowerCase().includes(q));
+      list.innerHTML = items.length ? items.map((o,i) => '<li role="option" id="' + id + '-o' + i + '" data-i="' + i + '" aria-selected="' + (o.selected) + '" class="' + (o.value === '' ? 'ph ' : '') + (o.selected ? 'sel' : '') + '" style="--d:' + Math.min(i, 12) * 22 + 'ms"><span>' + esc(o.textContent) + (o.dataset.tag ? '<em class="cs-tag">' + esc(o.dataset.tag) + '</em>' : '') + '</span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></li>').join('')
         : '<li class="cs-empty">找不到符合的選項</li>';
       setActive(Math.max(0, items.findIndex(o => o.selected)));
     }

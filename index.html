@@ -110,6 +110,12 @@
   }
 
   /* ---------- 部門、申請人、主管連動 ---------- */
+  const RANK = ['董事長','總經理','總監','副總','協理','經理','副理'];
+  function sortPeople(d){
+    const t = d.titles || {}, m = (d.members || []).filter(Boolean);
+    const r = p => { if(!t[p]) return 999; const i = RANK.indexOf(t[p]); return i < 0 ? 900 : i; };
+    return m.map((p,i) => [p,i]).sort((a,b) => r(a[0]) - r(b[0]) || a[1] - b[1]).map(x => x[0]);
+  }
   function fieldByType(t){ return FIELDS.find(f => f.type === t); }
   function syncOrg(keepPerson){
     const fd = fieldByType('department'), fp = fieldByType('applicant'), fm = fieldByType('manager');
@@ -117,9 +123,10 @@
     const d = deptOf($(fd.id).value);
     if(fp){
       const sel = $(fp.id), prev = keepPerson != null ? keepPerson : sel.value;
-      const people = d ? (d.members || []).filter(Boolean) : [];
+      const people = d ? sortPeople(d) : [];
+      const tt = d ? (d.titles || {}) : {};
       sel.innerHTML = '<option value="">' + (d ? '請選擇申請人' : '請先選部門') + '</option>' +
-        people.map(p => '<option>' + esc(p) + '</option>').join('') + (d ? '<option value="' + OTHER + '">其他（自行輸入）</option>' : '');
+        people.map(p => '<option' + (tt[p] ? ' data-tag="' + esc(tt[p]) + '"' : '') + '>' + esc(p) + '</option>').join('') + (d ? '<option value="' + OTHER + '">其他（自行輸入）</option>' : '');
       sel.disabled = !d;
       if(prev && people.includes(prev)) sel.value = prev;
       else if(prev && prev !== OTHER && d){ sel.value = OTHER; $(fp.id + '-other').value = prev; }
