@@ -100,7 +100,7 @@
 (function(){
   const $ = id => document.getElementById(id);
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  const DRAFT = 'dd-admin-draft', PUB = 'dd-admin-publish';
+  const DRAFT = 'dd-admin-draft', BASE = 'dd-admin-draft-base', PUB = 'dd-admin-publish';
   const TYPES = [
     ['text','單行文字'],['textarea','多行文字'],['select','下拉選單'],['radio','單選（按鈕）'],['cards','單選（卡片＋說明）'],
     ['checkbox','複選'],['date','日期'],['priority','優先等級（用流程頁的設定）'],['confirm','確認勾選'],
@@ -117,7 +117,7 @@
   function touch(rerender){
     const s = JSON.stringify(C);
     $('dirty').hidden = s === REMOTE;
-    if(s === REMOTE) store.del(DRAFT); else store.set(DRAFT, s);
+    if(s === REMOTE){ store.del(DRAFT); store.del(BASE); } else { store.set(DRAFT, s); if(!store.get(BASE)) store.set(BASE, REMOTE); }
     if(rerender) render();
   }
   function getPath(p){ return p.split('.').reduce((o,k) => o == null ? o : o[k], C); }
@@ -184,8 +184,7 @@
         '</button>').join('') +
       '</div></div>' +
       '<div class="card"><div class="row">' + inp('meta.org','單位名稱',{hint:'頁首小字'}) + inp('meta.title','表單名稱') + inp('meta.subtitle','副標題',{full:1}) +
-      inp('meta.intro','說明文字',{full:1,area:1}) + inp('meta.numberPrefix','單號開頭',{hint:'例 DD → DD261201-0930'}) + inp('meta.footer','頁尾文字') +
-      inp('meta.sendHint','產生內容後的提示',{full:1,area:1,rows:2}) + '</div></div>' +
+      inp('meta.intro','說明文字',{full:1,area:1}) + inp('meta.numberPrefix','單號開頭',{hint:'例 DD → DD2611-001'}) + inp('meta.footer','頁尾文字') + '</div></div>' +
       '<div class="card"><h3 style="margin:0 0 10px;font-size:16px">頁首標籤</h3>' + strList('meta.badges','例：2026.12.01 起受理') + '</div>';
   }
   function pFlow(){
@@ -233,7 +232,7 @@
   function pPublish(){
     const p = pubCfg();
     return '<h2>發布設定</h2><p class="desc">按「發布」會把設定寫回 GitHub，大約 1 分鐘後申請單網站更新。</p>' +
-      '<div class="card"><div class="row">' + inp('backend.url','後端網址',{full:1,hint:'Google Apps Script 部署後的網頁應用程式網址；設定步驟見「需求統整」頁。留空＝同仁只能複製文字傳送',ph:'https://script.google.com/macros/s/…/exec'}) + '</div></div>' +
+      '<div class="card"><div class="row">' + inp('backend.url','後端網址',{full:1,hint:'Google Apps Script 部署後的網頁應用程式網址；設定步驟見「需求統整」頁。留空＝同仁無法送出申請',ph:'https://script.google.com/macros/s/…/exec'}) + '</div></div>' +
       '<div class="card"><div class="row">' +
       '<div class="fld full"><label class="lbl">GitHub 權杖<span class="hint">只存在這台電腦的瀏覽器，不會放進網站</span></label><input type="password" id="pToken" value="' + esc(p.token) + '" autocomplete="off" placeholder="github_pat_…"></div>' +
       '<div class="fld"><label class="lbl">倉庫</label><input type="text" id="pRepo" value="' + esc(p.repo) + '"></div>' +
@@ -372,6 +371,20 @@
   function pubCfg(){ let p = {}; try{ p = JSON.parse(store.get(PUB) || '{}'); }catch(e){} return {token: p.token || '', repo: p.repo || 'bkemkt006-sudo/digital-dept', branches: p.branches || 'gh-pages, main'}; }
   function savePub(){ if(!$('pToken')) return; store.set(PUB, JSON.stringify({token: $('pToken').value.trim(), repo: $('pRepo').value.trim(), branches: $('pBranches').value.trim()})); }
   function b64(str){ const bytes = new TextEncoder().encode(str); let bin = ''; for(let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000)); return btoa(bin); }
+  /* 發布時跟線上最新版三方合併：只覆蓋後台實際改過的地方，別人（或程式）改的不會被蓋掉 */
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  const isObj = x => x && typeof x === 'object' && !Array.isArray(x);
+  function merge3(base, mine, theirs){
+    if(same(mine, base)) return theirs;
+    if(same(theirs, base) || theirs === undefined) return mine;
+    if(isObj(base) && isObj(mine) && isObj(theirs)){
+      const o = {};
+      new Set([...Object.keys(theirs), ...Object.keys(mine)]).forEach(k => { const v = merge3(base[k], mine[k], theirs[k]); if(v !== undefined) o[k] = v; });
+      return o;
+    }
+    return mine;
+  }
+  const unb64 = str => new TextDecoder().decode(Uint8Array.from(atob(str.replace(/\s/g, '')), ch => ch.charCodeAt(0)));
   async function publish(){
     const log = $('log'), p = pubCfg();
     const out = (m, cls) => { log.innerHTML += '\n<span class="' + (cls||'') + '">' + esc(m) + '</span>'; };
@@ -379,7 +392,8 @@
     const errs = check();
     if(errs.length){ errs.forEach(e => out('✗ ' + e, 'ng')); out('請先修正再發布', 'ng'); return; }
     if(!p.token){ out('✗ 還沒有 GitHub 權杖，請照下方步驟建立後貼上', 'ng'); $('pToken').focus(); return; }
-    const body = JSON.stringify(clean(), null, 2) + '\n';
+    const mine = JSON.parse(JSON.stringify(C)), base = normalize(JSON.parse(store.get(BASE) || REMOTE));
+    let merged = mine;
     const H = {'Authorization': 'Bearer ' + p.token, 'Accept': 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28'};
     const branches = p.branches.split(/[,，\s]+/).filter(Boolean);
     let okAll = true;
@@ -389,14 +403,21 @@
         const g = await fetch(url + '?ref=' + encodeURIComponent(br), {headers: H, cache:'no-store'});
         if(g.status === 401) throw new Error('權杖無效或過期');
         if(g.status === 403) throw new Error('權杖沒有這個倉庫的寫入權限（Contents 要 Read and write）');
-        const sha = g.ok ? (await g.json()).sha : undefined;
         if(!g.ok && g.status !== 404) throw new Error('讀取失敗（' + g.status + '）');
+        const cur = g.ok ? await g.json() : null, sha = cur ? cur.sha : undefined;
+        merged = cur && cur.content ? merge3(base, mine, normalize(JSON.parse(unb64(cur.content)))) : mine;
+        C = merged; const body = JSON.stringify(clean(), null, 2) + '\n'; C = mine;
         const r = await fetch(url, {method:'PUT', headers: H, body: JSON.stringify({message:'後台更新申請單設定', content: b64(body), sha, branch: br})});
         if(!r.ok){ const j = await r.json().catch(() => ({})); throw new Error((r.status === 409 ? '線上版本剛被改過，請重新整理後台再發布' : (j.message || '寫入失敗')) + '（' + r.status + '）'); }
         out('✓ ' + br + ' 已更新', 'ok');
       }catch(err){ okAll = false; out('✗ ' + br + '：' + err.message, 'ng'); }
     }
-    if(okAll){ REMOTE = JSON.stringify(C); touch(false); out('完成。約 1 分鐘後申請單網站會更新。', 'ok'); toast('已發布'); FX.burstAt($('pGo'), 120); }
+    if(okAll){
+      out('完成。約 1 分鐘後申請單網站會更新。', 'ok');
+      C = merged; REMOTE = JSON.stringify(C); FX.applyStyle(C.meta.style); touch(true);
+      const nl = $('log'); if(nl && nl !== log) nl.innerHTML = log.innerHTML;
+      toast('已發布'); FX.burstAt($('pGo'), 120);
+    }
   }
 
   /* ---------- 啟動 ---------- */

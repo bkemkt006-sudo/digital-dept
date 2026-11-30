@@ -9,10 +9,10 @@
 
 ## 檔案
 - `form.json`：表單全部內容（文字、流程、優先等級、部門與人員、欄位）。前台讀它顯示，後台改它。
-- `index.html`：申請單。純前端、不上傳資料；填完產生文字複製傳給數位發展部，或列印紙本。
+- `index.html`：申請單。按「送出申請」直接存進 Google 試算表；也可列印空白紙本。
 - `admin.html`：後台。可新增、刪除、修改、排序欄位與選項，管理部門、主管、成員；「發布」用 GitHub 權杖把 `form.json` 寫回 `gh-pages` 與 `main`。
 - `requests.js`：後台「需求統整」：PIN 登入（主管／數位發展部）、清單、主管核准／退回、排程、進度、留言、匯出 CSV。
-- `apps-script/Code.gs`：後端（Google 試算表＋Apps Script）。部署步驟見後台「需求統整」頁；網址填在 `form.json` 的 `backend.url`（後台「發布設定」）。沒填時，申請單維持複製文字模式。
+- `apps-script/Code.gs`：後端（Google 試算表＋Apps Script）。部署步驟見後台「需求統整」頁；網址填在 `form.json` 的 `backend.url`（後台「發布設定」）。沒填時同仁無法送出。
 - `fx.js`：自製下拉、日期選單與動畫。
 - `style.css`：共用樣式。
 

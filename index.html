@@ -415,13 +415,11 @@
       (C.sections||[]).map((s,i) => '<section data-reveal' + (i ? ' style="margin-top:30px"' : '') + '><h2 class="sec-h"><span class="idx">' + pad(i+1) + '</span>' + esc(s.title) + '</h2>' +
         '<div class="grid">' + (s.fields||[]).map(fieldHTML).join('') + '</div></section>').join('') +
       '<div class="err" id="err" hidden>請填寫標紅色的必填欄位。</div>' +
-      '<div class="actions"><button type="submit" class="primary" id="submitBtn">' + (api() ? '送出申請' : '產生申請內容') + '</button><button type="button" id="printBlank">列印空白紙本</button><button type="button" class="ghost" id="clear">清空重填</button></div>' +
+      '<div class="actions"><button type="submit" class="primary" id="submitBtn">送出申請</button><button type="button" id="printBlank">列印空白紙本</button><button type="button" class="ghost" id="clear">清空重填</button></div>' +
       '</form>' +
-      '<section class="card" id="result" hidden><h2 class="sec-h"><span class="idx">OK</span><span id="rtitle">申請內容</span></h2>' +
+      '<section class="card" id="result" hidden><h2 class="sec-h"><span class="idx">OK</span>申請完成</h2>' +
       '<div class="ticket"><span>申請單號 <b id="tno"></b></span><span>申請日期 <b id="tdate"></b></span></div>' +
-      '<p style="margin:0 0 12px;font-size:15px;color:var(--muted)" id="rhint">' + esc(m.sendHint || '') + '</p>' +
-      '<pre class="out" id="out"></pre>' +
-      '<div class="actions"><button type="button" class="primary" id="copy">複製文字</button><button type="button" id="print">列印／存 PDF</button><button type="button" class="ghost" id="edit">回去修改</button></div></section>';
+      '<div class="actions"><button type="button" id="print">列印／存 PDF</button><button type="button" class="ghost" id="edit">再填一張</button></div></section>';
   }
 
   /* ---------- 部門、申請人、主管連動 ---------- */
@@ -499,18 +497,6 @@
 
   /* ---------- 輸出文字 ---------- */
   const show = v => Array.isArray(v) ? v.join('、') : (v === true ? '是' : String(v));
-  function toText(o){
-    const L = ['【' + ((C.meta||{}).org || '').replace(/^BKE\s*/,'') + ' ' + ((C.meta||{}).title || '需求申請') + '】', '申請單號：' + lastNo, '申請日期：' + today()];
-    const blocks = [], confirms = [];
-    FIELDS.forEach(f => {
-      const v = o[f.id];
-      if(f.type === 'confirm'){ if(v) confirms.push('☑ ' + f.label); return; }
-      if(isEmpty(v)) return;
-      if(f.type === 'textarea') blocks.push('', '■ ' + f.label, v);
-      else L.push(f.label + '：' + (f.type === 'date' ? v.replace(/-/g,'/') : show(v)));
-    });
-    return L.concat(blocks, confirms.length ? [''].concat(confirms) : []).join('\n');
-  }
 
   /* ---------- 列印紙本 ---------- */
   function buildSheet(o){
@@ -545,7 +531,6 @@
       '</table>';
   }
 
-  function newNo(){ const d = new Date(); return ((C.meta||{}).numberPrefix || 'DD') + String(d.getFullYear()).slice(2) + pad(d.getMonth()+1) + pad(d.getDate()) + '-' + pad(d.getHours()) + pad(d.getMinutes()); }
   let tt; function toast(msg){ const t = $('toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => t.classList.remove('on'), 1800); }
 
   const api = () => ((C.backend || {}).url || '').trim();
@@ -569,7 +554,6 @@
       return j.id;
     } finally { clearTimeout(t); }
   }
-  let sent = false;
   function bind(){
     const form = $('form');
     form.addEventListener('change', e => { if(e.target.dataset.org === 'dept') syncOrg(''); if(e.target.dataset.org === 'person') syncOrg(); save(); });
@@ -581,32 +565,21 @@
       if(bad){ bad.scrollIntoView({behavior:'smooth', block:'center'}); FX.shake([...form.querySelectorAll('.bad')]); return; }
       const sb = $('submitBtn');
       if(sb.disabled) return;
-      sent = false; lastNo = newNo();
-      if(api()){
-        sb.disabled = true; sb.classList.add('loading'); sb.textContent = '送出中…';
-        try{ lastNo = await send(o); sent = true; }
-        catch(err){ toast('送出失敗：' + (err.name === 'AbortError' ? '連線逾時' : err.message) + '，請改用複製文字傳送'); }
-        finally{ sb.disabled = false; sb.classList.remove('loading'); sb.textContent = '送出申請'; }
-      }
-      $('rtitle').textContent = sent ? '已送出，等待主管審核' : '申請內容';
-      $('rhint').textContent = sent ? '數位發展部已收到申請，主管審核後會排程。單號請留著，下方內容可以複製留存或列印。' : ((C.meta||{}).sendHint || '');
-      $('edit').textContent = sent ? '再填一張' : '回去修改';
-      if(sent){ try{ localStorage.removeItem(DRAFT); }catch(_){} }
+      if(!api()){ toast('系統尚未接上，請聯絡數位發展部'); return; }
+      sb.disabled = true; sb.classList.add('loading'); sb.textContent = '送出中…';
+      try{ lastNo = await send(o); }
+      catch(err){ toast('送出失敗：' + (err.name === 'AbortError' ? '連線逾時' : err.message) + '，請再按一次送出'); return; }
+      finally{ sb.disabled = false; sb.classList.remove('loading'); sb.textContent = '送出申請'; }
+      try{ localStorage.removeItem(DRAFT); }catch(_){}
       $('tdate').textContent = today();
-      $('out').textContent = toText(o); buildSheet(o);
+      buildSheet(o);
       form.hidden = true; $('result').hidden = false;
       $('result').scrollIntoView({behavior:'smooth', block:'start'});
       setTimeout(() => { FX.scramble($('tno'), lastNo, 900); FX.burstAt($('tno'), 90); }, 350);
     });
     $('edit').onclick = () => {
-      if(sent){ form.reset(); form.querySelectorAll('.bad').forEach(x => x.classList.remove('bad')); syncOrg(''); sent = false; }
+      form.reset(); form.querySelectorAll('.bad').forEach(x => x.classList.remove('bad')); syncOrg('');
       $('result').hidden = true; form.hidden = false; buildSheet(null); form.scrollIntoView();
-    };
-    $('copy').onclick = async () => {
-      const txt = $('out').textContent;
-      try{ await navigator.clipboard.writeText(txt); toast('已複製，請貼到 LINE 或 Email'); FX.burstAt($('copy'), 40); }
-      catch(e){ const r = document.createRange(); r.selectNodeContents($('out')); const s = getSelection(); s.removeAllRanges(); s.addRange(r);
-        try{ document.execCommand('copy'); toast('已複製，請貼到 LINE 或 Email'); }catch(_){ toast('請長按文字手動複製'); } }
     };
     $('print').onclick = () => window.print();
     $('printBlank').onclick = () => { buildSheet(null); window.print(); };

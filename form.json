@@ -11,8 +11,7 @@
       "3 個工作天內回覆受理"
     ],
     "numberPrefix": "DD",
-    "sendHint": "複製下方文字貼到 LINE 或 Email 傳給數位發展部，附件另外一起傳；需要紙本簽核請按「列印／存 PDF」。",
-    "footer": "數位發展部｜本頁不會上傳任何資料，填寫內容只暫存在你自己的瀏覽器"
+    "footer": "數位發展部"
   },
   "flow": [
     {
@@ -25,7 +24,7 @@
     },
     {
       "title": "送出給數位發展部",
-      "desc": "按「產生申請內容」後，複製文字傳給數位發展部（LINE 或 Email），或列印紙本簽核後送交。相關檔案、截圖請一併附上。"
+      "desc": "按「送出申請」直接送出，主管審核後由數位發展部排程。相關檔案、截圖請另外交給數位發展部。"
     },
     {
       "title": "受理與評估",
@@ -501,6 +500,6 @@
     "結案狀態"
   ],
   "backend": {
-    "url": ""
+    "url": "https://script.google.com/macros/s/AKfycbwVRsDBaCi9-bxnAb9dytJxBQRVRwyZlexmp01xWK9we9bHfEdEX3qj76h40fSmt-RirA/exec"
   }
 }
