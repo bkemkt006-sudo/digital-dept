@@ -272,14 +272,6 @@
           "width": "half"
         },
         {
-          "id": "contact",
-          "label": "聯絡方式",
-          "type": "text",
-          "required": false,
-          "hint": "分機、手機或 LINE",
-          "width": "half"
-        },
-        {
           "id": "manager",
           "label": "部門主管",
           "type": "manager",
