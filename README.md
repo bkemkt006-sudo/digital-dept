@@ -4,6 +4,9 @@
 - 後台：https://bkemkt006-sudo.github.io/digital-dept/admin.html（需求統整）、admin.html#edit（表單編輯）
 - 空白紙本（A4）：[blank-form.pdf](blank-form.pdf)
 
+## 在自己電腦上用
+雙擊 `start.bat`，會自動開瀏覽器（申請單 http://localhost:8765/ ，後台 http://localhost:8765/admin.html）。黑色視窗開著就能用，關掉就停止。直接雙擊 html 讀不到 `form.json`，所以要用 `start.bat`。
+
 ## 檔案
 - `form.json`：表單全部內容（文字、流程、優先等級、部門與人員、欄位）。前台讀它顯示，後台改它。
 - `index.html`：申請單。純前端、不上傳資料；填完產生文字複製傳給數位發展部，或列印紙本。
