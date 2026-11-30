@@ -227,17 +227,68 @@ a:hover { color: var(--accent-hover); }
   padding-block: 44px 42px;
 }
 
-/* 角色意象幾何紋章（流螢羽翼光弧 × 薩姆裝甲稜線，極簡建築線條） */
-.hero-emblem {
+/* 頁首角色專屬微光環境畫布 */
+.hero-ambient {
   position: absolute;
-  right: -28px;
-  top: 56%;
-  transform: translateY(-50%);
-  width: 340px;
-  height: 260px;
+  inset: 0;
+  width: 100%;
+  height: 100%;
   pointer-events: none;
   z-index: 0;
-  opacity: 0.92;
+}
+
+/* 3D 精渲染動態角色意象舞臺（含滑鼠阻尼視差與獨立動態層） */
+.hero-stage {
+  position: absolute;
+  right: -24px;
+  top: 56%;
+  transform: translateY(-50%);
+  width: 356px;
+  height: 276px;
+  pointer-events: none;
+  z-index: 1;
+}
+.hero-3d {
+  width: 100%;
+  height: 100%;
+  transform-style: preserve-3d;
+  will-change: transform;
+}
+.hero-emblem {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  filter: drop-shadow(0 18px 28px rgba(0, 0, 0, 0.36));
+}
+
+/* 角色紋章各層獨立微動態（優雅節制、立體層次） */
+.hero-emblem .em-spin { animation: emSpin 46s linear infinite; }
+.hero-emblem .em-spin-rev { animation: emSpinRev 34s linear infinite; }
+.hero-emblem .em-float { animation: emFloat 6.2s ease-in-out infinite; }
+.hero-emblem .em-float-alt { animation: emFloatAlt 5.4s ease-in-out infinite; }
+.hero-emblem .em-pulse { animation: emPulse 4.4s ease-in-out infinite; }
+.hero-emblem .em-wing-1 { animation: emWing1 5.6s ease-in-out infinite; }
+.hero-emblem .em-wing-2 { animation: emWing2 6.4s ease-in-out infinite; }
+.hero-emblem .em-wing-3 { animation: emWing3 7.2s ease-in-out infinite; }
+.hero-emblem .em-orb-a { animation: emOrbA 4.8s ease-in-out infinite; }
+.hero-emblem .em-orb-b { animation: emOrbB 5.6s ease-in-out infinite; }
+.hero-emblem .em-orb-c { animation: emOrbC 6.2s ease-in-out infinite; }
+
+@keyframes emSpin { to { transform: rotate(360deg); } }
+@keyframes emSpinRev { to { transform: rotate(-360deg); } }
+@keyframes emFloat { 0%, 100% { transform: translateY(0px); } 50% { transform: translateY(-5px); } }
+@keyframes emFloatAlt { 0%, 100% { transform: translateY(0px); } 50% { transform: translateY(4px); } }
+@keyframes emPulse { 0%, 100% { opacity: 0.84; } 50% { opacity: 1; } }
+@keyframes emWing1 { 0%, 100% { transform: rotate(0deg) translateY(0); } 50% { transform: rotate(-2.8deg) translateY(-3px); } }
+@keyframes emWing2 { 0%, 100% { transform: rotate(0deg) translateY(0); } 50% { transform: rotate(2.2deg) translateY(-1.5px); } }
+@keyframes emWing3 { 0%, 100% { transform: rotate(0deg) translateY(0); } 50% { transform: rotate(3.4deg) translateY(2px); } }
+@keyframes emOrbA { 0%, 100% { transform: translateY(0px); } 50% { transform: translateY(-6px); } }
+@keyframes emOrbB { 0%, 100% { transform: translateY(2px); } 50% { transform: translateY(-5px); } }
+@keyframes emOrbC { 0%, 100% { transform: translateY(-3px); } 50% { transform: translateY(5px); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .hero-emblem * { animation: none !important; }
 }
 
 .hero-top {
@@ -369,20 +420,40 @@ main.wrap {
   border: 1px solid var(--line);
   border-radius: var(--r);
   padding: 30px 32px;
-  box-shadow: var(--shadow);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.65), var(--shadow);
   min-width: 0;
   position: relative;
 }
 
-/* 頂部低調金屬飾條 */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .card {
+    box-shadow: inset 0 1px 0 rgba(102, 230, 196, 0.09), var(--shadow);
+  }
+}
+:root[data-theme="dark"] .card {
+  box-shadow: inset 0 1px 0 rgba(102, 230, 196, 0.09), var(--shadow);
+}
+
+/* 薩姆瓷白裝甲頂部雙色飾條與右下精密角框 */
 .card::before {
   content: "";
   position: absolute;
   top: -1px;
   left: 24px;
-  width: 56px;
+  width: 64px;
   height: 2px;
   background: linear-gradient(90deg, var(--accent), var(--gold));
+  pointer-events: none;
+}
+.card::after {
+  content: "";
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  width: 14px;
+  height: 14px;
+  border-right: 1.5px solid var(--gold-line);
+  border-bottom: 1.5px solid var(--gold-line);
   pointer-events: none;
 }
 
@@ -406,9 +477,10 @@ main.wrap {
   color: var(--gold);
   background: var(--gold-soft);
   border: 1px solid var(--gold-line);
-  padding: 2px 8px 2px 7px;
+  padding: 2px 9px 2px 8px;
   clip-path: var(--chamfer-sm);
   line-height: 1.5;
+  flex: none;
 }
 
 /* 表單分段之間使用乾淨的建築分隔線 */
@@ -419,7 +491,7 @@ main.wrap {
 }
 
 /* ==========================================================================
-   申請流程與說明（移除巢狀圓角框，改為俐落的編輯索引格線）
+   申請流程與說明（流螢・薩姆：精密瓷白切角規格模組）
    ========================================================================== */
 .steps {
   list-style: none;
@@ -427,30 +499,38 @@ main.wrap {
   padding: 0;
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 22px 24px;
+  gap: 14px;
 }
 
 .steps li {
   position: relative;
-  padding: 14px 2px 2px 0;
-  border-top: 1px solid var(--line);
+  padding: 15px 16px 14px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  clip-path: polygon(0 0, calc(100% - 12px) 0, 100% 12px, 100% 100%, 0 100%);
   min-width: 0;
-  transition: border-color 0.22s ease;
+  transition: border-color 0.22s ease, transform 0.22s ease, background 0.22s ease;
+}
+
+.steps li:hover {
+  border-color: color-mix(in srgb, var(--accent) 48%, var(--line));
+  background: var(--surface);
+  transform: translateY(-2px);
 }
 
 .steps li::after {
   content: "";
   position: absolute;
-  top: -1px;
+  top: 0;
   left: 0;
-  width: 24px;
+  width: 28px;
   height: 2px;
   background: var(--accent);
   transition: width 0.28s cubic-bezier(0.22, 1, 0.36, 1), background 0.22s;
 }
 
 .steps li:hover::after {
-  width: 100%;
+  width: calc(100% - 12px);
   background: linear-gradient(90deg, var(--accent), var(--gold));
 }
 
@@ -1795,14 +1875,14 @@ footer.site a { font-weight: 500; }
   .steps, .info, .grid, .choices.cards, .style-grid { grid-template-columns: minmax(0, 1fr); }
   .card { padding: 22px 18px; }
   .hero .wrap { padding-block: 30px 28px; }
-  .hero-emblem { width: 200px; height: 200px; right: -48px; opacity: 0.45; }
+  .hero-stage { width: 220px; height: 175px; right: -42px; opacity: 0.42; }
   .steps { gap: 16px; }
   .actions button { flex: 1 1 auto; }
   .actions button.ghost { flex: 0 1 auto; }
 }
 
 /* ==========================================================================
-   風格二：仙人模式（和紙卷軸 × 朱紅羽織 × 墨黑內著 × 仙人琥珀金）
+   風格二：仙人模式（妙木山和紙卷軸 × 屏風豎線排版 × 朱紅漆印）
    由後台 form.json meta.style = "sage" 切換
    ========================================================================== */
 :root[data-style="sage"] {
@@ -1844,11 +1924,11 @@ footer.site a { font-weight: 500; }
   --hero-ember: #D87A24;
   --hero-line: rgba(240, 174, 60, 0.28);
 
-  --shadow: 0 1px 2px rgba(30, 26, 24, 0.05), 0 10px 26px -14px rgba(30, 26, 24, 0.12);
+  --shadow: 0 1px 2px rgba(30, 26, 24, 0.05), 0 12px 28px -14px rgba(30, 26, 24, 0.14);
   --shadow-pop: 0 4px 12px -2px rgba(30, 26, 24, 0.09), 0 22px 48px -16px rgba(23, 20, 18, 0.26);
 
   /* 和風卷軸方正切邊，取消機甲斜切 */
-  --r: 3px;
+  --r: 2px;
   --r-sm: 2px;
   --chamfer: none;
   --chamfer-sm: none;
@@ -1964,25 +2044,89 @@ footer.site a { font-weight: 500; }
   border-color: var(--hero-gold);
 }
 
-/* 卷軸表裝頂條 × 朱印落款章節編號 */
+/* 和風卷軸表裝結構（上下捲軸邊條 + 內緣錦緞細線） */
+:root[data-style="sage"] .card {
+  border-top: 3px solid var(--accent);
+  border-bottom: 3px solid var(--line-strong);
+  box-shadow: var(--shadow);
+}
 :root[data-style="sage"] .card::before {
-  left: 0;
-  right: 0;
+  top: 5px;
+  left: 16px;
+  right: 16px;
   width: auto;
-  height: 2px;
-  background: linear-gradient(90deg, var(--accent) 0%, var(--accent) 72px, var(--gold-line) 72px, transparent 220px);
+  height: 1px;
+  background: var(--gold-line);
+}
+:root[data-style="sage"] .card::after {
+  top: auto;
+  bottom: 5px;
+  left: 16px;
+  right: 16px;
+  width: auto;
+  height: 1px;
+  border: none;
+  background: var(--gold-line);
+}
+
+/* 卷軸標題橫線 + 手蓋微傾雙框朱印落款 */
+:root[data-style="sage"] .sec-h {
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line);
 }
 :root[data-style="sage"] .sec-h .idx {
   color: var(--accent);
   background: var(--accent-soft);
-  border: 1.5px solid color-mix(in srgb, var(--accent) 72%, transparent);
-  outline: 1px solid color-mix(in srgb, var(--accent) 26%, transparent);
+  border: 1.5px solid color-mix(in srgb, var(--accent) 78%, transparent);
+  outline: 1px solid color-mix(in srgb, var(--accent) 28%, transparent);
   outline-offset: -3px;
   padding: 2px 8px;
   border-radius: 2px;
+  transform: rotate(-2.5deg);
 }
 
-/* 選項卡片：選中時右上角改為方正仙人琥珀落款方點 */
+/* 流程步驟：屏風豎線捲軸分欄（與流螢的切角卡片完全不同結構） */
+:root[data-style="sage"] .steps {
+  gap: 24px 20px;
+}
+:root[data-style="sage"] .steps li {
+  background: transparent;
+  border: none;
+  border-left: 2px solid var(--line);
+  clip-path: none;
+  padding: 2px 6px 4px 16px;
+  transform: none;
+}
+:root[data-style="sage"] .steps li:hover {
+  background: transparent;
+  transform: none;
+  border-left-color: color-mix(in srgb, var(--accent) 42%, var(--line));
+}
+:root[data-style="sage"] .steps li::after {
+  top: 2px;
+  left: -2px;
+  width: 2px;
+  height: 22px;
+  background: var(--accent);
+  transition: height 0.28s cubic-bezier(0.22, 1, 0.36, 1), background 0.22s;
+}
+:root[data-style="sage"] .steps li:hover::after {
+  width: 2px;
+  height: 100%;
+  background: linear-gradient(180deg, var(--accent), var(--gold));
+}
+
+/* 墨線底緣輸入框質感 */
+:root[data-style="sage"] input[type=text],
+:root[data-style="sage"] input[type=password],
+:root[data-style="sage"] input[type=number],
+:root[data-style="sage"] textarea,
+:root[data-style="sage"] .cs-btn {
+  border-bottom-width: 1.5px;
+  border-bottom-color: var(--line-strong);
+}
+
+/* 選項卡片：選中時右上角呈現方正仙人琥珀落款方印 */
 :root[data-style="sage"] .choice:has(input:checked)::after {
   top: 6px;
   right: 6px;
@@ -1996,12 +2140,18 @@ footer.site a { font-weight: 500; }
   background: var(--danger);
 }
 
-/* 主按鈕：朱紅漆色 + 卷軸琥珀金底緣 */
-:root[data-style="sage"] button.primary {
-  box-shadow: inset 0 -2px 0 rgba(240, 174, 60, 0.45), 0 6px 18px -10px rgba(182, 53, 38, 0.55);
+/* 主按鈕：立體朱紅漆器質感＋卷軸琥珀金底緣 */
+:root[data-style="sage"]:not([data-theme="dark"]) button.primary {
+  background: linear-gradient(180deg, #C73E2D 0%, #9D291C 100%);
+  border-color: #8E2216;
+  box-shadow: inset 0 1px 0 rgba(255, 224, 194, 0.35), inset 0 -2px 0 rgba(240, 174, 60, 0.55), 0 8px 18px -10px rgba(157, 41, 28, 0.62);
 }
-:root[data-style="sage"] button.primary:hover:not(:disabled) {
-  box-shadow: inset 0 -2px 0 rgba(240, 174, 60, 0.70), 0 10px 24px -10px rgba(182, 53, 38, 0.65);
+:root[data-style="sage"]:not([data-theme="dark"]) button.primary:hover:not(:disabled) {
+  background: linear-gradient(180deg, #D24735 0%, #A92E20 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 232, 206, 0.45), inset 0 -2px 0 rgba(240, 174, 60, 0.80), 0 10px 24px -10px rgba(157, 41, 28, 0.70);
+}
+:root[data-style="sage"][data-theme="dark"] button.primary {
+  box-shadow: inset 0 1px 0 rgba(255, 230, 210, 0.28), inset 0 -2px 0 rgba(240, 174, 60, 0.55), 0 8px 20px -10px rgba(224, 89, 64, 0.50);
 }
 
 /* 配合事項方印項目符號 */
@@ -2010,14 +2160,12 @@ footer.site a { font-weight: 500; }
   border-radius: 1px;
   background: var(--accent);
 }
-
-/* 結果單號卡：朱紅卷軸左邊條 */
 :root[data-style="sage"] .ticket {
   border-left-color: var(--accent);
 }
 
 /* ==========================================================================
-   風格三：六道仙人模式（求道黑金 × 陽之力聖光 × 勾玉光環）
+   風格三：六道仙人模式（求道黑金聖殿 × 雙層金線碑板 × 求道玉軌道軸）
    由後台 form.json meta.style = "sixpaths" 切換
    ========================================================================== */
 :root[data-style="sixpaths"] {
@@ -2042,7 +2190,7 @@ footer.site a { font-weight: 500; }
 
   --gold: #C9840E;
   --gold-soft: rgba(218, 152, 24, 0.13);
-  --gold-line: rgba(201, 132, 14, 0.42);
+  --gold-line: rgba(201, 132, 14, 0.40);
 
   --danger: #C6431D;
   --danger-soft: rgba(198, 67, 29, 0.09);
@@ -2059,7 +2207,7 @@ footer.site a { font-weight: 500; }
   --hero-ember: #FFE787;
   --hero-line: rgba(247, 202, 72, 0.34);
 
-  --shadow: 0 1px 2px rgba(30, 26, 17, 0.05), 0 10px 28px -14px rgba(30, 26, 17, 0.12);
+  --shadow: 0 1px 2px rgba(30, 26, 17, 0.05), 0 12px 32px -14px rgba(30, 26, 17, 0.14);
   --shadow-pop: 0 4px 12px -2px rgba(30, 26, 17, 0.10), 0 22px 48px -16px rgba(20, 18, 11, 0.28);
 
   --r: 4px;
@@ -2091,7 +2239,7 @@ footer.site a { font-weight: 500; }
 
     --gold: #F2BE38;
     --gold-soft: rgba(242, 190, 56, 0.13);
-    --gold-line: rgba(242, 190, 56, 0.36);
+    --gold-line: rgba(242, 190, 56, 0.34);
 
     --danger: #EE6A38;
     --danger-soft: rgba(238, 106, 56, 0.14);
@@ -2100,7 +2248,7 @@ footer.site a { font-weight: 500; }
     --hero-1: #0B0A06;
     --hero-2: #1D180B;
     --hero-umber: #261A09;
-    --shadow: 0 1px 2px rgba(0, 0, 0, 0.45), 0 14px 36px -16px rgba(0, 0, 0, 0.70);
+    --shadow: 0 1px 2px rgba(0, 0, 0, 0.45), 0 16px 38px -16px rgba(0, 0, 0, 0.72);
     --shadow-pop: 0 8px 24px -4px rgba(0, 0, 0, 0.58), 0 24px 52px -12px rgba(0, 0, 0, 0.74);
     color-scheme: dark;
   }
@@ -2128,7 +2276,7 @@ footer.site a { font-weight: 500; }
 
   --gold: #F2BE38;
   --gold-soft: rgba(242, 190, 56, 0.13);
-  --gold-line: rgba(242, 190, 56, 0.36);
+  --gold-line: rgba(242, 190, 56, 0.34);
 
   --danger: #EE6A38;
   --danger-soft: rgba(238, 106, 56, 0.14);
@@ -2137,7 +2285,7 @@ footer.site a { font-weight: 500; }
   --hero-1: #0B0A06;
   --hero-2: #1D180B;
   --hero-umber: #261A09;
-  --shadow: 0 1px 2px rgba(0, 0, 0, 0.45), 0 14px 36px -16px rgba(0, 0, 0, 0.70);
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.45), 0 16px 38px -16px rgba(0, 0, 0, 0.72);
   --shadow-pop: 0 8px 24px -4px rgba(0, 0, 0, 0.58), 0 24px 52px -12px rgba(0, 0, 0, 0.74);
   color-scheme: dark;
 }
@@ -2179,65 +2327,125 @@ footer.site a { font-weight: 500; }
   border-color: var(--hero-jade);
 }
 
-/* 卡片頂部黑金飾線 × 曜石金環圓印章節編號 */
+/* 黑金聖殿雙層內嵌金線碑板 */
+:root[data-style="sixpaths"] .card {
+  padding: 34px 36px;
+  box-shadow: inset 0 0 0 6px var(--surface), inset 0 0 0 7px color-mix(in srgb, var(--gold) 30%, transparent), var(--shadow);
+}
+@media (max-width: 640px) {
+  :root[data-style="sixpaths"] .card { padding: 24px 20px; }
+}
 :root[data-style="sixpaths"] .card::before {
-  left: 28px;
-  width: 68px;
-  height: 2px;
-  background: linear-gradient(90deg, #1E1A11 0%, var(--gold) 55%, var(--accent-2) 100%);
+  top: -1px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 128px;
+  height: 3px;
+  background: linear-gradient(90deg, transparent 0%, var(--gold) 22%, #FFE787 50%, var(--gold) 78%, transparent 100%);
+}
+:root[data-style="sixpaths"] .card::after {
+  display: none;
+}
+
+/* 章節標題：3D 曜石金環圓印 + 延伸神聖金線 */
+:root[data-style="sixpaths"] .sec-h::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(90deg, var(--gold-line) 0%, transparent 92%);
 }
 :root[data-style="sixpaths"] .sec-h .idx {
-  background: #1B1810;
+  background: radial-gradient(circle at 32% 28%, #3B331F, #16130B 72%);
   color: #F7CA48;
-  border: 1px solid rgba(247, 202, 72, 0.52);
+  border: 1px solid rgba(247, 202, 72, 0.62);
   border-radius: 999px;
-  padding: 2px 10px;
+  padding: 2px 11px;
+  box-shadow: 0 3px 10px -4px rgba(20, 18, 11, 0.45);
 }
 
-/* 流程頂線：黑金漸變 */
+/* 流程步驟：求道玉軌道軸（每步上方坐落 3D 立體求道玉球體節點＋金線軌道） */
+:root[data-style="sixpaths"] .steps {
+  gap: 28px 22px;
+  padding-top: 6px;
+}
+:root[data-style="sixpaths"] .steps li {
+  background: transparent;
+  border: none;
+  border-top: 1px solid var(--gold-line);
+  clip-path: none;
+  padding: 18px 8px 2px 0;
+  transform: none;
+}
+:root[data-style="sixpaths"] .steps li:hover {
+  background: transparent;
+  transform: none;
+  border-top-color: var(--gold);
+}
+:root[data-style="sixpaths"] .steps li::before {
+  content: "";
+  position: absolute;
+  top: -7px;
+  left: 0;
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 34% 28%, #756744, #1B170E 65%, #080704 100%);
+  border: 1.5px solid var(--gold);
+  box-shadow: 0 0 0 3px var(--surface), 0 3px 8px -2px rgba(20, 18, 11, 0.45);
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.24s;
+}
+:root[data-style="sixpaths"] .steps li:hover::before {
+  transform: scale(1.22);
+  box-shadow: 0 0 0 3px var(--surface), 0 0 12px rgba(247, 202, 72, 0.55);
+}
 :root[data-style="sixpaths"] .steps li::after {
-  background: var(--gold);
-}
-:root[data-style="sixpaths"] .steps li:hover::after {
-  background: linear-gradient(90deg, #1E1A11, var(--gold), var(--accent-2));
+  display: none;
 }
 
-/* 淺色主按鈕：求道曜石黑底 × 聖光金字金框（高訂黑金質感） */
+/* 淺色主按鈕：立體雕塑求道曜石黑金碑（高訂黑金質感） */
 :root[data-style="sixpaths"]:not([data-theme="dark"]) button.primary {
-  background: #1B1810;
-  border-color: #B88016;
-  color: #F8D35E;
-  box-shadow: 0 8px 20px -10px rgba(20, 18, 11, 0.55);
+  background: linear-gradient(180deg, #2B2518 0%, #14110A 100%);
+  border-color: #C48A18;
+  color: #F9D766;
+  box-shadow: inset 0 1px 0 rgba(255, 236, 158, 0.26), 0 10px 24px -10px rgba(20, 18, 11, 0.65);
 }
 :root[data-style="sixpaths"]:not([data-theme="dark"]) button.primary:hover:not(:disabled) {
-  background: #272215;
-  border-color: #E0A222;
-  color: #FFE787;
-  box-shadow: 0 10px 24px -10px rgba(184, 128, 22, 0.50);
+  background: linear-gradient(180deg, #362F1E 0%, #1C180E 100%);
+  border-color: #E5A724;
+  color: #FFEC9E;
+  box-shadow: inset 0 1px 0 rgba(255, 240, 178, 0.38), 0 12px 26px -10px rgba(196, 138, 24, 0.52);
+}
+:root[data-style="sixpaths"][data-theme="dark"] button.primary {
+  background: linear-gradient(180deg, #FCE078 0%, #DF9F18 100%);
+  border-color: #FFE999;
+  color: #16130A;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.52), 0 10px 24px -10px rgba(242, 190, 56, 0.55);
 }
 @media (prefers-color-scheme: dark) {
   :root[data-style="sixpaths"]:not([data-theme="light"]) button.primary {
-    background: var(--accent);
-    border-color: var(--accent);
-    color: var(--accent-fg);
-    box-shadow: 0 8px 22px -10px rgba(242, 190, 56, 0.55);
+    background: linear-gradient(180deg, #FCE078 0%, #DF9F18 100%);
+    border-color: #FFE999;
+    color: #16130A;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.52), 0 10px 24px -10px rgba(242, 190, 56, 0.55);
   }
   :root[data-style="sixpaths"]:not([data-theme="light"]) button.primary:hover:not(:disabled) {
-    background: var(--accent-hover);
-    border-color: var(--accent-hover);
-    color: var(--accent-fg);
+    background: linear-gradient(180deg, #FFEA98 0%, #EAA91E 100%);
+    color: #16130A;
   }
 }
 
-/* 選項卡片：選中時右上角呈現求道玉黑金圓印 */
+/* 選項卡片：選中時雙層金線 + 右上角 3D 迷你求道玉球體 */
+:root[data-style="sixpaths"] .choice:has(input:checked) {
+  box-shadow: inset 0 0 0 2px var(--surface), inset 0 0 0 3px color-mix(in srgb, var(--gold) 42%, transparent);
+}
 :root[data-style="sixpaths"] .choice:has(input:checked)::after {
   top: 7px;
   right: 7px;
-  width: 8px;
-  height: 8px;
+  width: 10px;
+  height: 10px;
   border-radius: 50%;
-  border: 1.5px solid var(--gold);
-  background: #1B1810;
+  border: 1.4px solid var(--gold);
+  background: radial-gradient(circle at 34% 28%, #756744, #18140C 68%, #070604);
 }
 :root[data-style="sixpaths"] .choice:has(input[value="緊急"]:checked)::after {
   border-color: var(--danger);
@@ -2246,12 +2454,12 @@ footer.site a { font-weight: 500; }
 
 /* 配合事項求道圓點 */
 :root[data-style="sixpaths"] .info ul li::before {
-  width: 6px;
-  height: 6px;
+  width: 7px;
+  height: 7px;
   border-radius: 50%;
   transform: none;
-  background: #1B1810;
-  border: 1.5px solid var(--gold);
+  background: radial-gradient(circle at 34% 28%, #6B5E3F, #18140C 70%);
+  border: 1.4px solid var(--gold);
 }
 :root[data-style="sixpaths"] .ticket {
   border-left-color: var(--gold);

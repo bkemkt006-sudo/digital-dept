@@ -340,5 +340,113 @@
   // 錯誤欄位輕微提示震動
   function shake(els){ els.forEach(el => { const t = el.closest('.cs') || el; t.classList.remove('shake'); void t.offsetWidth; t.classList.add('shake'); }); }
 
-  window.FX = {enhanceAll, reveal, burst, burstAt, scramble, shake, updateThemeBtns, toggleTheme, applyStyle};
+  /* ================= 頁首 3D 互動視差 × 角色專屬環境粒子 ================= */
+  let heroCleanup = null;
+  function initHeroStage(style){
+    if(heroCleanup){ heroCleanup(); heroCleanup = null; }
+    const hero = document.querySelector('.hero');
+    const card3d = hero && hero.querySelector('.hero-3d');
+    const cv = hero && hero.querySelector('.hero-ambient');
+    if(!hero) return;
+
+    const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let raf = 0, alive = true, visible = true;
+    let tx = 0, ty = 0, rx = 0, ry = 0, hover = false;
+
+    const onMove = e => {
+      if(e.pointerType !== 'mouse' || reduced) return;
+      const r = hero.getBoundingClientRect();
+      const nx = ((e.clientX - r.left) / r.width - 0.5) * 2;
+      const ny = ((e.clientY - r.top) / r.height - 0.5) * 2;
+      tx = nx; ty = ny; hover = true;
+    };
+    const onLeave = () => { hover = false; tx = 0; ty = 0; };
+    hero.addEventListener('pointermove', onMove, {passive:true});
+    hero.addEventListener('pointerleave', onLeave, {passive:true});
+
+    // 環境微光粒子設定（依角色切換色調與動態特徵）
+    const PAL = {
+      firefly:  ['#66E6C4', '#9BF5DC', '#DFB371', '#E66D42', '#FFF1C2'],
+      sage:     ['#F0AE3C', '#E6593E', '#F6E5C0', '#D97D22', '#B59461'],
+      sixpaths: ['#F7CA48', '#FFE787', '#F29F24', '#FFFDF0', '#E08E1B']
+    };
+    const cols = PAL[style] || PAL.firefly;
+    let g = null, W = 0, H = 0, ps = [];
+
+    function resize(){
+      if(!cv) return;
+      const r = hero.getBoundingClientRect();
+      const dpr = Math.min(2, devicePixelRatio || 1);
+      W = Math.max(1, r.width); H = Math.max(1, r.height);
+      cv.width = W * dpr; cv.height = H * dpr;
+      g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+    if(cv && !reduced){
+      resize();
+      ps = Array.from({length: 26}, () => ({
+        x: W * (0.42 + Math.random() * 0.58),
+        y: Math.random() * H,
+        vx: (Math.random() - 0.5) * 0.28,
+        vy: -(0.18 + Math.random() * 0.42),
+        r: 1.1 + Math.random() * 2.1,
+        c: cols[Math.random() * cols.length | 0],
+        ph: Math.random() * Math.PI * 2,
+        sp: 0.7 + Math.random() * 1.4
+      }));
+    }
+    window.addEventListener('resize', resize, {passive:true});
+
+    let heroIO = null;
+    if('IntersectionObserver' in window){
+      heroIO = new IntersectionObserver(es => { visible = es[0].isIntersecting; }, {threshold: 0.02});
+      heroIO.observe(hero);
+    }
+
+    function tick(now){
+      if(!alive) return;
+      raf = requestAnimationFrame(tick);
+      if(!visible || document.hidden || reduced) return;
+
+      const t = now * 0.001;
+      // 平滑 3D 阻尼視差（無滑鼠時維持極輕微立體漂浮感）
+      const goalX = hover ? tx : Math.sin(t * 0.55) * 0.24;
+      const goalY = hover ? ty : Math.cos(t * 0.42) * 0.18;
+      rx += (goalX - rx) * 0.07;
+      ry += (goalY - ry) * 0.07;
+      if(card3d){
+        card3d.style.transform =
+          'perspective(900px) rotateY(' + (rx * 11).toFixed(2) + 'deg) rotateX(' + (-ry * 8).toFixed(2) + 'deg) translate3d(' + (rx * 6).toFixed(1) + 'px,' + (ry * 4).toFixed(1) + 'px,0)';
+      }
+
+      if(g && ps.length){
+        g.clearRect(0, 0, W, H);
+        for(let i = 0; i < ps.length; i++){
+          const p = ps[i];
+          p.x += p.vx + Math.sin(t * p.sp + p.ph) * 0.24;
+          p.y += p.vy;
+          if(p.y < -12){ p.y = H + 10; p.x = W * (0.42 + Math.random() * 0.58); }
+          if(p.x < W * 0.25 || p.x > W + 12){ p.x = W * (0.45 + Math.random() * 0.54); }
+          const tw = 0.32 + 0.68 * (0.5 + 0.5 * Math.sin(t * (1.8 * p.sp) + p.ph));
+          g.save();
+          g.globalAlpha = tw * 0.26;
+          g.fillStyle = p.c;
+          g.beginPath(); g.arc(p.x, p.y, p.r * 3.1, 0, Math.PI * 2); g.fill();
+          g.globalAlpha = tw * 0.88;
+          g.beginPath(); g.arc(p.x, p.y, p.r, 0, Math.PI * 2); g.fill();
+          g.restore();
+        }
+      }
+    }
+    if(!reduced) raf = requestAnimationFrame(tick);
+
+    heroCleanup = () => {
+      alive = false; cancelAnimationFrame(raf);
+      hero.removeEventListener('pointermove', onMove);
+      hero.removeEventListener('pointerleave', onLeave);
+      window.removeEventListener('resize', resize);
+      if(heroIO) heroIO.disconnect();
+    };
+  }
+
+  window.FX = {enhanceAll, reveal, burst, burstAt, scramble, shake, updateThemeBtns, toggleTheme, applyStyle, initHeroStage};
 })();
