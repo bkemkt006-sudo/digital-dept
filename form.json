@@ -1,6 +1,7 @@
 {
   "version": 1,
   "meta": {
+    "style": "firefly",
     "org": "BKE 數位發展部",
     "title": "需求申請單",
     "subtitle": "企業數位系統建置與 AI 智慧應用整合中心",

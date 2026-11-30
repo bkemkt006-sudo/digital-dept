@@ -1,5 +1,11 @@
-/* 共用：自製下拉選單＋動畫效果（前台、後台都載入） */
+/* 共用：自製下拉選單、主題切換與細緻動態（前台、後台都載入） */
 (function(){
+  const THEME_KEY = 'dd-theme';
+  try{
+    const saved = localStorage.getItem(THEME_KEY);
+    if(saved === 'light' || saved === 'dark') document.documentElement.setAttribute('data-theme', saved);
+  }catch(e){}
+
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const VAL = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value');
   const IDX = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'selectedIndex');
@@ -218,63 +224,121 @@
     .observe(document.documentElement, {childList:true, subtree:true});
   document.addEventListener('DOMContentLoaded', () => enhanceAll());
 
-  /* ================= 動畫 ================= */
-  // 按鈕、選項的點擊漣漪
-  document.addEventListener('pointerdown', e => {
-    const t = e.target.closest('button,.btn,.choice,.confirm,.cs-btn');
-    if(!t || t.disabled) return;
-    const r = t.getBoundingClientRect(), s = Math.max(r.width, r.height) * 2.2;
-    const w = document.createElement('span'); w.className = 'ripple';
-    w.style.cssText = 'width:' + s + 'px;height:' + s + 'px;left:' + (e.clientX - r.left - s/2) + 'px;top:' + (e.clientY - r.top - s/2) + 'px';
-    t.appendChild(w); setTimeout(() => w.remove(), 650);
+  /* ================= 主題切換（淺色瓷白 / 深色裝甲） ================= */
+  const prefersDark = () => window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+  function currentTheme(){
+    const attr = document.documentElement.getAttribute('data-theme');
+    return (attr === 'light' || attr === 'dark') ? attr : (prefersDark() ? 'dark' : 'light');
+  }
+  function updateThemeBtns(){
+    const dark = currentTheme() === 'dark';
+    document.querySelectorAll('[data-theme-toggle]').forEach(btn => {
+      btn.setAttribute('aria-pressed', String(dark));
+      btn.setAttribute('title', dark ? '切換為淺色模式' : '切換為深色模式');
+      btn.innerHTML = dark
+        ? '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><circle cx="8" cy="8" r="3.2"/><path d="M8 1.5v1.6M8 12.9v1.6M1.5 8h1.6M12.9 8h1.6M3.4 3.4l1.1 1.1M11.5 11.5l1.1 1.1M12.6 3.4l-1.1 1.1M4.5 11.5l-1.1 1.1" stroke-linecap="round"/></svg><span>淺色</span>'
+        : '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M12.8 9.8A5.3 5.3 0 0 1 6.2 3.2a5.5 5.5 0 1 0 6.6 6.6Z" stroke-linejoin="round"/></svg><span>深色</span>';
+    });
+  }
+  function toggleTheme(){
+    const next = currentTheme() === 'dark' ? 'light' : 'dark';
+    document.documentElement.setAttribute('data-theme', next);
+    try{ localStorage.setItem(THEME_KEY, next); }catch(e){}
+    updateThemeBtns();
+  }
+  document.addEventListener('click', e => {
+    const btn = e.target.closest('[data-theme-toggle]');
+    if(btn) toggleTheme();
   });
-  // 卡片跟著滑鼠的光
-  document.addEventListener('pointermove', e => {
-    if(e.pointerType !== 'mouse') return;
-    const c = e.target.closest('.card,.sect,.steps li');
-    if(!c) return;
-    const r = c.getBoundingClientRect();
-    c.style.setProperty('--mx', (e.clientX - r.left) + 'px'); c.style.setProperty('--my', (e.clientY - r.top) + 'px');
-  }, {passive:true});
+  document.addEventListener('DOMContentLoaded', updateThemeBtns);
+
+  /* ================= 視覺風格切換（firefly / sage / sixpaths） ================= */
+  const VALID_STYLES = ['firefly', 'sage', 'sixpaths'];
+  function applyStyle(style){
+    const s = VALID_STYLES.includes(style) ? style : 'firefly';
+    document.documentElement.setAttribute('data-style', s);
+    return s;
+  }
+
+  /* ================= 細緻動態 ================= */
   // 捲動進場
-  const io = 'IntersectionObserver' in window ? new IntersectionObserver(es => es.forEach(en => { if(en.isIntersecting){ en.target.classList.add('in'); io.unobserve(en.target); } }), {rootMargin:'0px 0px -8% 0px'}) : null;
+  const io = 'IntersectionObserver' in window ? new IntersectionObserver(es => es.forEach(en => { if(en.isIntersecting){ en.target.classList.add('in'); io.unobserve(en.target); } }), {rootMargin:'0px 0px -6% 0px'}) : null;
   function reveal(root){
     (root || document).querySelectorAll('[data-reveal]:not(.in)').forEach((el, i) => {
-      el.style.setProperty('--rd', (i % 8) * 60 + 'ms');
+      el.style.setProperty('--rd', (i % 6) * 45 + 'ms');
       if(io){ el.classList.add('rv'); io.observe(el); } else el.classList.add('in');
     });
   }
-  // 粒子爆發
+
+  // 風格自適應微光粒子（流螢：青螢鍛金；仙人：金琥珀朱紅；六道：陽之力聖金）
   function burst(x, y, n){
+    if(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     const cv = document.createElement('canvas'), dpr = Math.min(2, devicePixelRatio || 1);
     cv.className = 'fx-canvas'; cv.width = innerWidth * dpr; cv.height = innerHeight * dpr; document.body.appendChild(cv);
     const g = cv.getContext('2d'); g.scale(dpr, dpr);
-    const cols = ['#5B8CFF','#2DD4EF','#A78BFA','#FFFFFF','#34D399'];
-    const ps = Array.from({length: n || 70}, () => { const a = Math.random() * Math.PI * 2, v = 3 + Math.random() * 7;
-      return {x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 3, s: 2 + Math.random() * 4, c: cols[Math.random() * cols.length | 0], r: Math.random() * 6, vr: (Math.random() - .5) * .4, sq: Math.random() > .5}; });
+    const st = document.documentElement.getAttribute('data-style');
+    const cols = st === 'sage'
+      ? ['#F0AE3C', '#E6593E', '#D97D22', '#F6E5C0', '#B59461']
+      : st === 'sixpaths'
+      ? ['#F7CA48', '#FFE787', '#F29F24', '#FFFDF5', '#C9840E']
+      : ['#66E6C4', '#DFB371', '#F4DFB0', '#E66D42', '#34A88D'];
+    const count = Math.min(54, Math.max(22, Math.round((n || 50) * 0.6)));
+    const ps = Array.from({length: count}, () => {
+      const spread = (Math.random() - 0.5) * 4.4;
+      const lift = -(1.2 + Math.random() * 3.4);
+      return {
+        x: x + (Math.random() - 0.5) * 32,
+        y: y + (Math.random() - 0.5) * 14,
+        vx: spread,
+        vy: lift,
+        s: 1.5 + Math.random() * 2.6,
+        c: cols[Math.random() * cols.length | 0],
+        phase: Math.random() * Math.PI * 2,
+        sway: 0.4 + Math.random() * 0.9,
+        life: 0.65 + Math.random() * 0.35
+      };
+    });
     const t0 = performance.now();
     (function f(t){
-      const k = (t - t0) / 1100; g.clearRect(0, 0, innerWidth, innerHeight);
-      if(k >= 1){ cv.remove(); return; }
-      ps.forEach(p => { p.x += p.vx; p.y += p.vy; p.vy += .22; p.vx *= .985; p.r += p.vr;
-        g.globalAlpha = 1 - k; g.fillStyle = p.c; g.save(); g.translate(p.x, p.y); g.rotate(p.r);
-        if(p.sq) g.fillRect(-p.s/2, -p.s/2, p.s, p.s * .5); else { g.beginPath(); g.arc(0, 0, p.s/2, 0, 7); g.fill(); } g.restore(); });
+      const elapsed = (t - t0) / 1450;
+      g.clearRect(0, 0, innerWidth, innerHeight);
+      if(elapsed >= 1){ cv.remove(); return; }
+      ps.forEach(p => {
+        const k = Math.min(1, elapsed / p.life);
+        if(k >= 1) return;
+        p.vx *= 0.975;
+        p.vy = p.vy * 0.985 - 0.018;
+        p.x += p.vx + Math.sin(elapsed * 9 + p.phase) * p.sway * 0.45;
+        p.y += p.vy;
+        const alpha = Math.sin(k * Math.PI) * 0.92;
+        const r = p.s * (1 - k * 0.35);
+        g.save();
+        g.globalAlpha = alpha * 0.32;
+        g.fillStyle = p.c;
+        g.beginPath(); g.arc(p.x, p.y, r * 2.6, 0, Math.PI * 2); g.fill();
+        g.globalAlpha = alpha;
+        g.beginPath(); g.arc(p.x, p.y, r, 0, Math.PI * 2); g.fill();
+        g.restore();
+      });
       requestAnimationFrame(f);
     })(t0);
   }
   function burstAt(el, n){ const r = el.getBoundingClientRect(); burst(r.left + r.width/2, r.top + r.height/2, n); }
-  // 文字解碼效果（單號）
+
+  // 單號俐落計數定位（乾淨英數字元，無雜亂符號）
   function scramble(el, text, ms){
-    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ0123456789#@%&';
-    const t0 = performance.now(); ms = ms || 700;
+    if(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches){ el.textContent = text; return; }
+    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ0123456789';
+    const t0 = performance.now(); ms = Math.min(580, ms || 520);
     (function f(t){
       const k = Math.min(1, (t - t0) / ms), n = Math.floor(k * text.length);
       el.textContent = text.slice(0, n) + Array.from(text.slice(n), ch => ch === '-' ? '-' : chars[Math.random() * chars.length | 0]).join('');
-      if(k < 1) requestAnimationFrame(f);
+      if(k < 1) requestAnimationFrame(f); else el.textContent = text;
     })(t0);
   }
-  // 錯誤欄位抖動
+
+  // 錯誤欄位輕微提示震動
   function shake(els){ els.forEach(el => { const t = el.closest('.cs') || el; t.classList.remove('shake'); void t.offsetWidth; t.classList.add('shake'); }); }
 
-  window.FX = {enhanceAll, reveal, burst, burstAt, scramble, shake};
+  window.FX = {enhanceAll, reveal, burst, burstAt, scramble, shake, updateThemeBtns, toggleTheme, applyStyle};
 })();

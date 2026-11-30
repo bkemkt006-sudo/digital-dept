@@ -4,14 +4,15 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>數位發展部 需求申請單</title>
+<meta name="description" content="BKE 數位發展部需求申請單，提供各部門線上填報系統建置、流程數位化與 AI 應用整合需求。">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=JetBrains+Mono:wght@500;600&family=Noto+Sans+TC:wght@400;600;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Noto+Sans+TC:wght@400;500;700&family=Noto+Serif+TC:wght@600;700&display=swap">
 <link rel="stylesheet" href="style.css">
 <script src="fx.js"></script>
 </head>
 <body>
-<header class="hero"><div class="wrap" id="hero"><div class="eyebrow">Digital Development</div><h1>需求申請單</h1></div></header>
+<header class="hero"><div class="wrap" id="hero"><div class="hero-top"><div class="eyebrow">Digital Development</div><button type="button" class="theme-toggle" data-theme-toggle aria-label="切換深淺色模式"></button></div><h1>需求申請單</h1></div></header>
 <main class="wrap" id="app"><div class="loading">載入中…</div></main>
 <footer class="site wrap" id="foot"></footer>
 <div id="sheet"></div>
@@ -41,14 +42,132 @@
   const deptOf = name => depts().find(d => d.name === name);
 
   /* ---------- 畫面 ---------- */
+  const EMBLEM_FIREFLY =
+    '<svg class="hero-emblem" viewBox="0 0 340 260" fill="none" aria-hidden="true">' +
+      '<defs>' +
+        '<linearGradient id="ffWingA" x1="120" y1="220" x2="320" y2="26" gradientUnits="userSpaceOnUse">' +
+          '<stop offset="0%" stop-color="#66E6C4" stop-opacity="0.03"/>' +
+          '<stop offset="55%" stop-color="#66E6C4" stop-opacity="0.22"/>' +
+          '<stop offset="100%" stop-color="#DFB371" stop-opacity="0.05"/>' +
+        '</linearGradient>' +
+        '<linearGradient id="ffWingB" x1="100" y1="190" x2="295" y2="95" gradientUnits="userSpaceOnUse">' +
+          '<stop offset="0%" stop-color="#DFB371" stop-opacity="0.04"/>' +
+          '<stop offset="50%" stop-color="#66E6C4" stop-opacity="0.16"/>' +
+          '<stop offset="100%" stop-color="#E66D42" stop-opacity="0.14"/>' +
+        '</linearGradient>' +
+        '<linearGradient id="ffLine" x1="90" y1="210" x2="310" y2="30" gradientUnits="userSpaceOnUse">' +
+          '<stop offset="0%" stop-color="#DFB371" stop-opacity="0.45"/>' +
+          '<stop offset="52%" stop-color="#66E6C4" stop-opacity="0.65"/>' +
+          '<stop offset="100%" stop-color="#66E6C4" stop-opacity="0.06"/>' +
+        '</linearGradient>' +
+      '</defs>' +
+      '<path d="M88 228 A155 155 0 0 1 304 48" stroke="#DFB371" stroke-opacity="0.20" stroke-width="0.85"/>' +
+      '<path d="M112 242 A138 138 0 0 1 316 86" stroke="#66E6C4" stroke-opacity="0.16" stroke-width="0.75" stroke-dasharray="3 6"/>' +
+      '<path d="M118 166 C168 110, 232 62, 326 30 C276 74, 224 118, 174 166 Z" fill="url(#ffWingA)" stroke="url(#ffLine)" stroke-width="0.95"/>' +
+      '<path d="M138 182 C192 142, 250 108, 330 88 C274 126, 224 162, 172 194 Z" fill="url(#ffWingB)" stroke="#DFB371" stroke-opacity="0.34" stroke-width="0.85"/>' +
+      '<path d="M158 202 C204 182, 254 168, 314 166 C262 188, 218 206, 176 218 Z" fill="url(#ffWingB)" stroke="#E66D42" stroke-opacity="0.28" stroke-width="0.8"/>' +
+      '<path d="M98 112 L146 154 L118 214 L106 164 Z" fill="#66E6C4" fill-opacity="0.08" stroke="#66E6C4" stroke-opacity="0.52" stroke-width="1"/>' +
+      '<path d="M80 128 L132 164 L112 224" stroke="#DFB371" stroke-opacity="0.38" stroke-width="0.9"/>' +
+      '<polygon points="146,140 158,154 146,168 134,154" fill="#66E6C4" fill-opacity="0.24" stroke="#66E6C4" stroke-opacity="0.82" stroke-width="1"/>' +
+      '<polygon points="146,148 151,154 146,160 141,154" fill="#DFB371" fill-opacity="0.9"/>' +
+      '<line x1="66" y1="154" x2="122" y2="154" stroke="#DFB371" stroke-opacity="0.26" stroke-width="0.8"/>' +
+      '<circle cx="242" cy="54" r="2.1" fill="#66E6C4" fill-opacity="0.82"/>' +
+      '<circle cx="278" cy="76" r="1.4" fill="#F4DFB0" fill-opacity="0.78"/>' +
+      '<circle cx="204" cy="196" r="1.8" fill="#E66D42" fill-opacity="0.74"/>' +
+      '<circle cx="256" cy="178" r="1.3" fill="#DFB371" fill-opacity="0.65"/>' +
+      '<circle cx="114" cy="96" r="1.3" fill="#66E6C4" fill-opacity="0.55"/>' +
+    '</svg>';
+
+  const EMBLEM_SAGE =
+    '<svg class="hero-emblem" viewBox="0 0 340 260" fill="none" aria-hidden="true">' +
+      '<defs>' +
+        '<linearGradient id="sgHaori" x1="80" y1="210" x2="310" y2="55" gradientUnits="userSpaceOnUse">' +
+          '<stop offset="0%" stop-color="#E6593E" stop-opacity="0.22"/>' +
+          '<stop offset="55%" stop-color="#F0AE3C" stop-opacity="0.12"/>' +
+          '<stop offset="100%" stop-color="#B59461" stop-opacity="0.03"/>' +
+        '</linearGradient>' +
+        '<linearGradient id="sgScroll" x1="60" y1="185" x2="310" y2="115" gradientUnits="userSpaceOnUse">' +
+          '<stop offset="0%" stop-color="#B59461" stop-opacity="0.34"/>' +
+          '<stop offset="50%" stop-color="#E6593E" stop-opacity="0.46"/>' +
+          '<stop offset="100%" stop-color="#F0AE3C" stop-opacity="0.24"/>' +
+        '</linearGradient>' +
+      '</defs>' +
+      /* 和風圓印外環與卷軸定位線 */
+      '<circle cx="194" cy="138" r="96" stroke="#F0AE3C" stroke-opacity="0.20" stroke-width="0.9"/>' +
+      '<circle cx="194" cy="138" r="82" stroke="#E6593E" stroke-opacity="0.26" stroke-width="0.8" stroke-dasharray="4 5"/>' +
+      /* 斜跨通靈大卷軸幾何軸身與背帶線條 */
+      '<path d="M68 188 L302 96 L312 122 L78 214 Z" fill="url(#sgHaori)" stroke="url(#sgScroll)" stroke-width="0.95"/>' +
+      '<line x1="108" y1="172" x2="118" y2="198" stroke="#E6593E" stroke-opacity="0.52" stroke-width="1.2"/>' +
+      '<line x1="264" y1="111" x2="274" y2="137" stroke="#E6593E" stroke-opacity="0.52" stroke-width="1.2"/>' +
+      /* 卷軸斜背帶（土黃帆布線性意象） */
+      '<path d="M138 36 L252 232" stroke="#B59461" stroke-opacity="0.34" stroke-width="1"/>' +
+      '<path d="M148 32 L262 228" stroke="#B59461" stroke-opacity="0.18" stroke-width="0.8"/>' +
+      /* 中心旋渦紋（漩渦／木葉幾何精簡線稿，精準同心） */
+      '<circle cx="194" cy="138" r="46" fill="#171412" fill-opacity="0.46" stroke="#F0AE3C" stroke-opacity="0.46" stroke-width="1"/>' +
+      '<path d="M194 138 m-24 0 a24 24 0 1 1 48 0 a28 28 0 0 1 -28 28 a32 32 0 0 1 -32 -32 a36 36 0 0 1 36 -36 a40 40 0 0 1 38 28" stroke="#D7CFC2" stroke-opacity="0.48" stroke-width="1.05" stroke-linecap="round"/>' +
+      /* 仙人模式金眸橫瞳與赤橘眼影弧線 */
+      '<path d="M164 138 Q194 121 224 138 Q194 155 164 138 Z" fill="#F0AE3C" fill-opacity="0.12" stroke="#E6593E" stroke-opacity="0.65" stroke-width="1"/>' +
+      '<rect x="180" y="135.5" width="28" height="5" rx="1.5" fill="#F0AE3C" fill-opacity="0.88"/>' +
+      /* 羽織下襬火紋折線與自然能量微塵 */
+      '<path d="M112 224 L132 204 L148 220 L170 198 L186 218 L206 202" stroke="#E6593E" stroke-opacity="0.42" stroke-width="0.95" stroke-linejoin="miter"/>' +
+      '<circle cx="128" cy="72" r="2" fill="#F0AE3C" fill-opacity="0.8"/>' +
+      '<circle cx="272" cy="74" r="1.6" fill="#E6593E" fill-opacity="0.75"/>' +
+      '<circle cx="288" cy="184" r="2" fill="#F0AE3C" fill-opacity="0.7"/>' +
+      '<circle cx="102" cy="144" r="1.4" fill="#F6E5C0" fill-opacity="0.6"/>' +
+    '</svg>';
+
+  const EMBLEM_SIXPATHS =
+    '<svg class="hero-emblem" viewBox="0 0 340 260" fill="none" aria-hidden="true">' +
+      '<defs>' +
+        '<radialGradient id="spAura" cx="190" cy="138" r="98" gradientUnits="userSpaceOnUse">' +
+          '<stop offset="0%" stop-color="#FFE787" stop-opacity="0.22"/>' +
+          '<stop offset="52%" stop-color="#F7CA48" stop-opacity="0.09"/>' +
+          '<stop offset="100%" stop-color="#F29F24" stop-opacity="0"/>' +
+        '</radialGradient>' +
+      '</defs>' +
+      /* 陽之力太陽微光背景與求道軌道圓環 */
+      '<circle cx="190" cy="138" r="98" fill="url(#spAura)"/>' +
+      '<circle cx="190" cy="138" r="88" stroke="#F7CA48" stroke-opacity="0.24" stroke-width="0.9"/>' +
+      '<circle cx="190" cy="138" r="70" stroke="#F29F24" stroke-opacity="0.18" stroke-width="0.75" stroke-dasharray="3 6"/>' +
+      /* 雙求道黑棒斜向交錯 */
+      '<line x1="82" y1="212" x2="294" y2="54" stroke="#14120B" stroke-width="4.2" stroke-linecap="round"/>' +
+      '<line x1="82" y1="212" x2="294" y2="54" stroke="#F7CA48" stroke-opacity="0.48" stroke-width="1" stroke-linecap="round"/>' +
+      '<line x1="126" y1="226" x2="274" y2="120" stroke="#14120B" stroke-width="3.6" stroke-linecap="round"/>' +
+      '<line x1="126" y1="226" x2="274" y2="120" stroke="#F29F24" stroke-opacity="0.38" stroke-width="0.9" stroke-linecap="round"/>' +
+      /* 中心六道聖環與十字瞳（仙人橫瞳 × 九尾豎瞳） */
+      '<circle cx="190" cy="138" r="34" fill="#14120B" fill-opacity="0.62" stroke="#F7CA48" stroke-opacity="0.72" stroke-width="1.35"/>' +
+      '<circle cx="190" cy="138" r="24" stroke="#FFE787" stroke-opacity="0.38" stroke-width="0.8"/>' +
+      '<rect x="176" y="136" width="28" height="4" rx="1.5" fill="#F7CA48" fill-opacity="0.92"/>' +
+      '<rect x="188" y="124" width="4" height="28" rx="1.5" fill="#F7CA48" fill-opacity="0.92"/>' +
+      /* 六道胸前勾玉點綴（三顆精簡弧形光印） */
+      '<circle cx="174" cy="96" r="2.6" fill="#FFE787" fill-opacity="0.88"/>' +
+      '<circle cx="190" cy="92" r="3" fill="#FFE787" fill-opacity="0.95"/>' +
+      '<circle cx="206" cy="96" r="2.6" fill="#FFE787" fill-opacity="0.88"/>' +
+      /* 七枚求道玉弧陣（曜石黑球體 × 太陽金光環） */
+      '<circle cx="190" cy="50" r="9.5" fill="#14120B" stroke="#F7CA48" stroke-opacity="0.70" stroke-width="1.15"/>' +
+      '<circle cx="252" cy="76" r="9" fill="#14120B" stroke="#F7CA48" stroke-opacity="0.62" stroke-width="1.1"/>' +
+      '<circle cx="278" cy="138" r="9" fill="#14120B" stroke="#F29F24" stroke-opacity="0.58" stroke-width="1.1"/>' +
+      '<circle cx="252" cy="200" r="8.5" fill="#14120B" stroke="#F29F24" stroke-opacity="0.54" stroke-width="1.05"/>' +
+      '<circle cx="128" cy="76" r="9" fill="#14120B" stroke="#F7CA48" stroke-opacity="0.62" stroke-width="1.1"/>' +
+      '<circle cx="102" cy="138" r="9" fill="#14120B" stroke="#F29F24" stroke-opacity="0.58" stroke-width="1.1"/>' +
+      '<circle cx="128" cy="200" r="8.5" fill="#14120B" stroke="#F29F24" stroke-opacity="0.54" stroke-width="1.05"/>' +
+    '</svg>';
+
+  const EMBLEMS = {firefly: EMBLEM_FIREFLY, sage: EMBLEM_SAGE, sixpaths: EMBLEM_SIXPATHS};
+
   function renderHero(){
     const m = C.meta || {};
+    const qStyle = new URLSearchParams(location.search).get('style');
+    const style = FX.applyStyle(qStyle || m.style || 'firefly');
     $('hero').innerHTML =
-      '<div class="scanline" aria-hidden="true"></div><div class="eyebrow">' + esc(m.org || 'Digital Development') + '</div>' +
+      (EMBLEMS[style] || EMBLEM_FIREFLY) +
+      '<div class="hero-top"><div class="eyebrow">' + esc(m.org || 'Digital Development') + '</div>' +
+      '<button type="button" class="theme-toggle" data-theme-toggle aria-label="切換深淺色模式"></button></div>' +
       '<h1>' + esc(m.title || '需求申請單') + '</h1>' +
       (m.subtitle ? '<p class="sub">' + esc(m.subtitle) + '</p>' : '') +
       (m.intro ? '<p class="intro">' + esc(m.intro) + '</p>' : '') +
       ((m.badges||[]).length ? '<div class="chips">' + m.badges.map(b => '<span class="chip">' + esc(b) + '</span>').join('') + '</div>' : '');
+    FX.updateThemeBtns();
     document.title = (m.org ? m.org.replace(/^BKE\s*/,'') + ' ' : '') + (m.title || '需求申請單');
     $('foot').innerHTML = esc(m.footer || '') + '｜<a href="blank-form.pdf">下載空白紙本</a>';
   }
