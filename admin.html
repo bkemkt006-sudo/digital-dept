@@ -1,0 +1,324 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>需求申請單後台</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=JetBrains+Mono:wght@500;600&family=Noto+Sans+TC:wght@400;600;700&display=swap">
+<link rel="stylesheet" href="style.css">
+<style>
+  .bar{position:sticky;top:0;z-index:10;background:var(--hero-1);color:var(--hero-fg);border-bottom:1px solid rgba(157,176,214,.2)}
+  .bar .wrap{max-width:1180px;display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding-block:12px}
+  .bar h1{font-size:17px;margin:0;flex:1;display:flex;align-items:center;gap:10px;min-width:200px}
+  .bar h1 .eyebrow{font-size:11px}
+  .bar button{background:rgba(255,255,255,.06);border-color:rgba(157,176,214,.35);color:var(--hero-fg);font-size:14px;padding:7px 12px}
+  .bar button.primary{background:linear-gradient(135deg,#2F6BFF,#13B5D4);border-color:transparent}
+  .dirty{font-size:12px;font-family:var(--mono);color:#FFD27A}
+  .layout{max-width:1180px;display:grid;grid-template-columns:200px minmax(0,1fr);gap:24px;padding-block:24px 64px}
+  nav.tabs{display:flex;flex-direction:column;gap:4px;position:sticky;top:76px;align-self:start}
+  nav.tabs button{justify-content:flex-start;border-color:transparent;background:transparent;color:var(--muted);font-size:15px}
+  nav.tabs button[aria-selected="true"]{background:var(--accent-soft);color:var(--accent);font-weight:700}
+  .panel{display:grid;gap:18px;min-width:0}
+  .panel h2{font-size:20px;margin:0}
+  .panel > p.desc{margin:-8px 0 0;color:var(--muted);font-size:14px}
+  .row{display:grid;gap:12px;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+  .row .full{grid-column:1/-1}
+  .item{border:1px solid var(--line);border-radius:10px;padding:14px;background:var(--surface-2);display:grid;gap:10px;min-width:0}
+  .item-h{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+  .item-h .t{flex:1;font-weight:700;font-size:15px;min-width:120px}
+  .item-h .t small{font-family:var(--mono);font-weight:500;color:var(--muted);font-size:12px;margin-left:6px}
+  .list{display:grid;gap:10px}
+  .mini{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr) auto;gap:8px;align-items:center}
+  .mini.one{grid-template-columns:minmax(0,1fr) auto}
+  .btns{display:flex;gap:4px}
+  .btns button{padding:5px 9px;font-size:13px}
+  .sect{border:1px solid var(--line-strong);border-radius:12px;padding:16px;background:var(--surface);display:grid;gap:12px}
+  .sect > .item-h .t{font-size:17px}
+  .f-grid{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1.2fr) minmax(0,1fr) auto;gap:10px;align-items:end}
+  .f-grid label.lbl{margin-bottom:4px;font-size:13px}
+  .inline{display:flex;align-items:center;gap:6px;font-size:14px;white-space:nowrap;padding-bottom:10px}
+  .opts-box{border-left:2px solid var(--accent);padding-left:12px;display:grid;gap:8px}
+  .note{font-size:13px;color:var(--muted)}
+  .banner{border:1px solid var(--accent);background:var(--accent-soft);border-radius:10px;padding:12px 14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:14px}
+  .banner span{flex:1;min-width:200px}
+  .log{font-family:var(--mono);font-size:13px;background:var(--surface-2);border:1px solid var(--line);border-radius:10px;padding:12px;white-space:pre-wrap;min-height:48px}
+  .ok{color:var(--ok)} .ng{color:var(--danger)}
+  ol.howto{margin:0;padding-left:20px;font-size:14px;display:grid;gap:4px}
+  @media (max-width:860px){
+    .layout{grid-template-columns:minmax(0,1fr)}
+    nav.tabs{flex-direction:row;overflow-x:auto;position:static;padding-bottom:4px}
+    nav.tabs button{white-space:nowrap}
+    .f-grid,.row,.mini{grid-template-columns:minmax(0,1fr)}
+    .mini .btns{justify-content:flex-end}
+  }
+</style>
+</head>
+<body>
+<div class="bar"><div class="wrap">
+  <h1><span class="eyebrow">Admin</span>需求申請單後台 <span class="dirty" id="dirty" hidden>● 尚未發布</span></h1>
+  <button type="button" id="bPreview">預覽</button>
+  <button type="button" id="bExport">匯出</button>
+  <button type="button" id="bImport">匯入</button>
+  <button type="button" class="primary" id="bPublish">發布</button>
+  <input type="file" id="importFile" accept="application/json,.json" hidden>
+</div></div>
+<div class="wrap layout">
+  <nav class="tabs" role="tablist" id="tabs"></nav>
+  <section class="panel" id="panel"><div class="loading">載入中…</div></section>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+(function(){
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const DRAFT = 'dd-admin-draft', PUB = 'dd-admin-publish';
+  const TYPES = [
+    ['text','單行文字'],['textarea','多行文字'],['select','下拉選單'],['radio','單選（按鈕）'],['cards','單選（卡片＋說明）'],
+    ['checkbox','複選'],['date','日期'],['priority','優先等級（用流程頁的設定）'],['confirm','確認勾選'],
+    ['department','部門（用部門清單）'],['applicant','申請人（跟部門連動）'],['manager','部門主管（自動帶入）']
+  ];
+  const HAS_OPTS = ['select','radio','cards','checkbox'];
+  const TABS = [['basic','基本資訊'],['flow','流程與說明'],['org','部門與人員'],['fields','表單欄位'],['publish','發布設定']];
+  let C = null, REMOTE = '', tab = 'basic';
+
+  let tt; function toast(m){ const t=$('toast'); t.textContent=m; t.classList.add('on'); clearTimeout(tt); tt=setTimeout(()=>t.classList.remove('on'),2200); }
+  const store = { get(k){ try{ return localStorage.getItem(k); }catch(e){ return null; } }, set(k,v){ try{ localStorage.setItem(k,v); }catch(e){} }, del(k){ try{ localStorage.removeItem(k); }catch(e){} } };
+
+  /* ---------- 狀態 ---------- */
+  function touch(rerender){
+    const s = JSON.stringify(C);
+    $('dirty').hidden = s === REMOTE;
+    if(s === REMOTE) store.del(DRAFT); else store.set(DRAFT, s);
+    if(rerender) render();
+  }
+  function getPath(p){ return p.split('.').reduce((o,k) => o == null ? o : o[k], C); }
+  function setPath(p, v){ const ks = p.split('.'); const last = ks.pop(); const o = ks.reduce((o,k) => o[k], C); o[last] = v; }
+  function normalize(c){
+    c.meta = c.meta || {}; c.meta.badges = c.meta.badges || [];
+    c.flow = c.flow || []; c.notes = c.notes || {items:[]}; c.notes.items = c.notes.items || [];
+    c.priorities = c.priorities || []; c.departments = c.departments || []; c.sections = c.sections || []; c.office = c.office || [];
+    c.departments.forEach(d => { d.members = d.members || []; });
+    c.sections.forEach(s => { s.fields = s.fields || []; s.fields.forEach(f => { if(f.options) f.options = f.options.map(o => typeof o === 'string' ? {value:o} : o); }); });
+    return c;
+  }
+
+  /* ---------- 小元件 ---------- */
+  const inp = (path, label, opt={}) => '<div class="fld' + (opt.full ? ' full' : '') + '"><label class="lbl">' + esc(label) + (opt.hint ? '<span class="hint">' + esc(opt.hint) + '</span>' : '') + '</label>' +
+    (opt.area ? '<textarea data-path="' + path + '" rows="' + (opt.rows||3) + '" style="min-height:0">' + esc(getPath(path)) + '</textarea>'
+              : '<input type="text" data-path="' + path + '" value="' + esc(getPath(path)) + '"' + (opt.ph ? ' placeholder="' + esc(opt.ph) + '"' : '') + '>') + '</div>';
+  const mv = (list, i) => '<div class="btns"><button type="button" data-act="up" data-list="' + list + '" data-i="' + i + '" aria-label="上移">↑</button>' +
+    '<button type="button" data-act="down" data-list="' + list + '" data-i="' + i + '" aria-label="下移">↓</button>' +
+    '<button type="button" class="danger" data-act="del" data-list="' + list + '" data-i="' + i + '" aria-label="刪除">刪除</button></div>';
+  // 字串清單（徽章、配合事項、數位發展部欄位）
+  const strList = (path, ph) => '<div class="list">' + getPath(path).map((s,i) => '<div class="mini one"><input type="text" data-path="' + path + '.' + i + '" value="' + esc(s) + '" placeholder="' + esc(ph) + '">' + mv(path, i) + '</div>').join('') +
+    '</div><div><button type="button" class="sm" data-act="add" data-list="' + path + '" data-new="str">＋ 新增</button></div>';
+
+  /* ---------- 各分頁 ---------- */
+  function pBasic(){
+    return '<h2>基本資訊</h2><p class="desc">申請單頁首、單號開頭和頁尾文字。</p>' +
+      '<div class="card"><div class="row">' + inp('meta.org','單位名稱',{hint:'頁首小字'}) + inp('meta.title','表單名稱') + inp('meta.subtitle','副標題',{full:1}) +
+      inp('meta.intro','說明文字',{full:1,area:1}) + inp('meta.numberPrefix','單號開頭',{hint:'例 DD → DD261201-0930'}) + inp('meta.footer','頁尾文字') +
+      inp('meta.sendHint','產生內容後的提示',{full:1,area:1,rows:2}) + '</div></div>' +
+      '<div class="card"><h3 style="margin:0 0 10px;font-size:16px">頁首標籤</h3>' + strList('meta.badges','例：2026.12.01 起受理') + '</div>';
+  }
+  function pFlow(){
+    return '<h2>流程與說明</h2><p class="desc">申請單上方的流程、配合事項和優先等級定義。</p>' +
+      '<div class="card"><h3 style="margin:0 0 10px;font-size:16px">申請流程</h3><div class="list">' +
+      C.flow.map((s,i) => '<div class="item"><div class="item-h"><span class="t">STEP ' + (i+1) + '</span>' + mv('flow',i) + '</div><div class="row">' +
+        inp('flow.'+i+'.title','步驟名稱') + inp('flow.'+i+'.desc','說明',{full:1,area:1,rows:2}) + '</div></div>').join('') +
+      '</div><div style="margin-top:10px"><button type="button" class="sm" data-act="add" data-list="flow" data-new="flow">＋ 新增步驟</button></div></div>' +
+      '<div class="card"><div class="row">' + inp('notes.title','配合事項標題',{full:1}) + '</div><div style="margin-top:10px">' + strList('notes.items','一條配合事項') + '</div>' +
+      '<div class="row" style="margin-top:12px">' + inp('notes.footnote','補充說明',{full:1,area:1,rows:2}) + '</div></div>' +
+      '<div class="card"><h3 style="margin:0 0 10px;font-size:16px">優先等級</h3><div class="list">' +
+      C.priorities.map((p,i) => '<div class="mini"><input type="text" data-path="priorities.' + i + '.name" value="' + esc(p.name) + '" placeholder="名稱"><input type="text" data-path="priorities.' + i + '.desc" value="' + esc(p.desc) + '" placeholder="定義">' + mv('priorities',i) + '</div>').join('') +
+      '</div><div style="margin-top:10px"><button type="button" class="sm" data-act="add" data-list="priorities" data-new="pri">＋ 新增等級</button></div></div>' +
+      '<div class="card"><h3 style="margin:0 0 4px;font-size:16px">紙本「數位發展部填寫」欄位</h3><p class="note" style="margin:0 0 10px">列印紙本最下方的受理欄，兩個一列。</p>' + strList('office','欄位名稱') + '</div>';
+  }
+  function pOrg(){
+    return '<h2>部門與人員</h2><p class="desc">申請人選部門後，只列出該部門的人，部門主管自動帶入。清單是空的時候，部門和申請人改成自由輸入。</p>' +
+      '<div class="card"><h3 style="margin:0 0 6px;font-size:16px">整批貼上</h3><p class="note" style="margin:0 0 8px">一行一個部門，格式：<span class="mono">部門｜主管｜成員、成員、成員</span>（用「|」或「｜」分隔，成員用頓號或逗號分隔）。會加在現有清單後面。</p>' +
+      '<textarea id="bulk" rows="4" placeholder="業務部｜王大明｜陳小華、林小美&#10;採購部｜李主任｜張三、李四"></textarea><div style="margin-top:8px"><button type="button" class="sm" id="bulkGo">加入清單</button></div></div>' +
+      '<div class="list">' + C.departments.map((d,i) => '<div class="item"><div class="item-h"><span class="t">' + esc(d.name || '（未命名部門）') + '<small>' + (d.members||[]).length + ' 人</small></span>' + mv('departments',i) + '</div><div class="row">' +
+        inp('departments.'+i+'.name','部門名稱') + inp('departments.'+i+'.manager','部門主管') +
+        '<div class="fld full"><label class="lbl">成員<span class="hint">一行一位；主管也要申請的話一起列進來</span></label><textarea data-members="' + i + '" rows="' + Math.max(3, Math.min(10, (d.members||[]).length + 1)) + '" style="min-height:0">' + esc((d.members||[]).join('\n')) + '</textarea></div>' +
+        '</div></div>').join('') + '</div>' +
+      '<div><button type="button" data-act="add" data-list="departments" data-new="dept">＋ 新增部門</button></div>';
+  }
+  function pFields(){
+    const typeSel = (si, fi, cur) => '<select data-path="sections.' + si + '.fields.' + fi + '.type" data-rerender="1">' + TYPES.map(([v,l]) => '<option value="' + v + '"' + (v===cur ? ' selected' : '') + '>' + l + '</option>').join('') + '</select>';
+    return '<h2>表單欄位</h2><p class="desc">區塊和欄位都可以新增、刪除、排序。改完按「預覽」看效果，再按「發布」。</p>' +
+      C.sections.map((s,si) => '<div class="sect"><div class="item-h"><span class="t">' + String(si+1).padStart(2,'0') + '　' + esc(s.title || '（未命名區塊）') + '</span>' + mv('sections',si) + '</div>' +
+        '<div class="row">' + inp('sections.'+si+'.title','區塊標題',{full:1}) + '</div><div class="list">' +
+        s.fields.map((f,fi) => '<div class="item"><div class="item-h"><span class="t">' + esc(f.label || '（未命名欄位）') + '<small>' + esc(f.id) + '</small></span>' + mv('sections.'+si+'.fields', fi) + '</div>' +
+          '<div class="f-grid"><div class="fld"><label class="lbl">欄位名稱</label><input type="text" data-path="sections.' + si + '.fields.' + fi + '.label" value="' + esc(f.label) + '"></div>' +
+          '<div class="fld"><label class="lbl">類型</label>' + typeSel(si, fi, f.type) + '</div>' +
+          '<div class="fld"><label class="lbl">寬度</label><select data-path="sections.' + si + '.fields.' + fi + '.width"><option value="full"' + (f.width!=='half'?' selected':'') + '>整列</option><option value="half"' + (f.width==='half'?' selected':'') + '>半列</option></select></div>' +
+          '<label class="inline"><input type="checkbox" data-path="sections.' + si + '.fields.' + fi + '.required"' + (f.required ? ' checked' : '') + '>必填</label></div>' +
+          '<div class="fld"><label class="lbl" style="font-size:13px">提示文字</label><input type="text" data-path="sections.' + si + '.fields.' + fi + '.hint" value="' + esc(f.hint || '') + '"></div>' +
+          (HAS_OPTS.includes(f.type) ? '<div class="opts-box"><span class="note">選項' + (f.type==='cards' ? '（可加說明）' : '') + '</span>' +
+            (f.options||[]).map((o,oi) => '<div class="mini' + (f.type==='cards' ? '' : ' one') + '"><input type="text" data-path="sections.' + si + '.fields.' + fi + '.options.' + oi + '.value" value="' + esc(o.value) + '" placeholder="選項">' +
+              (f.type==='cards' ? '<input type="text" data-path="sections.' + si + '.fields.' + fi + '.options.' + oi + '.desc" value="' + esc(o.desc || '') + '" placeholder="說明">' : '') + mv('sections.'+si+'.fields.'+fi+'.options', oi) + '</div>').join('') +
+            '<div><button type="button" class="sm" data-act="add" data-list="sections.' + si + '.fields.' + fi + '.options" data-new="opt">＋ 新增選項</button></div></div>' : '') +
+          '</div>').join('') +
+        '</div><div><button type="button" class="sm" data-act="add" data-list="sections.' + si + '.fields" data-new="field">＋ 新增欄位</button></div></div>').join('') +
+      '<div><button type="button" data-act="add" data-list="sections" data-new="section">＋ 新增區塊</button></div>';
+  }
+  function pPublish(){
+    const p = pubCfg();
+    return '<h2>發布設定</h2><p class="desc">按「發布」會把設定寫回 GitHub，大約 1 分鐘後申請單網站更新。</p>' +
+      '<div class="card"><div class="row">' +
+      '<div class="fld full"><label class="lbl">GitHub 權杖<span class="hint">只存在這台電腦的瀏覽器，不會放進網站</span></label><input type="password" id="pToken" value="' + esc(p.token) + '" autocomplete="off" placeholder="github_pat_…"></div>' +
+      '<div class="fld"><label class="lbl">倉庫</label><input type="text" id="pRepo" value="' + esc(p.repo) + '"></div>' +
+      '<div class="fld"><label class="lbl">分支<span class="hint">用逗號分隔，網站讀 gh-pages</span></label><input type="text" id="pBranches" value="' + esc(p.branches) + '"></div>' +
+      '</div><div class="actions"><button type="button" id="pSave">儲存</button><button type="button" class="primary" id="pGo">發布</button><button type="button" class="ghost danger" id="pForget">清除權杖</button></div>' +
+      '<div class="log" id="log" style="margin-top:14px">尚未發布</div></div>' +
+      '<div class="card"><h3 style="margin:0 0 8px;font-size:16px">第一次使用：建立 GitHub 權杖</h3><ol class="howto">' +
+      '<li>登入 GitHub（' + esc(p.repo.split('/')[0]) + '），打開 <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">github.com/settings/personal-access-tokens/new</a>。</li>' +
+      '<li>Token name 填「申請單後台」，Expiration 選 1 年或自訂。</li>' +
+      '<li>Repository access 選 <b>Only select repositories</b>，只勾 <span class="mono">' + esc(p.repo.split('/')[1] || '') + '</span>。</li>' +
+      '<li>Permissions → Repository permissions → <b>Contents</b> 改成 <b>Read and write</b>。</li>' +
+      '<li>按 Generate token，複製 <span class="mono">github_pat_</span> 開頭的字串，貼到上面「GitHub 權杖」，按儲存。</li></ol>' +
+      '<p class="note" style="margin:10px 0 0">權杖只能改這個倉庫，換電腦要重新貼一次。後台網址任何人都打得開，但沒有權杖就不能發布。</p></div>';
+  }
+
+  function render(){
+    $('tabs').innerHTML = TABS.map(([k,l]) => '<button type="button" role="tab" aria-selected="' + (k===tab) + '" data-tab="' + k + '">' + l + '</button>').join('');
+    const restore = store.get(DRAFT) && JSON.stringify(C) !== REMOTE;
+    $('panel').innerHTML = ({basic:pBasic, flow:pFlow, org:pOrg, fields:pFields, publish:pPublish})[tab]();
+    if(restore && !$('panel').querySelector('.banner')) $('panel').insertAdjacentHTML('afterbegin', '<div class="banner"><span>這台電腦有尚未發布的修改。</span><button type="button" class="sm" id="discard">放棄修改，回到線上版本</button></div>');
+  }
+
+  /* ---------- 事件 ---------- */
+  const NEW = {
+    str: () => '', flow: () => ({title:'', desc:''}), pri: () => ({name:'', desc:''}),
+    dept: () => ({name:'', manager:'', members:[]}), opt: () => ({value:'', desc:''}),
+    section: () => ({title:'新區塊', fields:[]}),
+    field: () => ({id:'f' + Date.now().toString(36), label:'新欄位', type:'text', required:false, hint:'', width:'full'})
+  };
+  $('tabs').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if(!b) return; tab = b.dataset.tab; render(); window.scrollTo(0,0); });
+  $('panel').addEventListener('input', e => {
+    const t = e.target;
+    if(t.dataset.path){ setPath(t.dataset.path, t.type === 'checkbox' ? t.checked : t.value); touch(!!t.dataset.rerender); }
+    else if(t.dataset.members != null){ C.departments[+t.dataset.members].members = t.value.split('\n').map(s => s.trim()).filter(Boolean); touch(false); }
+  });
+  $('panel').addEventListener('change', e => {
+    const t = e.target;
+    if(t.tagName === 'SELECT' && t.dataset.path){
+      setPath(t.dataset.path, t.value);
+      if(t.dataset.rerender){ const f = getPath(t.dataset.path.replace(/\.type$/,'')); if(HAS_OPTS.includes(f.type) && !(f.options||[]).length) f.options = [NEW.opt()]; }
+      touch(!!t.dataset.rerender);
+    }
+    if(t.type === 'checkbox' && t.dataset.path){ setPath(t.dataset.path, t.checked); touch(false); }
+    if(t.dataset.members != null || /\.(label|title|name)$/.test(t.dataset.path || '')) render();
+  });
+  $('panel').addEventListener('click', e => {
+    const b = e.target.closest('button'); if(!b) return;
+    if(b.id === 'discard'){ C = normalize(JSON.parse(REMOTE)); store.del(DRAFT); touch(true); toast('已回到線上版本'); return; }
+    if(b.id === 'bulkGo'){ bulk(); return; }
+    if(b.id === 'pSave'){ savePub(); toast('已儲存'); return; }
+    if(b.id === 'pForget'){ const p = pubCfg(); p.token = ''; store.set(PUB, JSON.stringify(p)); render(); toast('已清除權杖'); return; }
+    if(b.id === 'pGo'){ savePub(); publish(); return; }
+    const act = b.dataset.act; if(!act) return;
+    const list = getPath(b.dataset.list), i = +b.dataset.i;
+    if(act === 'add') list.push(NEW[b.dataset.new]());
+    if(act === 'up' && i > 0) [list[i-1], list[i]] = [list[i], list[i-1]];
+    if(act === 'down' && i < list.length - 1) [list[i+1], list[i]] = [list[i], list[i+1]];
+    if(act === 'del'){
+      if(b.dataset.armed !== '1'){ b.dataset.armed = '1'; b.textContent = '確定刪除？'; setTimeout(() => { if(b.isConnected){ b.dataset.armed = ''; b.textContent = '刪除'; } }, 3000); return; }
+      list.splice(i, 1);
+    }
+    touch(true);
+  });
+
+  function bulk(){
+    const lines = $('bulk').value.split('\n').map(s => s.trim()).filter(Boolean);
+    let n = 0;
+    lines.forEach(l => {
+      const [name, manager, members] = l.split(/[|｜]/).map(s => (s || '').trim());
+      if(!name) return;
+      C.departments.push({name, manager: manager || '', members: (members || '').split(/[、,，\s]+/).map(s => s.trim()).filter(Boolean)});
+      n++;
+    });
+    if(!n){ toast('沒有可加入的資料，請檢查格式'); return; }
+    touch(true); toast('已加入 ' + n + ' 個部門');
+  }
+
+  /* ---------- 驗證、預覽、匯出入 ---------- */
+  function check(){
+    const errs = [], ids = new Set();
+    C.sections.forEach((s,si) => s.fields.forEach(f => {
+      const where = '區塊「' + (s.title || si+1) + '」的欄位「' + (f.label || f.id) + '」';
+      if(!f.label) errs.push(where + '沒有名稱');
+      if(ids.has(f.id)) errs.push(where + '代碼重複（' + f.id + '）'); ids.add(f.id);
+      if(HAS_OPTS.includes(f.type) && !(f.options||[]).some(o => o.value)) errs.push(where + '沒有選項');
+    }));
+    ['department','applicant','manager'].forEach(t => { if(C.sections.flatMap(s => s.fields).filter(f => f.type === t).length > 1) errs.push('「' + TYPES.find(x => x[0]===t)[1] + '」類型只能有一個'); });
+    C.departments.forEach((d,i) => { if(!d.name) errs.push('第 ' + (i+1) + ' 個部門沒有名稱'); });
+    return errs;
+  }
+  function clean(){
+    const c = JSON.parse(JSON.stringify(C));
+    c.meta.badges = c.meta.badges.filter(Boolean); c.notes.items = c.notes.items.filter(Boolean); c.office = c.office.filter(Boolean);
+    c.sections.forEach(s => s.fields.forEach(f => { if(HAS_OPTS.includes(f.type)) f.options = (f.options||[]).filter(o => o.value).map(o => o.desc ? {value:o.value, desc:o.desc} : {value:o.value}); else delete f.options; }));
+    return c;
+  }
+  $('bPreview').onclick = () => { store.set('dd-preview-config', JSON.stringify(clean())); window.open('index.html?preview', '_blank', 'noopener'); };
+  $('bExport').onclick = () => {
+    const blob = new Blob([JSON.stringify(clean(), null, 2) + '\n'], {type:'application/json'});
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'form.json'; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  };
+  $('bImport').onclick = () => $('importFile').click();
+  $('importFile').onchange = async e => {
+    const f = e.target.files[0]; if(!f) return;
+    try{ C = normalize(JSON.parse(await f.text())); touch(true); toast('已匯入，記得發布'); }catch(err){ toast('檔案格式不對：' + err.message); }
+    e.target.value = '';
+  };
+  $('bPublish').onclick = () => { tab = 'publish'; render(); savePub(); publish(); };
+
+  /* ---------- 發布到 GitHub ---------- */
+  function pubCfg(){ let p = {}; try{ p = JSON.parse(store.get(PUB) || '{}'); }catch(e){} return {token: p.token || '', repo: p.repo || 'bkemkt006-sudo/digital-dept', branches: p.branches || 'gh-pages, main'}; }
+  function savePub(){ if(!$('pToken')) return; store.set(PUB, JSON.stringify({token: $('pToken').value.trim(), repo: $('pRepo').value.trim(), branches: $('pBranches').value.trim()})); }
+  function b64(str){ const bytes = new TextEncoder().encode(str); let bin = ''; for(let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000)); return btoa(bin); }
+  async function publish(){
+    const log = $('log'), p = pubCfg();
+    const out = (m, cls) => { log.innerHTML += '\n<span class="' + (cls||'') + '">' + esc(m) + '</span>'; };
+    log.textContent = '開始發布…';
+    const errs = check();
+    if(errs.length){ errs.forEach(e => out('✗ ' + e, 'ng')); out('請先修正再發布', 'ng'); return; }
+    if(!p.token){ out('✗ 還沒有 GitHub 權杖，請照下方步驟建立後貼上', 'ng'); $('pToken').focus(); return; }
+    const body = JSON.stringify(clean(), null, 2) + '\n';
+    const H = {'Authorization': 'Bearer ' + p.token, 'Accept': 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28'};
+    const branches = p.branches.split(/[,，\s]+/).filter(Boolean);
+    let okAll = true;
+    for(const br of branches){
+      try{
+        const url = 'https://api.github.com/repos/' + p.repo + '/contents/form.json';
+        const g = await fetch(url + '?ref=' + encodeURIComponent(br), {headers: H, cache:'no-store'});
+        if(g.status === 401) throw new Error('權杖無效或過期');
+        if(g.status === 403) throw new Error('權杖沒有這個倉庫的寫入權限（Contents 要 Read and write）');
+        const sha = g.ok ? (await g.json()).sha : undefined;
+        if(!g.ok && g.status !== 404) throw new Error('讀取失敗（' + g.status + '）');
+        const r = await fetch(url, {method:'PUT', headers: H, body: JSON.stringify({message:'後台更新申請單設定', content: b64(body), sha, branch: br})});
+        if(!r.ok){ const j = await r.json().catch(() => ({})); throw new Error((r.status === 409 ? '線上版本剛被改過，請重新整理後台再發布' : (j.message || '寫入失敗')) + '（' + r.status + '）'); }
+        out('✓ ' + br + ' 已更新', 'ok');
+      }catch(err){ okAll = false; out('✗ ' + br + '：' + err.message, 'ng'); }
+    }
+    if(okAll){ REMOTE = JSON.stringify(C); touch(false); out('完成。約 1 分鐘後申請單網站會更新。', 'ok'); toast('已發布'); }
+  }
+
+  /* ---------- 啟動 ---------- */
+  fetch('form.json?t=' + Date.now(), {cache:'no-store'}).then(r => { if(!r.ok) throw new Error(r.status); return r.json(); }).then(remote => {
+    remote = normalize(remote); REMOTE = JSON.stringify(remote);
+    const d = store.get(DRAFT);
+    C = d ? normalize(JSON.parse(d)) : remote;
+    touch(true);
+  }).catch(err => { $('panel').innerHTML = '<div class="card">讀不到 form.json（' + esc(err.message) + '），請重新整理。</div>'; });
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,300 @@
+{
+  "version": 1,
+  "meta": {
+    "org": "BKE 數位發展部",
+    "title": "需求申請單",
+    "subtitle": "企業數位系統建置與 AI 智慧應用整合中心",
+    "intro": "各部門的數位化需求（系統建置、外部廠商協作、官網、AI 工具導入、帳號權限、流程數位化…），請以本申請單提出，數位發展部以專案方式統一受理、評估與排程。",
+    "badges": [
+      "2026.12.01 起受理",
+      "3 個工作天內回覆受理"
+    ],
+    "numberPrefix": "DD",
+    "sendHint": "複製下方文字貼到 LINE 或 Email 傳給數位發展部，附件另外一起傳；需要紙本簽核請按「列印／存 PDF」。",
+    "footer": "數位發展部｜本頁不會上傳任何資料，填寫內容只暫存在你自己的瀏覽器"
+  },
+  "flow": [
+    {
+      "title": "填寫申請單",
+      "desc": "一張單寫一件需求，越具體越好（目前怎麼做、希望變成怎樣）。"
+    },
+    {
+      "title": "部門主管確認",
+      "desc": "送出前請先經部門主管同意。"
+    },
+    {
+      "title": "送出給數位發展部",
+      "desc": "按「產生申請內容」後，複製文字傳給數位發展部（LINE 或 Email），或列印紙本簽核後送交。相關檔案、截圖請一併附上。"
+    },
+    {
+      "title": "受理與評估",
+      "desc": "數位發展部於 3 個工作天內回覆受理編號、初步評估與聯絡窗口。"
+    },
+    {
+      "title": "排程",
+      "desc": "依優先等級與影響範圍排入時程並回覆預計完成日；跨部門需求時程衝突時，提跨部門主管會議決定先後。"
+    },
+    {
+      "title": "上線與驗收",
+      "desc": "完成後由申請部門測試確認，驗收通過才結案。"
+    }
+  ],
+  "notes": {
+    "title": "申請部門配合事項",
+    "items": [
+      "提出明確需求：說清楚現況、問題與希望的結果。",
+      "提供正確資料：指定資料提供窗口，提供現有表單、Excel、範例。",
+      "確認使用成果：完成後由申請部門測試、驗收。"
+    ],
+    "footnote": "數位發展部目前編制 AI 數位專員 1 名，需求依優先等級與影響範圍排程，請盡早提出。"
+  },
+  "priorities": [
+    {
+      "name": "緊急",
+      "desc": "影響出貨、生產、法規或客戶交期，無替代作法，需立即處理。"
+    },
+    {
+      "name": "高",
+      "desc": "明顯影響日常作業效率或正確性，有暫時替代作法。"
+    },
+    {
+      "name": "一般",
+      "desc": "作業改善、新功能，依排程處理。"
+    },
+    {
+      "name": "低",
+      "desc": "想法提案，有餘裕時再評估。"
+    }
+  ],
+  "departments": [],
+  "sections": [
+    {
+      "title": "申請人資料",
+      "fields": [
+        {
+          "id": "dept",
+          "label": "申請部門",
+          "type": "department",
+          "required": true,
+          "hint": "",
+          "width": "half"
+        },
+        {
+          "id": "name",
+          "label": "申請人",
+          "type": "applicant",
+          "required": true,
+          "hint": "先選部門，再選人；名單沒有可選「其他」自行輸入",
+          "width": "half"
+        },
+        {
+          "id": "contact",
+          "label": "聯絡方式",
+          "type": "text",
+          "required": false,
+          "hint": "分機、手機或 LINE",
+          "width": "half"
+        },
+        {
+          "id": "manager",
+          "label": "部門主管",
+          "type": "manager",
+          "required": true,
+          "hint": "選部門後自動帶入",
+          "width": "half"
+        }
+      ]
+    },
+    {
+      "title": "需求內容",
+      "fields": [
+        {
+          "id": "type",
+          "label": "需求類型",
+          "type": "cards",
+          "required": true,
+          "hint": "選最接近的一項",
+          "width": "full",
+          "options": [
+            {
+              "value": "系統規劃與建置",
+              "desc": "新系統、既有系統（如 ERP）功能新增或修改"
+            },
+            {
+              "value": "外部廠商協作",
+              "desc": "需與外部工程師、技術廠商溝通、追蹤進度或測試驗收"
+            },
+            {
+              "value": "官網／品牌官網",
+              "desc": "企業官網、品牌官網功能優化或 AI 應用整合"
+            },
+            {
+              "value": "AI 工具導入／教育訓練",
+              "desc": "AI 工具評估、導入輔導、部門教育訓練"
+            },
+            {
+              "value": "數位表單／流程自動化",
+              "desc": "紙本轉線上、重複作業自動化、資料整合與報表"
+            },
+            {
+              "value": "帳號權限／工具授權",
+              "desc": "系統帳號開通、權限調整、軟體或工具授權"
+            },
+            {
+              "value": "系統問題回報",
+              "desc": "系統錯誤、異常、資料不正確"
+            },
+            {
+              "value": "其他",
+              "desc": "以上都不符合"
+            }
+          ]
+        },
+        {
+          "id": "title",
+          "label": "需求標題",
+          "type": "text",
+          "required": true,
+          "hint": "一句話說明，例：請購單改線上填寫與簽核",
+          "width": "full"
+        },
+        {
+          "id": "now",
+          "label": "現況與問題",
+          "type": "textarea",
+          "required": true,
+          "hint": "目前怎麼做？哪裡不方便、常出錯或花時間？",
+          "width": "full"
+        },
+        {
+          "id": "want",
+          "label": "期望結果",
+          "type": "textarea",
+          "required": true,
+          "hint": "希望做到什麼？需要哪些欄位、流程、誰簽核、誰要看到？",
+          "width": "full"
+        },
+        {
+          "id": "system",
+          "label": "相關系統／網站／廠商",
+          "type": "text",
+          "required": false,
+          "hint": "例：ERP、品牌官網、某某工程公司；沒有可不填",
+          "width": "full"
+        },
+        {
+          "id": "users",
+          "label": "使用部門／人數",
+          "type": "text",
+          "required": false,
+          "hint": "例：業務部、倉管，約 10 人",
+          "width": "half"
+        },
+        {
+          "id": "freq",
+          "label": "使用頻率",
+          "type": "select",
+          "required": false,
+          "hint": "",
+          "width": "half",
+          "options": [
+            {
+              "value": "每天"
+            },
+            {
+              "value": "每週"
+            },
+            {
+              "value": "每月"
+            },
+            {
+              "value": "不定期"
+            },
+            {
+              "value": "一次性"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "優先等級與時程",
+      "fields": [
+        {
+          "id": "pri",
+          "label": "優先等級",
+          "type": "priority",
+          "required": true,
+          "hint": "定義見上方說明",
+          "width": "full"
+        },
+        {
+          "id": "due",
+          "label": "期望完成日",
+          "type": "date",
+          "required": false,
+          "hint": "",
+          "width": "half"
+        },
+        {
+          "id": "dueWhy",
+          "label": "期限原因",
+          "type": "text",
+          "required": false,
+          "hint": "例：配合客戶稽核、法規生效日",
+          "width": "half"
+        },
+        {
+          "id": "dataOwner",
+          "label": "資料提供窗口",
+          "type": "text",
+          "required": false,
+          "hint": "誰提供資料、回答問題",
+          "width": "half"
+        },
+        {
+          "id": "acceptor",
+          "label": "驗收人",
+          "type": "text",
+          "required": false,
+          "hint": "完成後誰測試確認，空白即申請人",
+          "width": "half"
+        },
+        {
+          "id": "files",
+          "label": "附件說明",
+          "type": "text",
+          "required": false,
+          "hint": "現有表單、Excel、截圖、範例等（檔案另外附上）",
+          "width": "full"
+        },
+        {
+          "id": "memo",
+          "label": "備註",
+          "type": "textarea",
+          "required": false,
+          "hint": "",
+          "width": "full"
+        },
+        {
+          "id": "ok",
+          "label": "本需求已經部門主管同意，申請部門會提供正確資料，並於完成後確認使用成果",
+          "type": "confirm",
+          "required": true,
+          "hint": "",
+          "width": "full"
+        }
+      ]
+    }
+  ],
+  "office": [
+    "受理日期",
+    "受理編號",
+    "負責人",
+    "評估工時",
+    "排定時程",
+    "確認等級",
+    "評估說明",
+    "結案狀態"
+  ]
+}
