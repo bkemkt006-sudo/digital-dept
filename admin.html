@@ -101,7 +101,7 @@
     c.meta = c.meta || {}; c.meta.badges = c.meta.badges || [];
     c.flow = c.flow || []; c.notes = c.notes || {items:[]}; c.notes.items = c.notes.items || [];
     c.priorities = c.priorities || []; c.departments = c.departments || []; c.sections = c.sections || []; c.office = c.office || [];
-    c.departments.forEach(d => { d.members = d.members || []; });
+    c.departments.forEach(d => { d.members = d.members || []; d.bosses = d.bosses || {}; });
     c.sections.forEach(s => { s.fields = s.fields || []; s.fields.forEach(f => { if(f.options) f.options = f.options.map(o => typeof o === 'string' ? {value:o} : o); }); });
     return c;
   }
@@ -139,12 +139,12 @@
       '<div class="card"><h3 style="margin:0 0 4px;font-size:16px">紙本「數位發展部填寫」欄位</h3><p class="note" style="margin:0 0 10px">列印紙本最下方的受理欄，兩個一列。</p>' + strList('office','欄位名稱') + '</div>';
   }
   function pOrg(){
-    return '<h2>部門與人員</h2><p class="desc">申請人選部門後，只列出該部門的人，部門主管自動帶入。清單是空的時候，部門和申請人改成自由輸入。</p>' +
+    return '<h2>部門與人員</h2><p class="desc">申請人選部門後，只列出該部門的人；選了人，主管自動帶入（有寫「姓名 &gt; 主管」的用個人主管，其他用部門主管）。清單是空的時候，部門和申請人改成自由輸入。</p>' +
       '<div class="card"><h3 style="margin:0 0 6px;font-size:16px">整批貼上</h3><p class="note" style="margin:0 0 8px">一行一個部門，格式：<span class="mono">部門｜主管｜成員、成員、成員</span>（用「|」或「｜」分隔，成員用頓號或逗號分隔）。會加在現有清單後面。</p>' +
       '<textarea id="bulk" rows="4" placeholder="業務部｜王大明｜陳小華、林小美&#10;採購部｜李主任｜張三、李四"></textarea><div style="margin-top:8px"><button type="button" class="sm" id="bulkGo">加入清單</button></div></div>' +
       '<div class="list">' + C.departments.map((d,i) => '<div class="item"><div class="item-h"><span class="t">' + esc(d.name || '（未命名部門）') + '<small>' + (d.members||[]).length + ' 人</small></span>' + mv('departments',i) + '</div><div class="row">' +
-        inp('departments.'+i+'.name','部門名稱') + inp('departments.'+i+'.manager','部門主管') +
-        '<div class="fld full"><label class="lbl">成員<span class="hint">一行一位；主管也要申請的話一起列進來</span></label><textarea data-members="' + i + '" rows="' + Math.max(3, Math.min(10, (d.members||[]).length + 1)) + '" style="min-height:0">' + esc((d.members||[]).join('\n')) + '</textarea></div>' +
+        inp('departments.'+i+'.name','部門名稱') + inp('departments.'+i+'.manager','部門主管',{hint:'副理以上；沒有就往上找，主任不算'}) +
+        '<div class="fld full"><label class="lbl">成員<span class="hint">一行一位。主管跟上面「部門主管」不同的人，寫成「姓名 &gt; 主管」，例：葉士豪 &gt; 黃沛瑜</span></label><textarea data-members="' + i + '" rows="' + Math.max(3, Math.min(14, (d.members||[]).length + 1)) + '" style="min-height:0">' + esc((d.members||[]).map(m => (d.bosses||{})[m] ? m + ' > ' + d.bosses[m] : m).join('\n')) + '</textarea></div>' +
         '</div></div>').join('') + '</div>' +
       '<div><button type="button" data-act="add" data-list="departments" data-new="dept">＋ 新增部門</button></div>';
   }
@@ -195,7 +195,7 @@
   /* ---------- 事件 ---------- */
   const NEW = {
     str: () => '', flow: () => ({title:'', desc:''}), pri: () => ({name:'', desc:''}),
-    dept: () => ({name:'', manager:'', members:[]}), opt: () => ({value:'', desc:''}),
+    dept: () => ({name:'', manager:'', members:[], bosses:{}}), opt: () => ({value:'', desc:''}),
     section: () => ({title:'新區塊', fields:[]}),
     field: () => ({id:'f' + Date.now().toString(36), label:'新欄位', type:'text', required:false, hint:'', width:'full'})
   };
@@ -203,7 +203,11 @@
   $('panel').addEventListener('input', e => {
     const t = e.target;
     if(t.dataset.path){ setPath(t.dataset.path, t.type === 'checkbox' ? t.checked : t.value); touch(!!t.dataset.rerender); }
-    else if(t.dataset.members != null){ C.departments[+t.dataset.members].members = t.value.split('\n').map(s => s.trim()).filter(Boolean); touch(false); }
+    else if(t.dataset.members != null){
+      const d = C.departments[+t.dataset.members]; d.members = []; d.bosses = {};
+      t.value.split('\n').forEach(line => { const [n, b] = line.split(/[>＞]/).map(s => (s || '').trim()); if(!n) return; d.members.push(n); if(b) d.bosses[n] = b; });
+      touch(false);
+    }
   });
   $('panel').addEventListener('change', e => {
     const t = e.target;

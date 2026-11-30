@@ -127,7 +127,9 @@
     }
     if(fm){
       const mi = $(fm.id);
-      if(d && d.manager){ mi.value = d.manager; mi.readOnly = true; }
+      const person = fp ? val(fp) : '';
+      const boss = d ? ((d.bosses || {})[person] || d.manager) : '';
+      if(boss){ mi.value = boss; mi.readOnly = true; }
       else { if(mi.readOnly) mi.value = ''; mi.readOnly = false; }
     }
   }
@@ -226,7 +228,7 @@
   function bind(){
     const form = $('form');
     form.addEventListener('change', e => { if(e.target.dataset.org === 'dept') syncOrg(''); if(e.target.dataset.org === 'person') syncOrg(); save(); });
-    form.addEventListener('input', save);
+    form.addEventListener('input', e => { if(e.target.id.endsWith('-other')) syncOrg(); save(); });
     form.addEventListener('submit', e => {
       e.preventDefault();
       const o = collect(), bad = validate(o);
