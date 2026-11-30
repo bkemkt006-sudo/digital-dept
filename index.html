@@ -110,7 +110,7 @@
   }
 
   /* ---------- 部門、申請人、主管連動 ---------- */
-  const RANK = ['董事長','總經理','總監','副總','協理','經理','副理'];
+  const RANK = ['董事長','總經理','總監','副總','協理','經理','副理','主任'];
   function sortPeople(d){
     const t = d.titles || {}, m = (d.members || []).filter(Boolean);
     const r = p => { if(!t[p]) return 999; const i = RANK.indexOf(t[p]); return i < 0 ? 900 : i; };
