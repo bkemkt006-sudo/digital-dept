@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex">
-<title>需求申請單後台</title>
+<title>數位發展部後台</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=JetBrains+Mono:wght@500;600&family=Noto+Sans+TC:wght@400;600;700&display=swap">
@@ -13,7 +13,13 @@
 <style>
   .bar{position:sticky;top:0;z-index:10;background:var(--hero-1);color:var(--hero-fg);border-bottom:1px solid rgba(157,176,214,.2)}
   .bar .wrap{max-width:1180px;display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding-block:12px}
-  .bar h1{font-size:17px;margin:0;flex:1;display:flex;align-items:center;gap:10px;min-width:200px}
+  .bar h1{font-size:17px;margin:0;display:flex;align-items:center;gap:10px;min-width:200px;flex:1}
+  .views{display:flex;gap:4px;background:rgba(255,255,255,.06);border:1px solid rgba(157,176,214,.25);border-radius:11px;padding:4px}
+  .views a{color:var(--hero-muted);text-decoration:none;font-size:14px;font-weight:600;padding:6px 14px;border-radius:8px;transition:background .2s,color .2s}
+  .views a[aria-current="page"]{background:linear-gradient(135deg,#2F6BFF,#13B5D4);color:#fff;box-shadow:0 4px 14px -6px #13B5D4}
+  .views a:hover:not([aria-current="page"]){color:#fff}
+  .edit-btns{display:flex;gap:8px;flex-wrap:wrap}
+  .edit-btns[hidden]{display:none}
   .bar h1 .eyebrow{font-size:11px}
   .bar button{background:rgba(255,255,255,.06);border-color:rgba(157,176,214,.35);color:var(--hero-fg);font-size:14px;padding:7px 12px}
   .bar button.primary{background:linear-gradient(135deg,#2F6BFF,#13B5D4);border-color:transparent}
@@ -66,18 +72,23 @@
 </head>
 <body>
 <div class="bar"><div class="wrap">
-  <h1><span class="eyebrow">Admin</span>需求申請單後台 <span class="dirty" id="dirty" hidden>● 尚未發布</span></h1>
+  <h1><span class="eyebrow">Admin</span>數位發展部後台 <span class="dirty" id="dirty" hidden>● 表單尚未發布</span></h1>
+  <nav class="views" aria-label="後台頁面"><a href="#requests" id="vReq">需求統整</a><a href="#edit" id="vEdit">表單編輯</a></nav>
+  <span class="edit-btns" id="editBtns" hidden>
   <button type="button" id="bPreview">預覽</button>
   <button type="button" id="bExport">匯出</button>
   <button type="button" id="bImport">匯入</button>
   <button type="button" class="primary" id="bPublish">發布</button>
+  </span>
   <input type="file" id="importFile" accept="application/json,.json" hidden>
 </div></div>
-<div class="wrap layout">
+<main class="wrap reqwrap" id="viewReq"></main>
+<div class="wrap layout" id="viewEdit" hidden>
   <nav class="tabs" role="tablist" id="tabs"></nav>
   <section class="panel" id="panel"><div class="loading">載入中…</div></section>
 </div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script src="requests.js"></script>
 
 <script>
 (function(){
@@ -106,7 +117,7 @@
   function getPath(p){ return p.split('.').reduce((o,k) => o == null ? o : o[k], C); }
   function setPath(p, v){ const ks = p.split('.'); const last = ks.pop(); const o = ks.reduce((o,k) => o[k], C); o[last] = v; }
   function normalize(c){
-    c.meta = c.meta || {}; c.meta.badges = c.meta.badges || [];
+    c.meta = c.meta || {}; c.meta.badges = c.meta.badges || []; c.backend = c.backend || {url:''};
     c.flow = c.flow || []; c.notes = c.notes || {items:[]}; c.notes.items = c.notes.items || [];
     c.priorities = c.priorities || []; c.departments = c.departments || []; c.sections = c.sections || []; c.office = c.office || [];
     c.departments.forEach(d => {
@@ -182,6 +193,7 @@
   function pPublish(){
     const p = pubCfg();
     return '<h2>發布設定</h2><p class="desc">按「發布」會把設定寫回 GitHub，大約 1 分鐘後申請單網站更新。</p>' +
+      '<div class="card"><div class="row">' + inp('backend.url','後端網址',{full:1,hint:'Google Apps Script 部署後的網頁應用程式網址；設定步驟見「需求統整」頁。留空＝同仁只能複製文字傳送',ph:'https://script.google.com/macros/s/…/exec'}) + '</div></div>' +
       '<div class="card"><div class="row">' +
       '<div class="fld full"><label class="lbl">GitHub 權杖<span class="hint">只存在這台電腦的瀏覽器，不會放進網站</span></label><input type="password" id="pToken" value="' + esc(p.token) + '" autocomplete="off" placeholder="github_pat_…"></div>' +
       '<div class="fld"><label class="lbl">倉庫</label><input type="text" id="pRepo" value="' + esc(p.repo) + '"></div>' +
@@ -348,6 +360,17 @@
     C = d ? normalize(JSON.parse(d)) : remote;
     touch(true); swap();
   }).catch(err => { $('panel').innerHTML = '<div class="card">讀不到 form.json（' + esc(err.message) + '），請重新整理。</div>'; });
+
+  /* ---------- 兩個頁面切換 ---------- */
+  function route(){
+    const edit = location.hash === '#edit';
+    $('viewEdit').hidden = !edit; $('editBtns').hidden = !edit; $('viewReq').hidden = edit;
+    $('vEdit').setAttribute('aria-current', edit ? 'page' : 'false'); $('vReq').setAttribute('aria-current', edit ? 'false' : 'page');
+    document.title = (edit ? '表單編輯' : '需求統整') + '｜數位發展部後台';
+    if(edit){ REQ.stop(); swap(); } else REQ.start();
+    window.scrollTo(0, 0);
+  }
+  window.addEventListener('hashchange', route); route();
 })();
 </script>
 </body>
