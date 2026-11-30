@@ -8,6 +8,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=JetBrains+Mono:wght@500;600&family=Noto+Sans+TC:wght@400;600;700&display=swap">
 <link rel="stylesheet" href="style.css">
+<script src="fx.js"></script>
 </head>
 <body>
 <header class="hero"><div class="wrap" id="hero"><div class="eyebrow">Digital Development</div><h1>需求申請單</h1></div></header>
@@ -43,7 +44,7 @@
   function renderHero(){
     const m = C.meta || {};
     $('hero').innerHTML =
-      '<div class="eyebrow">' + esc(m.org || 'Digital Development') + '</div>' +
+      '<div class="scanline" aria-hidden="true"></div><div class="eyebrow">' + esc(m.org || 'Digital Development') + '</div>' +
       '<h1>' + esc(m.title || '需求申請單') + '</h1>' +
       (m.subtitle ? '<p class="sub">' + esc(m.subtitle) + '</p>' : '') +
       (m.intro ? '<p class="intro">' + esc(m.intro) + '</p>' : '') +
@@ -54,9 +55,9 @@
 
   function renderInfo(){
     const flow = C.flow || [], n = C.notes || {}, pr = C.priorities || [];
-    return '<section class="card" aria-labelledby="h-flow">' +
+    return '<section class="card" data-reveal aria-labelledby="h-flow">' +
       '<h2 class="sec-h" id="h-flow"><span class="idx">00</span>申請流程</h2>' +
-      '<ol class="steps">' + flow.map((s,i) => '<li><span class="n">STEP ' + pad(i+1) + '</span><b>' + esc(s.title) + '</b><span>' + esc(s.desc) + '</span></li>').join('') + '</ol>' +
+      '<ol class="steps">' + flow.map((s,i) => '<li data-reveal><span class="n">STEP ' + pad(i+1) + '</span><b>' + esc(s.title) + '</b><span>' + esc(s.desc) + '</span></li>').join('') + '</ol>' +
       '<div class="info">' +
         '<div><h3>' + esc(n.title || '配合事項') + '</h3><ul>' + (n.items||[]).map(x => '<li>' + esc(x) + '</li>').join('') + '</ul>' +
           (n.footnote ? '<div class="foot">' + esc(n.footnote) + '</div>' : '') + '</div>' +
@@ -95,8 +96,8 @@
 
   function renderForm(){
     const m = C.meta || {};
-    return '<form class="card" id="form" novalidate>' +
-      (C.sections||[]).map((s,i) => '<section' + (i ? ' style="margin-top:30px"' : '') + '><h2 class="sec-h"><span class="idx">' + pad(i+1) + '</span>' + esc(s.title) + '</h2>' +
+    return '<form class="card" id="form" data-reveal novalidate>' +
+      (C.sections||[]).map((s,i) => '<section data-reveal' + (i ? ' style="margin-top:30px"' : '') + '><h2 class="sec-h"><span class="idx">' + pad(i+1) + '</span>' + esc(s.title) + '</h2>' +
         '<div class="grid">' + (s.fields||[]).map(fieldHTML).join('') + '</div></section>').join('') +
       '<div class="err" id="err" hidden>請填寫標紅色的必填欄位。</div>' +
       '<div class="actions"><button type="submit" class="primary">產生申請內容</button><button type="button" id="printBlank">列印空白紙本</button><button type="button" class="ghost" id="clear">清空重填</button></div>' +
@@ -233,17 +234,18 @@
       e.preventDefault();
       const o = collect(), bad = validate(o);
       $('err').hidden = !bad;
-      if(bad){ bad.scrollIntoView({behavior:'smooth', block:'center'}); return; }
+      if(bad){ bad.scrollIntoView({behavior:'smooth', block:'center'}); FX.shake([...form.querySelectorAll('.bad')]); return; }
       lastNo = newNo();
-      $('tno').textContent = lastNo; $('tdate').textContent = today();
+      $('tdate').textContent = today();
       $('out').textContent = toText(o); buildSheet(o);
       form.hidden = true; $('result').hidden = false;
       $('result').scrollIntoView({behavior:'smooth', block:'start'});
+      setTimeout(() => { FX.scramble($('tno'), lastNo, 900); FX.burstAt($('tno'), 90); }, 350);
     });
     $('edit').onclick = () => { $('result').hidden = true; form.hidden = false; buildSheet(null); form.scrollIntoView(); };
     $('copy').onclick = async () => {
       const txt = $('out').textContent;
-      try{ await navigator.clipboard.writeText(txt); toast('已複製，請貼到 LINE 或 Email'); }
+      try{ await navigator.clipboard.writeText(txt); toast('已複製，請貼到 LINE 或 Email'); FX.burstAt($('copy'), 40); }
       catch(e){ const r = document.createRange(); r.selectNodeContents($('out')); const s = getSelection(); s.removeAllRanges(); s.addRange(r);
         try{ document.execCommand('copy'); toast('已複製，請貼到 LINE 或 Email'); }catch(_){ toast('請長按文字手動複製'); } }
     };
@@ -264,7 +266,7 @@
     C = cfg; FIELDS = (C.sections||[]).flatMap(s => s.fields || []);
     renderHero();
     $('app').innerHTML = renderInfo() + renderForm();
-    bind(); syncOrg(''); load(); buildSheet(null);
+    bind(); syncOrg(''); load(); buildSheet(null); FX.enhanceAll(); FX.reveal();
   }).catch(err => {
     $('app').innerHTML = '<div class="card">表單載入失敗，請重新整理頁面；仍無法開啟請聯絡數位發展部。<div class="hint">' + esc(err.message) + '</div></div>';
   });

@@ -9,6 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=JetBrains+Mono:wght@500;600&family=Noto+Sans+TC:wght@400;600;700&display=swap">
 <link rel="stylesheet" href="style.css">
+<script src="fx.js"></script>
 <style>
   .bar{position:sticky;top:0;z-index:10;background:var(--hero-1);color:var(--hero-fg);border-bottom:1px solid rgba(157,176,214,.2)}
   .bar .wrap{max-width:1180px;display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding-block:12px}
@@ -16,7 +17,14 @@
   .bar h1 .eyebrow{font-size:11px}
   .bar button{background:rgba(255,255,255,.06);border-color:rgba(157,176,214,.35);color:var(--hero-fg);font-size:14px;padding:7px 12px}
   .bar button.primary{background:linear-gradient(135deg,#2F6BFF,#13B5D4);border-color:transparent}
-  .dirty{font-size:12px;font-family:var(--mono);color:#FFD27A}
+  .dirty{font-size:12px;font-family:var(--mono);color:#FFD27A;animation:dotPulse 1.4s ease-in-out infinite}
+  .panel.swap > *{animation:rise .45s cubic-bezier(.2,.8,.2,1) both}
+  .panel.swap > *:nth-child(2){animation-delay:.05s}.panel.swap > *:nth-child(3){animation-delay:.1s}.panel.swap > *:nth-child(4){animation-delay:.15s}.panel.swap > *:nth-child(n+5){animation-delay:.2s}
+  .flash{animation:flash 1.2s ease-out}
+  .out{animation:collapse .22s ease-in forwards}
+  nav.tabs button{transition:background .2s,color .2s,transform .15s}
+  nav.tabs button:hover{transform:translateX(3px)}
+  .log span{display:inline-block;animation:rise .35s both}
   .layout{max-width:1180px;display:grid;grid-template-columns:200px minmax(0,1fr);gap:24px;padding-block:24px 64px}
   nav.tabs{display:flex;flex-direction:column;gap:4px;position:sticky;top:76px;align-self:start}
   nav.tabs button{justify-content:flex-start;border-color:transparent;background:transparent;color:var(--muted);font-size:15px}
@@ -199,7 +207,8 @@
     section: () => ({title:'新區塊', fields:[]}),
     field: () => ({id:'f' + Date.now().toString(36), label:'新欄位', type:'text', required:false, hint:'', width:'full'})
   };
-  $('tabs').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if(!b) return; tab = b.dataset.tab; render(); window.scrollTo(0,0); });
+  $('tabs').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if(!b) return; tab = b.dataset.tab; render(); swap(); window.scrollTo(0,0); });
+  function swap(){ const p = $('panel'); p.classList.remove('swap'); void p.offsetWidth; p.classList.add('swap'); setTimeout(() => p.classList.remove('swap'), 700); }
   $('panel').addEventListener('input', e => {
     const t = e.target;
     if(t.dataset.path){ setPath(t.dataset.path, t.type === 'checkbox' ? t.checked : t.value); touch(!!t.dataset.rerender); }
@@ -228,11 +237,19 @@
     if(b.id === 'pGo'){ savePub(); publish(); return; }
     const act = b.dataset.act; if(!act) return;
     const list = getPath(b.dataset.list), i = +b.dataset.i;
-    if(act === 'add') list.push(NEW[b.dataset.new]());
+    if(act === 'add'){
+      list.push(NEW[b.dataset.new]()); touch(true);
+      const btns = $('panel').querySelectorAll('[data-list="' + CSS.escape(b.dataset.list) + '"][data-act="del"]');
+      const last = btns[btns.length - 1]; const box = last && (last.closest('.item,.sect,.mini'));
+      if(box){ box.classList.add('flash'); box.scrollIntoView({behavior:'smooth', block:'center'}); const f = box.querySelector('input,textarea'); if(f) f.focus({preventScroll:true}); }
+      return;
+    }
     if(act === 'up' && i > 0) [list[i-1], list[i]] = [list[i], list[i-1]];
     if(act === 'down' && i < list.length - 1) [list[i+1], list[i]] = [list[i], list[i+1]];
     if(act === 'del'){
       if(b.dataset.armed !== '1'){ b.dataset.armed = '1'; b.textContent = '確定刪除？'; setTimeout(() => { if(b.isConnected){ b.dataset.armed = ''; b.textContent = '刪除'; } }, 3000); return; }
+      const box = b.closest('.mini,.item,.sect');
+      if(box){ box.classList.add('out'); setTimeout(() => { list.splice(i, 1); touch(true); }, 220); return; }
       list.splice(i, 1);
     }
     touch(true);
@@ -312,7 +329,7 @@
         out('✓ ' + br + ' 已更新', 'ok');
       }catch(err){ okAll = false; out('✗ ' + br + '：' + err.message, 'ng'); }
     }
-    if(okAll){ REMOTE = JSON.stringify(C); touch(false); out('完成。約 1 分鐘後申請單網站會更新。', 'ok'); toast('已發布'); }
+    if(okAll){ REMOTE = JSON.stringify(C); touch(false); out('完成。約 1 分鐘後申請單網站會更新。', 'ok'); toast('已發布'); FX.burstAt($('pGo'), 120); }
   }
 
   /* ---------- 啟動 ---------- */
@@ -320,7 +337,7 @@
     remote = normalize(remote); REMOTE = JSON.stringify(remote);
     const d = store.get(DRAFT);
     C = d ? normalize(JSON.parse(d)) : remote;
-    touch(true);
+    touch(true); swap();
   }).catch(err => { $('panel').innerHTML = '<div class="card">讀不到 form.json（' + esc(err.message) + '），請重新整理。</div>'; });
 })();
 </script>

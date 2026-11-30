@@ -29,14 +29,16 @@ a{color:var(--accent)}
 
 /* 頁首 */
 .hero{background:radial-gradient(120% 140% at 100% 0%,var(--hero-2) 0%,var(--hero-1) 60%);color:var(--hero-fg);position:relative;overflow:hidden}
-.hero::before{content:"";position:absolute;inset:0;background-image:linear-gradient(var(--hero-grid) 1px,transparent 1px),linear-gradient(90deg,var(--hero-grid) 1px,transparent 1px);
+.hero::before{content:"";position:absolute;inset:0;animation:gridMove 7s linear infinite;background-image:linear-gradient(var(--hero-grid) 1px,transparent 1px),linear-gradient(90deg,var(--hero-grid) 1px,transparent 1px);
   background-size:28px 28px;mask-image:linear-gradient(180deg,#000 0%,transparent 95%);-webkit-mask-image:linear-gradient(180deg,#000 0%,transparent 95%)}
 .hero::after{content:"";position:absolute;right:-80px;top:-80px;width:280px;height:280px;border-radius:50%;
-  background:radial-gradient(circle,rgba(45,212,239,.28),transparent 65%);filter:blur(10px)}
+  background:radial-gradient(circle,rgba(45,212,239,.28),transparent 65%);filter:blur(10px);animation:orb 9s ease-in-out infinite}
 .hero .wrap{position:relative;z-index:1;padding-block:40px 36px}
 .eyebrow{font-family:var(--mono);font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--hero-muted);display:flex;align-items:center;gap:8px}
-.eyebrow::before{content:"";width:8px;height:8px;border-radius:2px;background:linear-gradient(135deg,#5B8CFF,#2DD4EF);box-shadow:0 0 10px rgba(45,212,239,.8)}
-.hero h1{font-size:clamp(28px,6vw,40px);line-height:1.2;margin:10px 0 6px;letter-spacing:.02em;text-wrap:balance}
+.eyebrow::before{content:"";width:8px;height:8px;border-radius:2px;background:linear-gradient(135deg,#5B8CFF,#2DD4EF);box-shadow:0 0 10px rgba(45,212,239,.8);animation:blink 1.6s ease-in-out infinite}
+.eyebrow{animation:rise .6s cubic-bezier(.2,.8,.2,1) both}
+.hero h1{font-size:clamp(28px,6vw,40px);line-height:1.2;margin:10px 0 6px;letter-spacing:.02em;text-wrap:balance;
+  background:linear-gradient(100deg,#EAF0FF 0%,#EAF0FF 40%,#7FE7FF 50%,#EAF0FF 60%,#EAF0FF 100%);background-size:250% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:sheen 5s ease-in-out 1s infinite,rise .7s cubic-bezier(.2,.8,.2,1) both}
 .hero .sub{font-size:16px;font-weight:600;color:#C9D6F5;margin:0}
 .hero .intro{color:var(--hero-muted);font-size:15px;margin:14px 0 0;max-width:62ch}
 .chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}
@@ -107,7 +109,6 @@ footer.site{font-size:13px;color:var(--muted);text-align:center;padding-bottom:3
   .card{padding:18px 16px}
   .hero .wrap{padding-block:28px 26px}
 }
-@media (prefers-reduced-motion:reduce){*{transition:none!important}}
 
 /* 列印：只印申請單 */
 #sheet{display:none}
@@ -128,3 +129,111 @@ footer.site{font-size:13px;color:var(--muted);text-align:center;padding-bottom:3
   #sheet .sec{background:#e4e4e4;text-align:center;font-weight:700}
   #sheet .conf{font-size:9.5pt}
 }
+
+/* ================= 動畫 ================= */
+@keyframes gridMove{to{background-position:28px 28px,28px 28px}}
+@keyframes orb{0%,100%{transform:translate(0,0) scale(1)}50%{transform:translate(-60px,40px) scale(1.25)}}
+@keyframes sheen{0%,60%{background-position:100% 0}100%{background-position:-50% 0}}
+@keyframes blink{0%,100%{opacity:1;box-shadow:0 0 10px rgba(45,212,239,.8)}50%{opacity:.35;box-shadow:0 0 2px rgba(45,212,239,.3)}}
+@keyframes rise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+@keyframes scan{0%{transform:translateY(-100%)}100%{transform:translateY(900%)}}
+@keyframes pop{0%{transform:scale(1)}40%{transform:scale(1.04)}100%{transform:scale(1)}}
+@keyframes checkPop{0%{transform:scale(.4)}60%{transform:scale(1.25)}100%{transform:scale(1)}}
+@keyframes shake{10%,90%{transform:translateX(-2px)}20%,80%{transform:translateX(4px)}30%,50%,70%{transform:translateX(-7px)}40%,60%{transform:translateX(7px)}}
+@keyframes ripple{to{transform:scale(1);opacity:0}}
+@keyframes printIn{from{clip-path:inset(0 0 100% 0);transform:translateY(-8px)}to{clip-path:inset(0 0 0 0);transform:none}}
+@keyframes glowBorder{0%,100%{box-shadow:0 0 0 1px var(--accent),0 0 18px -4px var(--accent)}50%{box-shadow:0 0 0 1px var(--accent-2),0 0 26px -2px var(--accent-2)}}
+@keyframes shimmer{from{transform:translateX(-120%) skewX(-20deg)}to{transform:translateX(220%) skewX(-20deg)}}
+@keyframes flash{0%{box-shadow:0 0 0 2px var(--accent-2),0 0 30px var(--accent-2)}100%{box-shadow:0 0 0 0 transparent}}
+@keyframes collapse{to{opacity:0;transform:scale(.96) translateX(16px);filter:blur(2px)}}
+@keyframes sweep{from{top:0;opacity:1}to{top:100%;opacity:0}}
+@keyframes dotPulse{0%,100%{opacity:1}50%{opacity:.35}}
+
+.hero .scanline{position:absolute;left:0;right:0;top:0;height:60px;background:linear-gradient(180deg,transparent,rgba(45,212,239,.10),transparent);animation:scan 6s linear infinite;pointer-events:none;z-index:0}
+.hero .sub{animation:rise .7s .12s cubic-bezier(.2,.8,.2,1) both}
+.hero .intro{animation:rise .7s .22s cubic-bezier(.2,.8,.2,1) both}
+.chip{animation:rise .6s cubic-bezier(.2,.8,.2,1) both}
+.chip:nth-child(1){animation-delay:.32s}.chip:nth-child(2){animation-delay:.42s}.chip:nth-child(3){animation-delay:.52s}.chip:nth-child(4){animation-delay:.62s}
+
+/* 進場：先可見，JS 啟動後才藏起來等捲到 */
+.rv{opacity:0;transform:translateY(22px)}
+.rv.in{opacity:1;transform:none;transition:opacity .6s var(--rd,0ms) cubic-bezier(.2,.8,.2,1),transform .6s var(--rd,0ms) cubic-bezier(.2,.8,.2,1)}
+
+/* 卡片：滑鼠光、聚焦發光 */
+.card,.sect,.steps li{position:relative}
+.card::before,.sect::before,.steps li::before{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;opacity:0;transition:opacity .3s;
+  background:radial-gradient(420px circle at var(--mx,50%) var(--my,50%),var(--accent-soft),transparent 60%)}
+.card:hover::before,.sect:hover::before,.steps li:hover::before{opacity:1}
+.card{transition:border-color .3s,box-shadow .3s}
+.card:focus-within{border-color:color-mix(in srgb,var(--accent) 45%,var(--line))}
+.steps li{transition:transform .25s cubic-bezier(.2,.8,.2,1),border-color .25s,box-shadow .25s}
+.steps li:hover{transform:translateY(-3px);border-color:var(--accent);box-shadow:0 10px 24px -12px var(--accent)}
+.steps li.rv.in{transition:opacity .6s var(--rd,0ms),transform .6s var(--rd,0ms) cubic-bezier(.2,.8,.2,1),border-color .25s,box-shadow .25s}
+
+/* 輸入框 */
+input[type=text],input[type=date],input[type=password],input[type=number],textarea{transition:border-color .2s,box-shadow .25s,background .2s,transform .2s}
+input:focus,textarea:focus{box-shadow:0 0 0 3px var(--accent-soft),0 0 22px -6px var(--accent)}
+.fld:focus-within > .lbl{color:var(--accent);transition:color .2s}
+
+/* 選項卡片 */
+.choice{position:relative;overflow:hidden;transition:border-color .2s,background .2s,transform .18s cubic-bezier(.2,.8,.2,1),box-shadow .25s}
+.choice:hover{transform:translateY(-2px)}
+.choice:active{transform:scale(.98)}
+.choice:has(input:checked){animation:glowBorder 2.4s ease-in-out infinite}
+.choice input:checked{animation:checkPop .35s cubic-bezier(.2,.8,.2,1)}
+.confirm{position:relative;overflow:hidden;transition:border-color .2s,background .2s}
+.confirm:has(input:checked){border-style:solid;border-color:var(--accent);background:var(--accent-soft)}
+.confirm input:checked{animation:checkPop .35s cubic-bezier(.2,.8,.2,1)}
+
+/* 按鈕 */
+button,.btn{position:relative;overflow:hidden;transition:transform .15s cubic-bezier(.2,.8,.2,1),border-color .2s,box-shadow .25s,background .2s}
+button:active:not(:disabled),.btn:active{transform:scale(.96)}
+button.primary{box-shadow:0 6px 20px -8px var(--accent)}
+button.primary:hover{box-shadow:0 10px 30px -8px var(--accent-2);transform:translateY(-1px)}
+button.primary::after{content:"";position:absolute;top:0;bottom:0;left:0;width:40%;background:linear-gradient(90deg,transparent,rgba(255,255,255,.45),transparent);animation:shimmer 3.2s ease-in-out infinite;pointer-events:none}
+.ripple{position:absolute;border-radius:50%;background:currentColor;opacity:.18;transform:scale(0);animation:ripple .65s ease-out forwards;pointer-events:none}
+button.primary .ripple{background:#fff;opacity:.35}
+
+/* 錯誤 */
+.shake{animation:shake .45s cubic-bezier(.36,.07,.19,.97)}
+.err:not([hidden]){animation:rise .3s both}
+
+/* 結果卡：列印出單 */
+#result:not([hidden]){animation:printIn .7s cubic-bezier(.2,.8,.2,1) both}
+#result::after{content:"";position:absolute;left:0;right:0;height:3px;top:0;background:linear-gradient(90deg,transparent,var(--accent-2),transparent);box-shadow:0 0 14px var(--accent-2);animation:sweep 1.2s cubic-bezier(.4,0,.2,1) 1 forwards;pointer-events:none;opacity:.9}
+.ticket b{display:inline-block;min-width:13ch}
+.toast{transform:translate(-50%,16px) scale(.96);transition:opacity .25s,transform .35s cubic-bezier(.2,1.4,.4,1)}
+.toast.on{transform:translate(-50%,0) scale(1)}
+.fx-canvas{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:50}
+
+/* ================= 自製下拉 ================= */
+.cs{position:relative}
+.cs-native{position:absolute!important;inset:auto 0 0 0;width:100%!important;height:1px!important;opacity:0;pointer-events:none;border:0!important;padding:0!important}
+.cs-btn{width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;text-align:left;background:var(--surface-2);border:1px solid var(--line);border-radius:9px;padding:10px 12px;font-size:16px;color:var(--fg);font-weight:400}
+.cs-btn:hover{border-color:var(--line-strong)}
+.cs-btn.placeholder .cs-val{color:var(--muted)}
+.cs-val{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cs-arrow{width:16px;height:16px;flex:none;color:var(--muted);transition:transform .3s cubic-bezier(.2,.8,.2,1),color .2s}
+.cs.open .cs-btn{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft),0 0 22px -6px var(--accent)}
+.cs.open .cs-arrow{transform:rotate(180deg);color:var(--accent)}
+.cs.bad .cs-btn{border-color:var(--danger);background:var(--danger-soft)}
+.cs.disabled .cs-btn{opacity:.55;cursor:not-allowed}
+.cs-btn.pop{animation:pop .3s cubic-bezier(.2,.8,.2,1)}
+.cs-pop{position:absolute;left:0;right:0;top:calc(100% + 6px);z-index:30;background:color-mix(in srgb,var(--surface) 92%,transparent);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+  border:1px solid var(--line-strong);border-radius:12px;box-shadow:0 18px 40px -12px rgba(8,13,26,.35),0 0 0 1px var(--accent-soft);padding:6px;
+  opacity:0;transform:translateY(-6px) scale(.97);transform-origin:top center;transition:opacity .16s,transform .22s cubic-bezier(.2,1.2,.4,1)}
+.cs-pop.up{top:auto;bottom:calc(100% + 6px);transform-origin:bottom center;transform:translateY(6px) scale(.97)}
+.cs-pop.in{opacity:1;transform:none}
+.cs-search-w{display:none;padding:2px 2px 6px}
+.cs-pop.has-search .cs-search-w{display:block}
+.cs-search{padding:8px 10px!important;font-size:15px!important}
+.cs-list{list-style:none;margin:0;padding:0;max-height:264px;overflow-y:auto;outline:none;overscroll-behavior:contain}
+.cs-list li[role=option]{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 10px;border-radius:8px;cursor:pointer;font-size:15px;
+  opacity:0;transform:translateX(-6px)}
+.cs-pop.in .cs-list li[role=option]{opacity:1;transform:none;transition:opacity .25s var(--d),transform .3s var(--d) cubic-bezier(.2,.8,.2,1),background .12s}
+.cs-list li.ph{color:var(--muted)}
+.cs-list li.act{background:var(--accent-soft)}
+.cs-list li.sel{color:var(--accent);font-weight:600}
+.cs-list li svg{width:16px;height:16px;flex:none;opacity:0;transform:scale(.4);transition:opacity .2s,transform .25s cubic-bezier(.2,1.4,.4,1)}
+.cs-list li.sel svg{opacity:1;transform:none}
+.cs-empty{padding:12px;color:var(--muted);font-size:14px;text-align:center}
