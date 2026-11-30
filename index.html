@@ -13,6 +13,7 @@
   main{max-width:760px;margin:0 auto;padding:32px 16px 64px}
   header h1{font-size:24px;margin:0;padding-bottom:12px;border-bottom:2px solid var(--gold)}
   header p{margin:12px 0 0;color:var(--muted);font-size:15px}
+  header p.pos{color:var(--ink);font-weight:600;font-size:15px}
   .card{background:#fff;border:1px solid var(--line);border-radius:12px;padding:20px;margin-top:20px}
   .card h2{font-size:17px;margin:0 0 14px;display:flex;align-items:center;gap:8px}
   .card h2 .n{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:50%;
@@ -24,6 +25,9 @@
     align-items:center;justify-content:center;font-weight:700;font-size:13px}
   ol.flow b{display:block}
   ol.flow span{color:var(--muted)}
+  .duty{margin-top:16px;padding:12px 14px;background:var(--gold-soft);border-radius:10px;font-size:15px}
+  .duty ul{margin:6px 0 8px;padding-left:20px}
+  .duty span{font-size:14px;color:var(--muted)}
   table.pri{width:100%;border-collapse:collapse;font-size:14px;margin-top:14px}
   table.pri th,table.pri td{border-top:1px solid var(--line);padding:8px 6px;text-align:left;vertical-align:top}
   table.pri th{white-space:nowrap;width:64px}
@@ -42,6 +46,11 @@
   .opts label{display:flex;align-items:center;gap:6px;border:1px solid var(--line);background:var(--field);border-radius:8px;
     padding:7px 12px;font-size:15px;cursor:pointer}
   .opts label:has(input:checked){border-color:var(--gold);background:var(--gold-soft)}
+  .opts.types{display:grid;grid-template-columns:1fr 1fr}
+  .opts.types label{align-items:flex-start}
+  .opts.types input{margin-top:5px}
+  .opts.types small{display:block;font-size:13px;color:var(--muted);line-height:1.45}
+  @media (max-width:600px){.opts.types{grid-template-columns:1fr}}
   .opts.bad{outline:1px solid var(--red);border-radius:8px}
   .check{display:flex;gap:8px;align-items:flex-start;font-size:15px}
   .check input{margin-top:5px}
@@ -68,12 +77,13 @@
     main,.toast{display:none!important}
     #sheet{display:block;font-size:10.5pt;line-height:1.45;color:#000}
     #sheet h1{font-size:17pt;text-align:center;margin:0 0 3mm}
+    #sheet .sub{text-align:center;font-size:10pt;margin:-2mm 0 2mm}
     #sheet .no{text-align:right;font-size:10pt;margin-bottom:2mm}
     #sheet table{width:100%;border-collapse:collapse;table-layout:fixed}
     #sheet .ck{white-space:nowrap;margin-right:3mm;display:inline-block}
     #sheet th,#sheet td{border:1px solid #000;padding:1.6mm 2.2mm;vertical-align:top;text-align:left}
     #sheet th{background:#f2f2f2;font-weight:700;white-space:nowrap}
-    #sheet td.big{height:28mm;white-space:pre-wrap}
+    #sheet td.big{height:24mm;white-space:pre-wrap}
     #sheet td.mid{height:12mm;white-space:pre-wrap}
     #sheet .sec{background:#e6e6e6;text-align:center;font-weight:700}
     #sheet .sign{height:13mm}
@@ -84,7 +94,8 @@
 <main>
   <header>
     <h1>數位發展部 需求申請單</h1>
-    <p>各部門有數位化需求（線上表單、系統功能、報表、流程自動化…），請以本申請單提出，數位發展部統一受理、評估與排程。</p>
+    <p class="pos">企業數位系統建置與 AI 智慧應用整合中心｜2026 年 12 月 1 日起受理</p>
+    <p>各部門的數位化需求（系統建置、外部廠商協作、官網、AI 工具導入、帳號權限、流程數位化…），請以本申請單提出，數位發展部以專案方式統一受理、評估與排程。</p>
   </header>
 
   <section class="card">
@@ -97,6 +108,13 @@
       <li><div><b>排程</b><span>依優先等級與影響範圍排入時程並回覆預計完成日；跨部門需求時程衝突時，提跨部門主管會議決定先後。</span></div></li>
       <li><div><b>上線與驗收</b><span>完成後由申請部門測試確認，驗收通過才結案。</span></div></li>
     </ol>
+    <div class="duty">
+      <b>申請部門配合事項</b>
+      <ul><li>提出明確需求：說清楚現況、問題與希望的結果。</li>
+      <li>提供正確資料：指定資料提供窗口，提供現有表單、Excel、範例。</li>
+      <li>確認使用成果：完成後由申請部門測試、驗收。</li></ul>
+      <span>數位發展部目前編制 AI 數位專員 1 名，需求依優先等級與影響範圍排程，請盡早提出。</span>
+    </div>
     <table class="pri">
       <tr><th>緊急</th><td>影響出貨、生產、法規或客戶交期，無替代作法，需立即處理。</td></tr>
       <tr><th>高</th><td>明顯影響日常作業效率或正確性，有暫時替代作法。</td></tr>
@@ -108,7 +126,7 @@
   <form id="form" class="card" novalidate>
     <h2><span class="n">1</span>申請人資料</h2>
     <div class="grid">
-      <div><label class="f" for="dept">申請部門<span class="req">*</span></label><input type="text" id="dept" required></div>
+      <div><label class="f" for="dept">申請部門<span class="req">*</span></label><input type="text" id="dept" list="deptList" autocomplete="off" required><datalist id="deptList"></datalist></div>
       <div><label class="f" for="name">申請人<span class="req">*</span></label><input type="text" id="name" required></div>
       <div><label class="f" for="contact">聯絡方式<span class="hint">分機、手機或 LINE</span></label><input type="text" id="contact"></div>
       <div><label class="f" for="manager">部門主管<span class="req">*</span></label><input type="text" id="manager" required></div>
@@ -116,16 +134,16 @@
 
     <h2 style="margin-top:26px"><span class="n">2</span>需求內容</h2>
     <div class="grid">
-      <div class="full"><label class="f">需求類型<span class="req">*</span></label>
-        <div class="opts" id="type">
-          <label><input type="radio" name="type" value="數位表單（新表單、紙本轉線上）">數位表單（新表單、紙本轉線上）</label>
-          <label><input type="radio" name="type" value="系統功能新增／修改">系統功能新增／修改</label>
-          <label><input type="radio" name="type" value="報表／數據整理">報表／數據整理</label>
-          <label><input type="radio" name="type" value="流程自動化（重複作業、通知提醒）">流程自動化（重複作業、通知提醒）</label>
-          <label><input type="radio" name="type" value="系統問題回報">系統問題回報</label>
-          <label><input type="radio" name="type" value="帳號／權限">帳號／權限</label>
-          <label><input type="radio" name="type" value="教育訓練／操作諮詢">教育訓練／操作諮詢</label>
-          <label><input type="radio" name="type" value="其他">其他</label>
+      <div class="full"><label class="f">需求類型<span class="req">*</span><span class="hint">選最接近的一項</span></label>
+        <div class="opts types" id="type">
+          <label><input type="radio" name="type" value="系統規劃與建置"><span>系統規劃與建置<small>新系統、既有系統（如 ERP）功能新增或修改</small></span></label>
+          <label><input type="radio" name="type" value="外部廠商協作"><span>外部廠商協作<small>需與外部工程師、技術廠商溝通、追蹤進度或測試驗收</small></span></label>
+          <label><input type="radio" name="type" value="官網／品牌官網"><span>官網／品牌官網<small>企業官網、品牌官網功能優化或 AI 應用整合</small></span></label>
+          <label><input type="radio" name="type" value="AI 工具導入／教育訓練"><span>AI 工具導入／教育訓練<small>AI 工具評估、導入輔導、部門教育訓練</small></span></label>
+          <label><input type="radio" name="type" value="數位表單／流程自動化"><span>數位表單／流程自動化<small>紙本轉線上、重複作業自動化、資料整合與報表</small></span></label>
+          <label><input type="radio" name="type" value="帳號權限／工具授權"><span>帳號權限／工具授權<small>系統帳號開通、權限調整、軟體或工具授權</small></span></label>
+          <label><input type="radio" name="type" value="系統問題回報"><span>系統問題回報<small>系統錯誤、異常、資料不正確</small></span></label>
+          <label><input type="radio" name="type" value="其他"><span>其他<small>以上都不符合</small></span></label>
         </div>
       </div>
       <div class="full"><label class="f" for="title">需求標題<span class="req">*</span><span class="hint">一句話說明，例：請購單改線上填寫與簽核</span></label>
@@ -134,6 +152,8 @@
         <textarea id="now" required></textarea></div>
       <div class="full"><label class="f" for="want">期望結果<span class="req">*</span><span class="hint">希望做到什麼？需要哪些欄位、流程、誰簽核、誰要看到？</span></label>
         <textarea id="want" required></textarea></div>
+      <div class="full"><label class="f" for="system">相關系統／網站／廠商<span class="hint">例：ERP、品牌官網、某某工程公司；沒有可不填</span></label>
+        <input type="text" id="system"></div>
       <div><label class="f" for="users">使用部門／人數<span class="hint">例：業務部、倉管，約 10 人</span></label><input type="text" id="users"></div>
       <div><label class="f" for="freq">使用頻率</label>
         <select id="freq"><option value="">請選擇</option><option>每天</option><option>每週</option><option>每月</option><option>不定期</option><option>一次性</option></select></div>
@@ -151,10 +171,12 @@
       </div>
       <div><label class="f" for="due">期望完成日</label><input type="date" id="due"></div>
       <div><label class="f" for="dueWhy">期限原因<span class="hint">例：配合客戶稽核、法規生效日</span></label><input type="text" id="dueWhy"></div>
+      <div><label class="f" for="dataOwner">資料提供窗口<span class="hint">誰提供資料、回答問題</span></label><input type="text" id="dataOwner"></div>
+      <div><label class="f" for="acceptor">驗收人<span class="hint">完成後誰測試確認，空白即申請人</span></label><input type="text" id="acceptor"></div>
       <div class="full"><label class="f" for="files">附件說明<span class="hint">現有表單、Excel、截圖、範例等（檔案另外附上）</span></label>
         <input type="text" id="files"></div>
       <div class="full"><label class="f" for="memo">備註</label><textarea id="memo" style="min-height:64px"></textarea></div>
-      <div class="full"><label class="check"><input type="checkbox" id="ok"><span>本需求已經部門主管同意<span class="req" style="color:var(--red)">*</span></span></label></div>
+      <div class="full"><label class="check"><input type="checkbox" id="ok"><span>本需求已經部門主管同意，申請部門會提供正確資料，並於完成後確認使用成果<span class="req" style="color:var(--red)">*</span></span></label></div>
     </div>
 
     <div class="err" id="err">請填寫標紅色的必填欄位。</div>
@@ -185,7 +207,10 @@
 <script>
 (function(){
   const $ = id => document.getElementById(id);
-  const TEXT = ['dept','name','contact','manager','title','now','want','users','freq','due','dueWhy','files','memo'];
+  // 部門清單：依組織圖填入，例如 ['業務部','採購部']；空的時候部門欄可自由輸入
+  const DEPTS = [];
+  DEPTS.forEach(d => { const o=document.createElement('option'); o.value=d; $('deptList').appendChild(o); });
+  const TEXT = ['dept','name','contact','manager','title','now','want','system','users','freq','due','dueWhy','dataOwner','acceptor','files','memo'];
   const REQ_TEXT = ['dept','name','manager','title','now','want'];
   const KEY = 'dd-request-draft';
   let lastNo = '';
@@ -232,6 +257,9 @@
     L.push('部門主管：' + o.manager + '（已同意）');
     L.push('需求類型：' + o.type);
     L.push('優先等級：' + o.pri);
+    if(o.system) L.push('相關系統／廠商：' + o.system);
+    L.push('資料提供窗口：' + (o.dataOwner || o.name));
+    L.push('驗收人：' + (o.acceptor || o.name));
     L.push('期望完成日：' + (o.due ? fmtDate(o.due) + (o.dueWhy ? '（' + o.dueWhy + '）' : '') : '無指定'));
     L.push('');
     L.push('■ 需求標題');
@@ -252,20 +280,22 @@
     const v = k => o ? esc(o[k]||'') : '';
     const due = o && o.due ? esc(fmtDate(o.due)) + (o.dueWhy ? '（' + esc(o.dueWhy) + '）' : '') : '';
     const check = (list, cur) => list.map(x => '<span class="ck">' + (cur===x ? '■' : '□') + ' ' + esc(x) + '</span>').join('');
-    const types = ['數位表單','系統功能新增／修改','報表／數據整理','流程自動化','系統問題回報','帳號／權限','教育訓練／操作諮詢','其他'];
-    const curType = o ? types.find(t => o.type.indexOf(t)===0) : '';
+    const types = ["系統規劃與建置", "外部廠商協作", "官網／品牌官網", "AI 工具導入／教育訓練", "數位表單／流程自動化", "帳號權限／工具授權", "系統問題回報", "其他"];
+    const curType = o ? o.type : '';
     $('sheet').innerHTML =
-      '<h1>數位發展部 需求申請單</h1>' +
+      '<h1>數位發展部 需求申請單</h1><div class="sub">企業數位系統建置與 AI 智慧應用整合中心</div>' +
       '<div class="no">申請單號：' + (o ? esc(lastNo) : '＿＿＿＿＿＿') + '　申請日期：' + (o ? today() : '＿＿＿＿／＿＿／＿＿') + '</div>' +
       '<table><colgroup><col style="width:27mm"><col><col style="width:27mm"><col></colgroup>' +
       '<tr><th>申請部門</th><td>' + v('dept') + '</td><th>申請人</th><td>' + v('name') + '</td></tr>' +
       '<tr><th>聯絡方式</th><td>' + v('contact') + '</td><th>部門主管</th><td>' + v('manager') + '</td></tr>' +
       '<tr><th>需求類型</th><td colspan="3">' + check(types, curType) + '</td></tr>' +
       '<tr><th>優先等級</th><td>' + check(['緊急','高','一般','低'], o ? o.pri : '') + '</td><th>期望完成日</th><td>' + due + '</td></tr>' +
+      '<tr><th>相關系統</th><td colspan="3">' + v('system') + '&nbsp;</td></tr>' +
       '<tr><th>需求標題</th><td colspan="3">' + v('title') + '&nbsp;</td></tr>' +
       '<tr><th>現況與問題</th><td colspan="3" class="big">' + v('now') + '</td></tr>' +
       '<tr><th>期望結果</th><td colspan="3" class="big">' + v('want') + '</td></tr>' +
       '<tr><th>使用範圍</th><td>' + v('users') + '</td><th>使用頻率</th><td>' + v('freq') + '</td></tr>' +
+      '<tr><th>資料窗口</th><td>' + v('dataOwner') + '</td><th>驗收人</th><td>' + v('acceptor') + '</td></tr>' +
       '<tr><th>附件說明</th><td colspan="3">' + v('files') + '&nbsp;</td></tr>' +
       '<tr><th>備註</th><td colspan="3" class="mid">' + v('memo') + '</td></tr>' +
       '<tr><th>申請人簽名</th><td class="sign"></td><th>部門主管簽核</th><td class="sign"></td></tr>' +
