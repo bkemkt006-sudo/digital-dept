@@ -241,3 +241,44 @@ button.primary .ripple{background:#fff;opacity:.35}
   background:linear-gradient(135deg,var(--accent),var(--accent-2));color:#fff;letter-spacing:.04em;box-shadow:0 0 10px -3px var(--accent-2)}
 .cs-list li.ph.sel{color:var(--muted);font-weight:400}
 .cs-list li.ph svg{display:none}
+/* 職稱標籤：每個職位一個顏色 */
+.cs-tag[data-t="副總"]{background:linear-gradient(135deg,#8B5CF6,#EC4899);box-shadow:0 0 10px -3px #EC4899}
+.cs-tag[data-t="協理"]{background:linear-gradient(135deg,#2F6BFF,#13B5D4);box-shadow:0 0 10px -3px #13B5D4}
+.cs-tag[data-t="經理"]{background:linear-gradient(135deg,#059669,#14B8A6);box-shadow:0 0 10px -3px #14B8A6}
+.cs-tag[data-t="副理"]{background:linear-gradient(135deg,#D97706,#F59E0B);box-shadow:0 0 10px -3px #F59E0B}
+.cs-tag[data-t="主任"]{background:linear-gradient(135deg,#4F46E5,#818CF8);box-shadow:0 0 10px -3px #818CF8}
+.cs-tag[data-t="組長"]{background:linear-gradient(135deg,#E11D48,#FB7185);box-shadow:0 0 10px -3px #FB7185}
+.cs-tag[data-t="副組長"]{background:linear-gradient(135deg,#475569,#94A3B8);box-shadow:0 0 10px -3px #94A3B8}
+
+/* ================= 自製日期選單 ================= */
+.cd-ico{width:18px;height:18px;flex:none;color:var(--muted);transition:color .2s,transform .3s cubic-bezier(.2,1.4,.4,1)}
+.cd.open .cd-ico{color:var(--accent);transform:scale(1.12) rotate(-6deg)}
+.cd-pop{width:316px;max-width:calc(100vw - 32px);right:auto;padding:12px}
+.cd-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
+.cd-title{font-weight:700;font-size:16px;font-family:var(--mono);letter-spacing:.02em}
+.cd-nav{width:34px;height:34px;padding:0;justify-content:center;border-radius:9px;border-color:var(--line);background:var(--surface-2)}
+.cd-nav svg{width:16px;height:16px}
+.cd-nav:hover{border-color:var(--accent);color:var(--accent)}
+.cd-wk,.cd-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
+.cd-wk span{text-align:center;font-size:12px;color:var(--muted);font-weight:600;padding:4px 0}
+.cd-wk span:first-child,.cd-wk span:last-child{color:var(--accent-2)}
+.cd-grid{outline:none}
+.cd-grid.sl{animation:cdL .3s cubic-bezier(.2,.8,.2,1)}
+.cd-grid.sr{animation:cdR .3s cubic-bezier(.2,.8,.2,1)}
+@keyframes cdL{from{opacity:0;transform:translateX(24px)}to{opacity:1;transform:none}}
+@keyframes cdR{from{opacity:0;transform:translateX(-24px)}to{opacity:1;transform:none}}
+.cd-day{aspect-ratio:1;padding:0;justify-content:center;border:1px solid transparent;background:transparent;border-radius:10px;font-size:14px;font-family:var(--mono);font-variant-numeric:tabular-nums;color:var(--fg)}
+.cs-pop.in .cd-day{animation:cdIn .35s calc(var(--i) * 6ms) both cubic-bezier(.2,.8,.2,1)}
+@keyframes cdIn{from{opacity:0;transform:scale(.6)}to{transform:none}}
+.cd-day:hover:not(:disabled){background:var(--accent-soft);border-color:var(--accent-soft);transform:translateY(-1px)}
+.cd-day.we{color:var(--accent-2)}
+.cd-day.out{opacity:.4}
+.cd-day.today{border-color:var(--accent);font-weight:700}
+.cd-day.act{box-shadow:0 0 0 2px var(--accent-soft)}
+.cd-grid:focus-visible .cd-day.act{box-shadow:0 0 0 2px var(--accent)}
+.cd-day.sel{background:linear-gradient(135deg,var(--accent),var(--accent-2));color:#fff;font-weight:700;border-color:transparent;box-shadow:0 6px 16px -6px var(--accent-2);animation:checkPop .35s cubic-bezier(.2,.8,.2,1)}
+.cd-day:disabled{opacity:.22;cursor:not-allowed;text-decoration:line-through}
+.cd-foot{display:flex;justify-content:space-between;gap:8px;margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}
+.cd-foot button{font-size:14px;padding:6px 14px}
+.cd-today{color:var(--accent);border-color:var(--accent-soft);background:var(--accent-soft);font-weight:600}
+.cd-clear{background:transparent;border-color:transparent;color:var(--muted)}
