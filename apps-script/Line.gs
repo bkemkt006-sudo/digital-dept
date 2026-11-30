@@ -20,8 +20,15 @@ function lineCall(path, payload) {
       method: 'post', contentType: 'application/json', muteHttpExceptions: true,
       headers: { Authorization: 'Bearer ' + token }, payload: JSON.stringify(payload)
     });
-    return r.getResponseCode() === 200;
-  } catch (e) { return false; }
+    if (r.getResponseCode() === 200) return true;
+    console.error('LINE ' + path + ' ' + r.getResponseCode() + ' ' + r.getContentText().slice(0, 300));
+    return false;
+  } catch (e) { console.error('LINE ' + path + ' ' + (e.message || e)); return false; }
+}
+/* 在編輯器選這個函式按「執行」：檢查金鑰、順便完成連 LINE 的授權 */
+function lineCheck() {
+  const r = UrlFetchApp.fetch(LINE_API + 'info', { headers: { Authorization: 'Bearer ' + lineToken() }, muteHttpExceptions: true });
+  console.log('LINE 金鑰檢查：' + r.getResponseCode() + ' ' + r.getContentText().slice(0, 200));
 }
 function lineReply(token, msgs) { return lineCall('message/reply', { replyToken: token, messages: [].concat(msgs).slice(0, 5) }); }
 function linePush(to, msgs) { return lineCall('message/push', { to: to, messages: [].concat(msgs).slice(0, 5) }); }
