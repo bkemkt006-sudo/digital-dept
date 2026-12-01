@@ -51,20 +51,23 @@
   }
 
   $('home').onclick = () => { location.href = './'; };
+  let seq = 0;
   $('q').addEventListener('submit', async e => {
     e.preventDefault();
     const id = $('qid').value.trim(), name = $('qname').value.trim(), b = $('go'), url = ((C.backend || {}).url || '').trim();
     if(!id || !name) return;
     if(!url){ $('err').textContent = '系統尚未接上，請聯絡數位發展部'; $('err').hidden = false; return; }
+    const my = ++seq;
     b.disabled = true; b.classList.add('loading'); b.textContent = '查詢中…'; $('err').hidden = true;
     const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 25000);
     try{
       const j = await (await fetch(url, { method:'POST', body: JSON.stringify({ action:'track', id, name }), signal: ctl.signal })).json();
+      if(my !== seq) return;                       // 已經有更新的查詢，丟掉這次結果
       if(!j.ok) throw new Error(j.error || '查詢失敗');
       try{ localStorage.setItem('dd-name', name); }catch(_){}
       view(j.item);
-    }catch(err){ $('res').hidden = true; $('err').textContent = err.name === 'AbortError' ? '連線逾時，請再試一次' : err.message; $('err').hidden = false; }
-    finally{ clearTimeout(t); b.disabled = false; b.classList.remove('loading'); b.textContent = '查詢'; }
+    }catch(err){ if(my !== seq) return; $('res').hidden = true; $('err').textContent = err.name === 'AbortError' ? '連線逾時，請再試一次' : err.message; $('err').hidden = false; }
+    finally{ clearTimeout(t); if(my === seq){ b.disabled = false; b.classList.remove('loading'); b.textContent = '查詢'; } }
   });
 
   (async () => {

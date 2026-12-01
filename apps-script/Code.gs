@@ -15,6 +15,7 @@ const NOTIFY = { approver: '', executor: '' };
 /* ▲▲▲ 只需要改這一段 ▲▲▲ */
 
 const SHEET = '需求';
+let QUIET = false;   // selfTest 執行時設 true：不寄信、不推 LINE
 const COLS = ['單號', '送出時間', '狀態', '部門', '申請人', '部門主管', '需求類型', '優先等級', '需求標題', '期望完成日', '負責人', '排程開始', '排程結束', '更新時間', '資料'];
 const FLOW = ['待主管審核', '已核准', '排程中', '進行中', '待驗收', '已結案', '退回'];
 const EXEC_STATUS = ['排程中', '進行中', '待驗收', '已結案'];
@@ -199,4 +200,4 @@ function clipVal(v) { if (Array.isArray(v)) return v.slice(0, 30).map(x => Strin
 function half(s) { return String(s == null ? '' : s).replace(/[！-～]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)).replace(/　/g, ' '); }
 function normId(s) { return half(s).trim().toUpperCase(); }
 function newCode() { const A = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; let s = ''; for (let i = 0; i < 4; i++) s += A.charAt(Math.floor(Math.random() * A.length)); return s; }
-function mail(to, subject, body) { if (!to) return; try { MailApp.sendEmail(to, subject, body); } catch (e) { } }
+function mail(to, subject, body) { if (!to || QUIET) return; try { MailApp.sendEmail(to, subject, body); } catch (e) { } }

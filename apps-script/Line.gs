@@ -212,7 +212,7 @@ function showList(ev, uid) {
 
 /* ---------- 主動通知（由 Code.gs 的 submit／update 呼叫） ---------- */
 function lineNotify(rec, op) {
-  if (!lineToken()) return;
+  if (QUIET || !lineToken()) return;
   const head = rec.id + '｜' + ((rec.summary || {}).title || '');
   const toWatchers = t => (rec.watchers || []).forEach(u => linePush(u, txt(t)));
   const toRole = role => { const me = USERS.find(u => u.role === role); staffIds(role).forEach(u => linePush(u, cardFor(rec, me))); };
