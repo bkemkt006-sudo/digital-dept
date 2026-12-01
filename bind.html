@@ -21,7 +21,10 @@
 (function(){
   const $ = id => document.getElementById(id);
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  let C = {}, tok = '', who = { name: '', guess: '', staff: '', canStaff: false }, manual = false;
+  let C = {}, tok = '', who = { name: '', guess: '', choices: [], staff: '', canStaff: false }, manual = false;
+  // 姓名 → 「部門・職稱」，讓同名的人分得出來
+  const where = n => { const ds = C.departments || [], d = ds.find(x => (x.members || []).indexOf(n) >= 0) || ds.find(x => x.manager === n); if(!d) return ''; const t = (d.titles || {})[n]; return d.name + (t ? '・' + t : ''); };
+  const bindAs = (btn, name) => run(btn, '綁定中…', async () => { const j = await call({ action:'bindLine', name }); who.name = j.name; render(); FX.burstAt && FX.burstAt($('doneB'), 60); });
   const api = () => ((C.backend || {}).url || '').trim();
   const toast = m => { const t = $('toast'); t.textContent = m; t.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('on'), 2200); };
   const only = t => { $('box').innerHTML = '<p style="margin:0">' + esc(t) + '</p>'; $('staffBox').hidden = true; };
@@ -61,8 +64,17 @@
       // 從 LINE 名字認出是誰：按一下就綁定
       $('box').innerHTML = '<p style="margin:0;color:var(--muted)">你是</p>' +
         '<h3 class="d-title" style="margin:6px 0 4px">' + esc(who.guess) + ' 嗎？</h3>' +
+        (where(who.guess) ? '<p style="margin:0;color:var(--muted)">' + esc(where(who.guess)) + '</p>' : '') +
         '<div class="actions"><button type="button" class="primary" id="yesB">是我，綁定</button><button type="button" class="ghost" id="noB">不是我</button></div>';
-      $('yesB').onclick = e => run(e.target, '綁定中…', async () => { const j = await call({ action:'bindLine', name: who.guess }); who.name = j.name; render(); FX.burstAt && FX.burstAt($('doneB'), 60); });
+      $('yesB').onclick = e => bindAs(e.target, who.guess);
+      $('noB').onclick = () => { manual = true; render(); };
+    }else if(who.choices.length > 1 && !manual){
+      // 撞名（例如 LINE 名字只有「建宏」）：直接點是哪一位
+      $('box').innerHTML = '<h3 class="d-title" style="margin:0 0 12px">你是哪一位？</h3>' +
+        '<div id="pickB" style="display:grid;gap:10px">' + who.choices.map(n => '<button type="button" style="width:100%;text-align:left" data-n="' + esc(n) + '">' + esc(n) +
+          (where(n) ? ' <span style="color:var(--muted);font-size:.85em">' + esc(where(n)) + '</span>' : '') + '</button>').join('') + '</div>' +
+        '<div class="actions"><button type="button" class="ghost" id="noB">都不是</button></div>';
+      $('pickB').onclick = e => { const b = e.target.closest('[data-n]'); if(b) bindAs(b, b.dataset.n); };
       $('noB').onclick = () => { manual = true; render(); };
     }else{
       $('box').innerHTML = '<div class="grid">' +
@@ -115,7 +127,7 @@
       tok = liff.isLoggedIn() ? (liff.getIDToken() || '') : '';
       if(!tok) return only('請從 LINE 圖文選單的「綁定通知」打開。');
       const j = await call({ action:'whoami' });
-      who = { name: j.name || '', guess: j.guess || '', staff: j.staff || '', canStaff: !!j.canStaff };
+      who = { name: j.name || '', guess: j.guess || '', choices: j.choices || [], staff: j.staff || '', canStaff: !!j.canStaff };
       render();
     }).catch(err => only(err.message || '請從 LINE 圖文選單的「綁定通知」打開。'));
     if(window.liff) go(); else { const s = document.createElement('script'); s.src = 'https://static.line-scdn.net/liff/edge/2/sdk.js'; s.onload = go; s.onerror = () => only('LINE 載入失敗，請再試一次。'); document.head.appendChild(s); }

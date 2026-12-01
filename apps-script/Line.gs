@@ -211,8 +211,9 @@ function webBind(req) {
   const uid = lineIdTokenUser(req.idToken);
   if (!uid) throw new Error('沒有取得 LINE 身分，請從 LINE 圖文選單的「綁定通知」打開');
   if (req.action === 'whoami') {
-    const me = staffOf(uid), name = nameOf(uid), guess = guessName(lineDisplayName(uid));
-    return { ok: true, name: name, guess: name ? '' : guess, staff: me ? me.name : '', canStaff: !!me || staffByLine(uid, guess) };
+    const me = staffOf(uid), name = nameOf(uid), all = guessNames(lineDisplayName(uid)), guess = all.length === 1 ? all[0] : '';
+    return { ok: true, name: name, guess: name ? '' : guess, choices: !name && all.length >= 2 && all.length <= 4 ? all : [],
+      staff: me ? me.name : '', canStaff: !!me || staffByLine(uid, guess) };
   }
   if (req.action === 'unbindLine') return { ok: true, removed: unbindPerson(uid) };
   if (req.action === 'staffLogin') { const me = staffBind(uid, req.pin); return { ok: true, staff: me.name }; }
@@ -246,12 +247,14 @@ function knownNames() {
   return a;
 }
 /* LINE 名字 → 猜是誰：名字裡有組織圖全名最準；沒有全名才看外號（英文要整個字對上）和不含姓的名字。猜到不只一個人就不猜 */
-function guessName(display) {
+function guessName(display) { const a = guessNames(display); return a.length === 1 ? a[0] : ''; }
+/* 同上，回傳所有可能的人；只有撞名的名字（例如只寫「建宏」）時列出同名的人讓他選 */
+function guessNames(display) {
   const low = half(display).replace(/\s+/g, ' ').trim().toLowerCase(), flat = low.replace(/ /g, '');
-  if (!flat) return '';
-  const org = orgNames(), one = a => { const u = a.filter((x, i) => a.indexOf(x) === i); return u.length === 1 ? u[0] : ''; };
+  if (!flat) return [];
+  const org = orgNames(), uniq = a => a.filter((x, i) => a.indexOf(x) === i);
   const full = org.filter(n => flat.indexOf(n.toLowerCase()) >= 0);
-  if (full.length) return one(full);
+  if (full.length) return uniq(full);
   const hits = [], esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   nickRows().forEach(r => {
     const k = r[0].replace(/\s+/g, ' ').toLowerCase(), kf = k.replace(/ /g, '');
@@ -261,7 +264,8 @@ function guessName(display) {
   });
   const given = s => s.length === 3 ? s.slice(1) : s.length === 4 ? s.slice(2) : '';
   org.forEach(n => { const g = given(n); if (g && flat.indexOf(g) >= 0 && org.filter(x => given(x) === g).length === 1) hits.push(n); });
-  return one(hits);
+  if (hits.length) return uniq(hits);
+  return uniq(org.filter(n => { const g = given(n); return g && flat.indexOf(g) >= 0; }));
 }
 
 /* ---------- 收訊息 ---------- */
