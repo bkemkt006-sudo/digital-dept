@@ -66,7 +66,9 @@
       pop.classList.toggle('up', below < 280 && r.top > below);
       wrap.classList.add('open'); btn.setAttribute('aria-expanded', 'true');
       requestAnimationFrame(() => pop.classList.add('in'));
-      (many ? search : list).focus({preventScroll:true});
+      // 手機不自動聚焦搜尋框，免得一打開就跳鍵盤；要搜尋再點搜尋框
+      const touch = window.matchMedia && matchMedia('(hover: none), (pointer: coarse)').matches;
+      (many && !touch ? search : list).focus({preventScroll:true});
     }
     function close(focusBtn){
       if(!wrap.classList.contains('open')) return;
@@ -218,7 +220,9 @@
   }
 
   document.addEventListener('pointerdown', e => { if(openOne && !e.target.closest('.cs.open')) openOne.close(false); });
-  window.addEventListener('resize', () => openOne && openOne.close(false));
+  // 只有寬度變（轉向、拉視窗）才關；手機鍵盤彈出只改高度，不能關，不然會下拉、鍵盤一直互跳
+  let lastW = innerWidth;
+  window.addEventListener('resize', () => { if(innerWidth === lastW) return; lastW = innerWidth; if(openOne) openOne.close(false); });
   function enhanceAll(root){ (root || document).querySelectorAll('select').forEach(enhance); (root || document).querySelectorAll('input[type=date]').forEach(enhanceDate); }
   new MutationObserver(ms => { for(const m of ms) for(const n of m.addedNodes) if(n.nodeType === 1){ if(n.tagName === 'SELECT') enhance(n); else if(n.tagName === 'INPUT' && n.type === 'date') enhanceDate(n); else if(n.querySelector) enhanceAll(n); } })
     .observe(document.documentElement, {childList:true, subtree:true});
