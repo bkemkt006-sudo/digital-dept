@@ -68,6 +68,8 @@ function submit(req) {
   const d = req.data || {};
   const s = d.summary || {};
   if (!s.title || !s.name || !s.dept) throw new Error('缺少必填資料');
+  // 從 LINE（LIFF）送出時，驗證身分後自動幫申請人開通知；驗不過就略過，不擋送出
+  const uid = req.idToken && typeof lineIdTokenUser === 'function' ? lineIdTokenUser(req.idToken) : '';
   const lock = LockService.getScriptLock(); lock.waitLock(20000);
   let rec;
   try {
@@ -78,10 +80,10 @@ function submit(req) {
     const ym = Utilities.formatDate(now, tz, 'yyMM');
     const ids = sh.getLastRow() > 1 ? sh.getRange(2, 1, sh.getLastRow() - 1, 1).getValues().map(r => String(r[0])) : [];
     const head = prefix + ym + '-';
-    const n = ids.filter(x => x.indexOf(head) === 0).length + 1;
+    const n = ids.filter(x => x.indexOf(head) === 0).reduce((m, x) => Math.max(m, +x.slice(head.length) || 0), 0) + 1;   // 取最大號＋1，刪過列也不會撞號
     const id = head + String(n).padStart(3, '0');
     rec = {
-      id: id, code: newCode(), watchers: [], created: now.toISOString(), updated: now.toISOString(), status: '待主管審核',
+      id: id, code: newCode(), watchers: uid ? [uid] : [], created: now.toISOString(), updated: now.toISOString(), status: '待主管審核',
       summary: clip(s), fields: (d.fields || []).slice(0, 80).map(f => ({ id: String(f.id).slice(0, 40), label: String(f.label).slice(0, 120), value: clipVal(f.value), long: !!f.long })),
       review: null, plan: null, log: [{ at: now.toISOString(), by: s.name, action: '送出申請' }]
     };
@@ -89,7 +91,7 @@ function submit(req) {
   } finally { lock.releaseLock(); }
   mail(NOTIFY.approver, '【待審核】' + rec.id + ' ' + s.title, s.dept + ' ' + s.name + ' 提出需求：' + s.title + '\n優先等級：' + (s.pri || '') + '\n請到後台審核。');
   if (typeof lineNotify === 'function') lineNotify(rec, 'submit');
-  return { ok: true, id: rec.id, code: rec.code };
+  return { ok: true, id: rec.id, code: rec.code, bound: !!uid };
 }
 
 /* ---------- 查進度（任何人，要單號＋申請人姓名） ---------- */

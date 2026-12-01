@@ -25,6 +25,18 @@ function lineCall(path, payload) {
     return false;
   } catch (e) { console.error('LINE ' + path + ' ' + (e.message || e)); return false; }
 }
+/* LIFF：驗證申請單送來的 LINE ID token，回傳 userId；驗不過回空字串。
+   LINE Login 頻道的 Channel ID 放指令碼屬性 LINE_LOGIN_CHANNEL_ID */
+function lineIdTokenUser(idToken) {
+  const cid = PropertiesService.getScriptProperties().getProperty('LINE_LOGIN_CHANNEL_ID');
+  if (!cid || !idToken) return '';
+  try {
+    const r = UrlFetchApp.fetch('https://api.line.me/oauth2/v2.1/verify', { method: 'post', payload: { id_token: String(idToken), client_id: cid }, muteHttpExceptions: true });
+    if (r.getResponseCode() !== 200) { console.error('LIFF 驗證 ' + r.getResponseCode() + ' ' + r.getContentText().slice(0, 200)); return ''; }
+    const sub = JSON.parse(r.getContentText()).sub || '';
+    return /^U[0-9a-f]{32}$/.test(sub) ? sub : '';
+  } catch (e) { console.error('LIFF 驗證 ' + (e.message || e)); return ''; }
+}
 /* 在編輯器選這個函式按「執行」：檢查金鑰、順便完成連 LINE 的授權 */
 function lineCheck() {
   const r = UrlFetchApp.fetch(LINE_API + 'info', { headers: { Authorization: 'Bearer ' + lineToken() }, muteHttpExceptions: true });

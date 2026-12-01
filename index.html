@@ -546,6 +546,7 @@
   async function send(o){
     const body = { action:'submit', prefix:(C.meta||{}).numberPrefix || 'DD', data:{ summary: summary(o),
       fields: FIELDS.map(f => ({ id:f.id, label:f.label, value: f.type === 'confirm' ? (o[f.id] ? '已確認' : '') : o[f.id], long: f.type === 'textarea' })) } };
+    const tok = liffToken(); if(tok) body.idToken = tok;
     const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 25000);
     try{
       const r = await fetch(api(), { method:'POST', body: JSON.stringify(body), signal: ctl.signal });
@@ -567,11 +568,13 @@
       if(sb.disabled) return;
       if(!api()){ toast('系統尚未接上，請聯絡數位發展部'); return; }
       sb.disabled = true; sb.classList.add('loading'); sb.textContent = '送出中…';
-      try{ const j = await send(o); lastNo = j.id; lastCode = j.code || ''; }
+      let bound = false;
+      try{ const j = await send(o); lastNo = j.id; lastCode = j.code || ''; bound = !!j.bound; }
       catch(err){ toast('送出失敗：' + (err.name === 'AbortError' ? '連線逾時' : err.message) + '，請再按一次送出'); return; }
       finally{ sb.disabled = false; sb.classList.remove('loading'); sb.textContent = '送出申請'; }
       try{ localStorage.removeItem(DRAFT); localStorage.setItem('dd-name', summary(o).name); }catch(_){}
       $('tcode').textContent = lastCode;
+      const lb = $('lineBind'); if(lb){ lb.disabled = bound; lb.textContent = bound ? '已開啟 LINE 通知' : '用 LINE 收通知'; }
       $('tdate').textContent = today();
       buildSheet(o);
       form.hidden = true; $('result').hidden = false;
@@ -597,11 +600,22 @@
     };
   }
 
+  /* 從 LINE（LIFF）打開時取得身分，送出時讓後端自動幫申請人開通知；一般瀏覽器不載入 */
+  function initLiff(){
+    const id = ((C.backend || {}).liffId || '').trim();
+    if(!id || !/\bLine\//i.test(navigator.userAgent)) return;
+    const go = () => { try{ liff.init({ liffId: id }).catch(() => {}); }catch(e){} };
+    if(window.liff) return go();
+    const s = document.createElement('script'); s.src = 'https://static.line-scdn.net/liff/edge/2/sdk.js'; s.onload = go; document.head.appendChild(s);
+  }
+  function liffToken(){ try{ return window.liff && liff.isLoggedIn() ? (liff.getIDToken() || '') : ''; }catch(e){ return ''; } }
+
   loadConfig().then(cfg => {
     C = cfg; FIELDS = (C.sections||[]).flatMap(s => s.fields || []);
     renderHero();
     $('app').innerHTML = renderInfo() + renderForm();
     bind(); syncOrg(''); load(); buildSheet(null); FX.enhanceAll(); FX.reveal();
+    initLiff();
   }).catch(err => {
     $('app').innerHTML = '<div class="card">表單載入失敗，請重新整理頁面；仍無法開啟請聯絡數位發展部。<div class="hint">' + esc(err.message) + '</div></div>';
   });
