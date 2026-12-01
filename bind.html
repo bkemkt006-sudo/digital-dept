@@ -21,7 +21,7 @@
 (function(){
   const $ = id => document.getElementById(id);
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  let C = {}, tok = '', who = { name: '', staff: '', canStaff: false };
+  let C = {}, tok = '', who = { name: '', guess: '', staff: '', canStaff: false }, manual = false;
   const api = () => ((C.backend || {}).url || '').trim();
   const toast = m => { const t = $('toast'); t.textContent = m; t.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('on'), 2200); };
   const only = t => { $('box').innerHTML = '<p style="margin:0">' + esc(t) + '</p>'; $('staffBox').hidden = true; };
@@ -57,6 +57,13 @@
         '<div class="actions"><button type="button" class="primary" id="doneB">完成</button><button type="button" class="ghost" id="unbindB">解除綁定</button></div>';
       $('doneB').onclick = () => { try{ liff.closeWindow(); }catch(e){} };
       $('unbindB').onclick = e => run(e.target, '解除中…', async () => { await call({ action:'unbindLine' }); who.name = ''; render(); toast('已解除綁定'); });
+    }else if(who.guess && !manual){
+      // 從 LINE 名字認出是誰：按一下就綁定
+      $('box').innerHTML = '<p style="margin:0;color:var(--muted)">你是</p>' +
+        '<h3 class="d-title" style="margin:6px 0 4px">' + esc(who.guess) + ' 嗎？</h3>' +
+        '<div class="actions"><button type="button" class="primary" id="yesB">是我，綁定</button><button type="button" class="ghost" id="noB">不是我</button></div>';
+      $('yesB').onclick = e => run(e.target, '綁定中…', async () => { const j = await call({ action:'bindLine', name: who.guess }); who.name = j.name; render(); FX.burstAt && FX.burstAt($('doneB'), 60); });
+      $('noB').onclick = () => { manual = true; render(); };
     }else{
       $('box').innerHTML = '<div class="grid">' +
         '<div class="fld full"><label class="lbl" for="bDept">部門</label><select id="bDept"><option value="">請選擇部門</option>' + (C.departments || []).map(d => '<option>' + esc(d.name) + '</option>').join('') + '</select></div>' +
@@ -108,7 +115,7 @@
       tok = liff.isLoggedIn() ? (liff.getIDToken() || '') : '';
       if(!tok) return only('請從 LINE 圖文選單的「綁定通知」打開。');
       const j = await call({ action:'whoami' });
-      who = { name: j.name || '', staff: j.staff || '', canStaff: !!j.canStaff };
+      who = { name: j.name || '', guess: j.guess || '', staff: j.staff || '', canStaff: !!j.canStaff };
       render();
     }).catch(err => only(err.message || '請從 LINE 圖文選單的「綁定通知」打開。'));
     if(window.liff) go(); else { const s = document.createElement('script'); s.src = 'https://static.line-scdn.net/liff/edge/2/sdk.js'; s.onload = go; s.onerror = () => only('LINE 載入失敗，請再試一次。'); document.head.appendChild(s); }

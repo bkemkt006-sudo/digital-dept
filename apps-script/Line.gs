@@ -210,7 +210,10 @@ function unbindPerson(uid) {
 function webBind(req) {
   const uid = lineIdTokenUser(req.idToken);
   if (!uid) throw new Error('沒有取得 LINE 身分，請從 LINE 圖文選單的「綁定通知」打開');
-  if (req.action === 'whoami') { const me = staffOf(uid); return { ok: true, name: nameOf(uid), staff: me ? me.name : '', canStaff: !!me || staffByLine(uid) }; }
+  if (req.action === 'whoami') {
+    const me = staffOf(uid), name = nameOf(uid), guess = guessName(lineDisplayName(uid));
+    return { ok: true, name: name, guess: name ? '' : guess, staff: me ? me.name : '', canStaff: !!me || staffByLine(uid, guess) };
+  }
   if (req.action === 'unbindLine') return { ok: true, removed: unbindPerson(uid) };
   if (req.action === 'staffLogin') { const me = staffBind(uid, req.pin); return { ok: true, staff: me.name }; }
   if (req.action === 'staffLogout') { PropertiesService.getScriptProperties().deleteProperty(STAFF_KEY + uid); return { ok: true, canStaff: staffByLine(uid) }; }
@@ -222,16 +225,43 @@ function webBind(req) {
     return update(me, { id: req.id, op: 'reject', payload: { note: req.note } });
   }
   const name = String(req.name || '').trim();
-  if (orgNames().indexOf(name) < 0) throw new Error('請從名單選擇姓名');
+  if (knownNames().indexOf(name) < 0) throw new Error('請從名單選擇姓名');
   const r = bindPerson(uid, name, lineDisplayName(uid));
   return { ok: true, name: name, already: !!r.already };
 }
-/* 主管登入區只給 LINE 名字對得上主管名單（USERS）的人看：LINE 名字含全名，或是外號／名字（不含姓）認得出來 */
-function staffByLine(uid) {
-  const d = lineDisplayName(uid), key = half(d).replace(/\s+/g, '').toLowerCase();
-  if (!key) return false;
-  if (USERS.some(u => key.indexOf(u.name.toLowerCase()) >= 0)) return true;
-  try { const n = resolveName(d); return !!n && USERS.some(u => u.name === n); } catch (e) { return false; }
+/* 主管登入區只給 LINE 名字對得上主管名單（USERS）的人看 */
+function staffByLine(uid, guess) {
+  const n = guess === undefined ? guessName(lineDisplayName(uid)) : guess;
+  return !!n && USERS.some(u => u.name === n);
+}
+/* 「外號」分頁：[[外號, 姓名]]（外號已轉半形、去頭尾空白） */
+function nickRows() {
+  const sh = tab(NICK_SHEET, ['外號', '姓名']), n = sh.getLastRow() - 1;
+  return n > 0 ? sh.getRange(2, 1, n, 2).getValues().map(r => [half(r[0]).trim(), String(r[1]).trim()]).filter(r => r[0] && r[1]) : [];
+}
+/* 綁定頁可選的姓名：組織圖 + 外號分頁上的人（董事長、總經理等不在組織圖的） */
+function knownNames() {
+  const a = orgNames().slice();
+  nickRows().forEach(r => { if (a.indexOf(r[1]) < 0) a.push(r[1]); });
+  return a;
+}
+/* LINE 名字 → 猜是誰：名字裡有組織圖全名最準；沒有全名才看外號（英文要整個字對上）和不含姓的名字。猜到不只一個人就不猜 */
+function guessName(display) {
+  const low = half(display).replace(/\s+/g, ' ').trim().toLowerCase(), flat = low.replace(/ /g, '');
+  if (!flat) return '';
+  const org = orgNames(), one = a => { const u = a.filter((x, i) => a.indexOf(x) === i); return u.length === 1 ? u[0] : ''; };
+  const full = org.filter(n => flat.indexOf(n.toLowerCase()) >= 0);
+  if (full.length) return one(full);
+  const hits = [], esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  nickRows().forEach(r => {
+    const k = r[0].replace(/\s+/g, ' ').toLowerCase(), kf = k.replace(/ /g, '');
+    if (kf === flat) hits.push(r[1]);
+    else if (/^[a-z0-9 .'-]+$/.test(k)) { if (new RegExp('(^|[^a-z])' + esc(k) + '([^a-z]|$)').test(low)) hits.push(r[1]); }
+    else if (kf.length >= 2 && flat.indexOf(kf) >= 0) hits.push(r[1]);
+  });
+  const given = s => s.length === 3 ? s.slice(1) : s.length === 4 ? s.slice(2) : '';
+  org.forEach(n => { const g = given(n); if (g && flat.indexOf(g) >= 0 && org.filter(x => given(x) === g).length === 1) hits.push(n); });
+  return one(hits);
 }
 
 /* ---------- 收訊息 ---------- */
