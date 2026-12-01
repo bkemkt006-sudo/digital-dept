@@ -226,6 +226,11 @@ function onText(ev, uid, raw) {
   const t = half(raw).trim(), T = t.toUpperCase();
   const cache = CacheService.getScriptCache();
   const st = JSON.parse(cache.get('st:' + uid) || 'null');
+  if (st && st.op === 'bind') {                        // 按了「綁定通知」，正在等名字；傳的是其他指令就照指令處理
+    cache.remove('st:' + uid);
+    if (t === '取消') return lineReply(ev.replyToken, txt('已取消。'));
+    if (!/^(查進度|進度|我的申請|待辦|解除綁定|登出|說明)$/.test(t) && !/^(綁定|登入)/.test(t) && !/^[A-Z]{1,6}\d{4}-\d{3,}$/.test(T)) return bindByName(ev, uid, t, true);
+  }
   if (st && st.op === 'reject') {                      // 正在等退回原因
     cache.remove('st:' + uid);
     if (t === '取消') return lineReply(ev.replyToken, txt('已取消。'));
@@ -290,8 +295,15 @@ function bindStaff(ev, uid, pin) {
   lineReply(ev.replyToken, txt('已綁定：' + me.name + '。請把剛剛含 PIN 碼的訊息收回。', ['查進度']));
 }
 
-function bindByName(ev, uid, input) {
-  if (!String(input).trim()) return lineReply(ev.replyToken, txt('傳「綁定 你的姓名或外號」，例如：綁定 王小明'));
+/* asked＝這次的訊息是回答「請輸入名字」的；找不到就再問一次 */
+function bindByName(ev, uid, input, asked) {
+  const cache = CacheService.getScriptCache(), wait = () => cache.put('st:' + uid, JSON.stringify({ op: 'bind' }), 600);
+  if (!String(input).trim()) {                          // 按「綁定通知」或只傳「綁定」
+    const who = nameOf(uid);
+    if (who) return lineReply(ev.replyToken, txt('這個 LINE 已綁定「' + who + '」，要換人請先傳「解除綁定」。', ['查進度']));
+    wait();
+    return lineReply(ev.replyToken, txt('請輸入名字'));
+  }
   const name = resolveName(input);
   if (!name) {
     const q = half(input).replace(/\s+/g, ''), many = sameGiven(q);
@@ -300,6 +312,7 @@ function bindByName(ev, uid, input) {
       m.quickReply = { items: many.slice(0, 13).map(n => ({ type: 'action', action: { type: 'message', label: n, text: '綁定 ' + n } })) };
       return lineReply(ev.replyToken, m);
     }
+    if (asked) { wait(); return lineReply(ev.replyToken, txt('找不到「' + String(input).trim() + '」，請再輸入一次名字（傳「取消」放棄）')); }
     return lineReply(ev.replyToken, txt('找不到「' + String(input).trim() + '」，請傳組織圖上的姓名或登記過的外號。'));
   }
   const r = bindPerson(uid, name, lineDisplayName(uid));
