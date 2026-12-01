@@ -4,6 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>綁定 LINE｜數位發展部</title>
+<script>
+// 一開頁就同時載入設定檔和 LINE 套件，不等字型、樣式
+window.cfgReady = fetch('form.json?t=' + Date.now(), { cache: 'no-store' }).then(r => r.json()).catch(() => ({}));
+if (/\bLine\//i.test(navigator.userAgent)) window.liffReady = new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'https://static.line-scdn.net/liff/edge/2/sdk.js'; s.onload = ok; s.onerror = no; document.head.appendChild(s); });
+</script>
+<link rel="preconnect" href="https://api.line.me">
+<link rel="preconnect" href="https://script.google.com" crossorigin>
+<link rel="preconnect" href="https://script.googleusercontent.com" crossorigin>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Noto+Sans+TC:wght@400;500;700&family=Noto+Serif+TC:wght@600;700&display=swap">
@@ -11,9 +19,18 @@
 <script src="fx.js"></script>
 </head>
 <body>
+<div class="topbar" id="topbar"></div>
+<script>(b => { void b.offsetWidth; b.classList.add('go'); })(document.getElementById('topbar'));</script>
 <header class="hero"><div class="wrap"><div class="hero-top"><div class="eyebrow" id="org">Digital Development</div><button type="button" class="theme-toggle" data-theme-toggle aria-label="切換深淺色模式"></button></div><h1>綁定 LINE</h1></div></header>
 <main class="wrap" id="app">
-  <section class="card" id="box" data-reveal><div class="loading">載入中…</div></section>
+  <section class="card" id="box" data-reveal>
+    <div class="sk" aria-busy="true" aria-label="載入中">
+      <i style="width:22%;height:14px"></i>
+      <i style="width:48%;height:28px;margin-top:12px"></i>
+      <i style="width:36%;height:14px;margin-top:10px"></i>
+      <div style="display:flex;gap:12px;margin-top:24px"><i style="width:128px;height:44px"></i><i style="width:88px;height:44px"></i></div>
+    </div>
+  </section>
 </main>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <script>
@@ -27,7 +44,9 @@
   const bindAs = (btn, name) => run(btn, '綁定中…', async () => { const j = await call({ action:'bindLine', name }); who.name = j.name; who.role = j.role || ''; render(); FX.burstAt && FX.burstAt($('doneB'), 60); });
   const api = () => ((C.backend || {}).url || '').trim();
   const toast = m => { const t = $('toast'); t.textContent = m; t.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('on'), 2200); };
-  const only = t => { $('box').innerHTML = '<p style="margin:0">' + esc(t) + '</p>'; };
+  // 載入完成：頂部進度條衝到底淡出，內容淡入上滑
+  const loaded = () => { $('topbar').classList.add('done'); const b = $('box'); b.classList.remove('sk-in'); void b.offsetWidth; b.classList.add('sk-in'); };
+  const only = t => { $('box').innerHTML = '<p style="margin:0">' + esc(t) + '</p>'; loaded(); };
 
   async function call(body){
     body.idToken = tok;
@@ -97,10 +116,11 @@
       };
     }
     FX.enhanceAll && FX.enhanceAll(document); FX.reveal && FX.reveal();
+    loaded();
   }
 
   (async () => {
-    try{ C = await (await fetch('form.json?t=' + Date.now(), {cache:'no-store'})).json(); }catch(e){}
+    C = await window.cfgReady;
     const m = C.meta || {};
     FX.applyStyle(new URLSearchParams(location.search).get('style') || m.style || 'firefly');
     if(m.org) $('org').textContent = m.org;
@@ -109,14 +129,14 @@
     if(!lid || !/\bLine\//i.test(navigator.userAgent)) return only('請從 LINE 圖文選單的「綁定通知」打開。');
     if(Date.now() - last < 8000) return only('請關掉這頁，再從 LINE 圖文選單的「綁定通知」打開一次。');   // 防止來回跳
     try{ sessionStorage.setItem(k, Date.now()); }catch(e){}
-    const go = () => liff.init({ liffId: lid }).then(async () => {
+    try{ await window.liffReady; }catch(e){ return only('LINE 載入失敗，請再試一次。'); }
+    liff.init({ liffId: lid }).then(async () => {
       tok = liff.isLoggedIn() ? (liff.getIDToken() || '') : '';
       if(!tok) return only('請從 LINE 圖文選單的「綁定通知」打開。');
       const j = await call({ action:'whoami' });
       who = { name: j.name || '', guess: j.guess || '', choices: j.choices || [], role: j.role || '' };
       render();
     }).catch(err => only(err.message || '請從 LINE 圖文選單的「綁定通知」打開。'));
-    if(window.liff) go(); else { const s = document.createElement('script'); s.src = 'https://static.line-scdn.net/liff/edge/2/sdk.js'; s.onload = go; s.onerror = () => only('LINE 載入失敗，請再試一次。'); document.head.appendChild(s); }
   })();
 })();
 </script>

@@ -28,14 +28,35 @@ function lineCall(path, payload) {
 /* LIFF：驗證申請單送來的 LINE ID token，回傳 userId；驗不過回空字串。
    LINE Login 頻道的 Channel ID 放指令碼屬性 LINE_LOGIN_CHANNEL_ID */
 function lineIdTokenUser(idToken) {
-  const cid = PropertiesService.getScriptProperties().getProperty('LINE_LOGIN_CHANNEL_ID');
-  if (!cid || !idToken) return '';
+  const cid = PropertiesService.getScriptProperties().getProperty('LINE_LOGIN_CHANNEL_ID'), tok = String(idToken || '');
+  if (!cid || !tok) return '';
+  const hit = CacheService.getScriptCache().get(tokKey(tok));
+  if (hit) return hit;
+  try { const q = verifyReq(tok, cid); return verifiedSub(UrlFetchApp.fetch(q.url, q), tok); } catch (e) { console.error('LIFF 驗證 ' + (e.message || e)); return ''; }
+}
+function verifyReq(tok, cid) { return { url: 'https://api.line.me/oauth2/v2.1/verify', method: 'post', payload: { id_token: tok, client_id: cid }, muteHttpExceptions: true }; }
+function tokKey(tok) { return 'tok:' + Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, tok)); }
+/* 驗證通過就記到 token 過期（最多 10 分鐘）：同一次打開綁定頁，後面按綁定不用再驗一次 */
+function verifiedSub(r, tok) {
+  if (r.getResponseCode() !== 200) { console.error('LIFF 驗證 ' + r.getResponseCode() + ' ' + r.getContentText().slice(0, 200)); return ''; }
+  const j = JSON.parse(r.getContentText()), sub = /^U[0-9a-f]{32}$/.test(j.sub || '') ? j.sub : '';
+  const ttl = Math.min(600, Math.floor((j.exp || 0) - Date.now() / 1000));
+  if (sub && ttl > 30) CacheService.getScriptCache().put(tokKey(tok), sub, ttl);
+  return sub;
+}
+/* 綁定頁一打開用：驗證身分和抓 LINE 名字同時送（LINE 名字先用 token 裡還沒驗證的 userId 抓，驗證通過且是同一人才採用） */
+function lineIdentity(idToken) {
+  const cid = PropertiesService.getScriptProperties().getProperty('LINE_LOGIN_CHANNEL_ID'), tok = String(idToken || '');
+  let sub = '';
+  try { const p = tok.split('.')[1] || ''; sub = JSON.parse(Utilities.newBlob(Utilities.base64DecodeWebSafe(p + '==='.slice((p.length + 3) % 4))).getDataAsString()).sub || ''; } catch (e) { }
+  if (!cid || !/^U[0-9a-f]{32}$/.test(sub)) return { uid: lineIdTokenUser(tok), display: null };
+  const hit = CacheService.getScriptCache().get(tokKey(tok)), prof = { url: LINE_API + 'profile/' + sub, headers: { Authorization: 'Bearer ' + lineToken() }, muteHttpExceptions: true };
   try {
-    const r = UrlFetchApp.fetch('https://api.line.me/oauth2/v2.1/verify', { method: 'post', payload: { id_token: String(idToken), client_id: cid }, muteHttpExceptions: true });
-    if (r.getResponseCode() !== 200) { console.error('LIFF 驗證 ' + r.getResponseCode() + ' ' + r.getContentText().slice(0, 200)); return ''; }
-    const sub = JSON.parse(r.getContentText()).sub || '';
-    return /^U[0-9a-f]{32}$/.test(sub) ? sub : '';
-  } catch (e) { console.error('LIFF 驗證 ' + (e.message || e)); return ''; }
+    const rs = UrlFetchApp.fetchAll(hit ? [prof] : [verifyReq(tok, cid), prof]);
+    const uid = hit || verifiedSub(rs[0], tok), p = rs[rs.length - 1];
+    if (uid !== sub) return { uid: uid, display: null };
+    return { uid: uid, display: p.getResponseCode() === 200 ? JSON.parse(p.getContentText()).displayName || '' : '' };
+  } catch (e) { console.error('LIFF 驗證 ' + (e.message || e)); return { uid: '', display: null }; }
 }
 /* 在編輯器選這個函式按「執行」：檢查金鑰、順便完成連 LINE 的授權 */
 function lineCheck() {
@@ -204,11 +225,13 @@ function unbindPerson(uid) {
 }
 /* 綁定頁（bind.html，在 LINE 裡打開）：用 LINE 身分查目前綁定、綁定（只能選組織圖上的人）、解除 */
 function webBind(req) {
-  const uid = lineIdTokenUser(req.idToken);
+  const id = req.action === 'whoami' ? lineIdentity(req.idToken) : { uid: lineIdTokenUser(req.idToken), display: null }, uid = id.uid;
   if (!uid) throw new Error('沒有取得 LINE 身分，請從 LINE 圖文選單的「綁定通知」打開');
   if (req.action === 'whoami') {
-    const me = staffOf(uid), name = nameOf(uid), all = guessNames(lineDisplayName(uid)), guess = all.length === 1 ? all[0] : '';
-    return { ok: true, name: name, guess: name ? '' : guess, choices: !name && all.length >= 2 && all.length <= 4 ? all : [], role: me ? me.role : '' };
+    const name = nameOf(uid), me = name ? USERS.find(u => u.name === name) || null : null;
+    if (name) return { ok: true, name: name, guess: '', choices: [], role: me ? me.role : '' };   // 已綁定就不用猜
+    const all = guessNames(id.display === null ? lineDisplayName(uid) : id.display);
+    return { ok: true, name: '', guess: all.length === 1 ? all[0] : '', choices: all.length >= 2 && all.length <= 4 ? all : [], role: '' };
   }
   if (req.action === 'unbindLine') return { ok: true, removed: unbindPerson(uid) };
   if (req.action === 'lineAct') {                      // 主管在網頁填退回原因（不用在聊天室打字）
