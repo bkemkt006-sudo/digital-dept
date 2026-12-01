@@ -624,7 +624,7 @@
     const id = ((C.backend || {}).liffId || '').trim();
     if(!id || !/\bLine\//i.test(navigator.userAgent)) return false;
     const fail = () => { if(onFail) onFail(); };
-    const go = () => { try{ liff.init({ liffId: id }).then(() => { if(routing) setTimeout(manualRoute, 1500); }).catch(fail); }catch(e){ fail(); } };
+    const go = () => { try{ liff.init({ liffId: id }).then(() => { if(routing) setTimeout(manualRoute, 1500); else prefillMe(); }).catch(fail); }catch(e){ fail(); } };
     if(window.liff) go();
     else { const s = document.createElement('script'); s.src = 'https://static.line-scdn.net/liff/edge/2/sdk.js'; s.onload = go; s.onerror = fail; document.head.appendChild(s); }
     return true;
@@ -661,6 +661,18 @@
     box.hidden = false;
   }
   function liffToken(){ try{ return window.liff && liff.isLoggedIn() ? (liff.getIDToken() || '') : ''; }catch(e){ return ''; } }
+  /* 從 LINE 打開：帶入部門和申請人（綁定的名字，沒綁定就用 LINE 名字認出來的人）；已經填了就不動，跨好幾個部門的讓他自己選 */
+  async function prefillMe(){
+    const tok = liffToken(), fd = fieldByType('department'), fp = fieldByType('applicant');
+    if(!tok || !fd || !fp || !depts().length || !api() || val(fp)) return;
+    let j; try{ j = await (await fetch(api(), { method:'POST', body: JSON.stringify({ action:'whoami', idToken: tok }) })).json(); }catch(e){ return; }
+    const who = j && j.ok && (j.name || j.guess);
+    if(!who || val(fp)) return;                     // 等的時候自己填了就不動
+    const ds = depts().filter(d => (d.members || []).includes(who) || d.manager === who);
+    if(ds.length !== 1) return;
+    $(fd.id).value = ds[0].name; syncOrg(who); save();
+    toast('已帶入：' + who);
+  }
 
   loadConfig().then(cfg => {
     if(routing){                                  // 「看詳細」：不畫申請單，等 liff.init 轉到查進度頁；8 秒內又回來就直接手動轉，避免循環
