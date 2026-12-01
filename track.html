@@ -80,18 +80,20 @@
     $('qid').value = qs.get('id') || '';
     try{ $('qname').value = localStorage.getItem('dd-name') || ''; }catch(_){}
     FX.enhanceAll && FX.enhanceAll(); FX.reveal();
-    if($('qid').value && $('qname').value) $('q').requestSubmit();
-    // 從 LINE 打開：用 LINE 身分查，不用填姓名
-    const lid = ((C.backend || {}).liffId || '').trim();
-    if(lid && /\bLine\//i.test(navigator.userAgent)){
+    const byName = () => { if($('qid').value && $('qname').value) $('q').requestSubmit(); };
+    // 從 LINE 打開：先等 LINE 身分，用身分查（不用姓名）；拿不到身分才用記住的姓名查
+    // 8 秒內又被導回這頁就不再初始化 LINE，避免來回跳
+    const lid = ((C.backend || {}).liffId || '').trim(), k = 'dd-liff-at', last = +(sessionStorage.getItem(k) || 0);
+    if(lid && /\bLine\//i.test(navigator.userAgent) && Date.now() - last > 8000){
+      try{ sessionStorage.setItem(k, Date.now()); }catch(e){}
       const go = () => liff.init({ liffId: lid }).then(() => {
-        if(!liff.isLoggedIn()) return;
-        liffTok = liff.getIDToken() || ''; if(!liffTok) return;
+        liffTok = liff.isLoggedIn() ? (liff.getIDToken() || '') : '';
+        if(!liffTok) return byName();
         $('qname').required = false;
-        if($('qid').value && !$('qname').value) $('q').requestSubmit();
-      }).catch(() => {});
-      if(window.liff) go(); else { const s = document.createElement('script'); s.src = 'https://static.line-scdn.net/liff/edge/2/sdk.js'; s.onload = go; document.head.appendChild(s); }
-    }
+        if($('qid').value) $('q').requestSubmit();
+      }).catch(byName);
+      if(window.liff) go(); else { const s = document.createElement('script'); s.src = 'https://static.line-scdn.net/liff/edge/2/sdk.js'; s.onload = go; s.onerror = byName; document.head.appendChild(s); }
+    } else byName();
   })();
 })();
 </script>

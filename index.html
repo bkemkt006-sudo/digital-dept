@@ -36,8 +36,10 @@
 <script>
 (function(){
   // 從 LINE 卡片「看詳細」進來（liff.line.me/…/track.html）時，直接轉到查進度頁
+  // LINE 規定 liff.init 完成前不能改網址（會弄丟登入資訊），所以交給 liff.init 自己轉頁；轉不過去才手動轉
   const lstate = new URLSearchParams(location.search).get('liff.state');
-  if(lstate && /^\/?track\.html/.test(lstate)){ location.replace(lstate.replace(/^\//, '')); return; }
+  const routing = !!lstate && /^\/?track\.html/.test(lstate);
+  const manualRoute = () => location.replace(lstate.replace(/^\//, ''));
   const $ = id => document.getElementById(id);
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const pad = n => String(n).padStart(2,'0');
@@ -619,12 +621,14 @@
   }
 
   /* 從 LINE（LIFF）打開時取得身分，送出時讓後端自動幫申請人開通知；一般瀏覽器不載入 */
-  function initLiff(){
+  function initLiff(onFail){
     const id = ((C.backend || {}).liffId || '').trim();
-    if(!id || !/\bLine\//i.test(navigator.userAgent)) return;
-    const go = () => { try{ liff.init({ liffId: id }).catch(() => {}); }catch(e){} };
-    if(window.liff) return go();
-    const s = document.createElement('script'); s.src = 'https://static.line-scdn.net/liff/edge/2/sdk.js'; s.onload = go; document.head.appendChild(s);
+    if(!id || !/\bLine\//i.test(navigator.userAgent)) return false;
+    const fail = () => { if(onFail) onFail(); };
+    const go = () => { try{ liff.init({ liffId: id }).then(() => { if(routing) setTimeout(manualRoute, 1500); }).catch(fail); }catch(e){ fail(); } };
+    if(window.liff) go();
+    else { const s = document.createElement('script'); s.src = 'https://static.line-scdn.net/liff/edge/2/sdk.js'; s.onload = go; s.onerror = fail; document.head.appendChild(s); }
+    return true;
   }
   /* 排程空檔：期望完成日上方顯示最快可開始＋4 週（週一到週五） */
   async function loadSchedule(){
@@ -660,6 +664,13 @@
   function liffToken(){ try{ return window.liff && liff.isLoggedIn() ? (liff.getIDToken() || '') : ''; }catch(e){ return ''; } }
 
   loadConfig().then(cfg => {
+    if(routing){                                  // 「看詳細」：不畫申請單，等 liff.init 轉到查進度頁；8 秒內又回來就直接手動轉，避免循環
+      C = cfg;
+      const k = 'dd-route-at', last = +(sessionStorage.getItem(k) || 0);
+      try{ sessionStorage.setItem(k, Date.now()); }catch(e){}
+      if(Date.now() - last < 8000 || !initLiff(manualRoute)) manualRoute();
+      return;
+    }
     C = cfg; FIELDS = (C.sections||[]).flatMap(s => s.fields || []);
     renderHero();
     $('app').innerHTML = renderInfo() + renderForm();
