@@ -38,7 +38,7 @@
   // 從 LINE 卡片「看詳細」進來（liff.line.me/…/track.html）時，直接轉到查進度頁
   // LINE 規定 liff.init 完成前不能改網址（會弄丟登入資訊），所以交給 liff.init 自己轉頁；轉不過去才手動轉
   const lstate = new URLSearchParams(location.search).get('liff.state');
-  const routing = !!lstate && /^\/?track\.html/.test(lstate);
+  const routing = !!lstate && /^\/?(track|bind)\.html/.test(lstate);
   const manualRoute = () => location.replace(lstate.replace(/^\//, ''));
   const $ = id => document.getElementById(id);
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));

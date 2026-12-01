@@ -30,6 +30,7 @@ function doPost(e) {
     if (req.action === 'submit') return out(submit(req));
     if (req.action === 'track') return out(track(req));
     if (req.action === 'schedule') return out(schedule());
+    if (['whoami', 'bindLine', 'unbindLine', 'staffLogin', 'staffLogout', 'lineAct'].indexOf(req.action) >= 0 && typeof webBind === 'function') return out(webBind(req));
     const me = auth(req.pin);
     if (req.action === 'login') return out({ ok: true, name: me.name, role: me.role });
     if (req.action === 'list') return out({ ok: true, items: readAll(), me: { name: me.name, role: me.role } });

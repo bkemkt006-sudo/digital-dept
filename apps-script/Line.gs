@@ -206,6 +206,26 @@ function unbindPerson(uid) {
     return rows.length;
   } finally { lock.releaseLock(); }
 }
+/* 綁定頁（bind.html，在 LINE 裡打開）：用 LINE 身分查目前綁定、綁定（只能選組織圖上的人）、解除 */
+function webBind(req) {
+  const uid = lineIdTokenUser(req.idToken);
+  if (!uid) throw new Error('沒有取得 LINE 身分，請從 LINE 圖文選單的「綁定通知」打開');
+  if (req.action === 'whoami') { const me = staffOf(uid); return { ok: true, name: nameOf(uid), staff: me ? me.name : '' }; }
+  if (req.action === 'unbindLine') return { ok: true, removed: unbindPerson(uid) };
+  if (req.action === 'staffLogin') { const me = staffBind(uid, req.pin); return { ok: true, staff: me.name }; }
+  if (req.action === 'staffLogout') { PropertiesService.getScriptProperties().deleteProperty(STAFF_KEY + uid); return { ok: true }; }
+  if (req.action === 'lineAct') {                      // 主管在網頁填退回原因（不用在聊天室打字）
+    const me = staffOf(uid);
+    if (!me) throw new Error('請先在綁定頁登入主管身分');
+    if (req.op !== 'reject') throw new Error('不支援的操作');
+    CacheService.getScriptCache().remove('st:' + uid);    // 不再等聊天室的退回原因
+    return update(me, { id: req.id, op: 'reject', payload: { note: req.note } });
+  }
+  const name = String(req.name || '').trim();
+  if (orgNames().indexOf(name) < 0) throw new Error('請從名單選擇姓名');
+  const r = bindPerson(uid, name, lineDisplayName(uid));
+  return { ok: true, name: name, already: !!r.already };
+}
 
 /* ---------- 收訊息 ---------- */
 function lineWebhook(body) {
@@ -257,7 +277,13 @@ function onPostback(ev, uid) {
     case 'reject':
       update(me, { id: id, op: 'reject', payload: { note: '檢查' } }, true);   // 先確認能退回
       cache.put('st:' + uid, JSON.stringify({ op: 'reject', id: id }), 600);
-      return lineReply(ev.replyToken, txt('請輸入 ' + id + ' 的退回原因（傳「取消」放棄）：'));
+      {                                                 // 常用原因點一下；其他原因開查進度頁在網頁上填，不用在聊天室打字
+        const m = txt('選擇 ' + id + ' 的退回原因');
+        m.quickReply = { items: ['資料不足', '請先跟部門主管確認', '不在處理範圍'].map(r => ({ type: 'action', action: { type: 'message', label: r, text: r } }))
+          .concat([{ type: 'action', action: { type: 'uri', label: '其他原因', uri: 'https://liff.line.me/' + LIFF_ID + '/track.html?id=' + encodeURIComponent(id) + '&act=reject' } },
+                   { type: 'action', action: { type: 'message', label: '取消', text: '取消' } }]) };
+        return lineReply(ev.replyToken, m);
+      }
     case 'plan': {
       const fr = schedule().earliest;                    // 日期選單預設跳到最快空檔
       return lineReply(ev.replyToken, buttons(id + ' 排程：選開始日（最快空檔 ' + md(fr) + '）', [picker('開始日', 'a=pstart&id=' + id, null, fr)]));
@@ -287,11 +313,16 @@ function act(ev, uid, id, op, payload) {
   try { update(me, req); } catch (err) { linePush(uid, txt(id + ' 沒有完成：' + (err.message || err))); }
 }
 
-function bindStaff(ev, uid, pin) {
+/* PIN 登入成主管／數位發展部（每人最多 MAX_DEVICES 個 LINE） */
+function staffBind(uid, pin) {
   const me = auth(pin), p = PropertiesService.getScriptProperties().getProperties();
   const others = Object.keys(p).filter(k => k.indexOf(STAFF_KEY) === 0 && k !== STAFF_KEY + uid).filter(k => { try { return JSON.parse(p[k]).name === me.name; } catch (e) { return false; } });
-  if (others.length >= MAX_DEVICES) throw new Error(me.name + ' 已綁滿 ' + MAX_DEVICES + ' 個 LINE，請先在其中一個傳「登出」');
+  if (others.length >= MAX_DEVICES) throw new Error(me.name + ' 已綁滿 ' + MAX_DEVICES + ' 個 LINE，請先在其中一個登出');
   PropertiesService.getScriptProperties().setProperty(STAFF_KEY + uid, JSON.stringify({ name: me.name, at: new Date().toISOString() }));
+  return me;
+}
+function bindStaff(ev, uid, pin) {
+  const me = staffBind(uid, pin);
   lineReply(ev.replyToken, txt('已綁定：' + me.name + '。請把剛剛含 PIN 碼的訊息收回。', ['查進度']));
 }
 

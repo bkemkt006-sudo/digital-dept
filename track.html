@@ -28,6 +28,7 @@
 (function(){
   const $ = id => document.getElementById(id);
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const toast = m => { const t = $('toast'); t.textContent = m; t.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('on'), 2200); };
   const pad = n => String(n).padStart(2,'0');
   const fmt = iso => { if(!iso) return ''; const d = new Date(iso); return d.getFullYear() + '/' + pad(d.getMonth()+1) + '/' + pad(d.getDate()) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes()); };
   const fmtD = s => s ? String(s).replace(/-/g,'/') : '';
@@ -47,6 +48,25 @@
       '<h4>紀錄</h4><ol class="tl">' + (i.log || []).slice().reverse().map(l => '<li><b>' + esc(l.by) + '</b> ' + esc(l.action) + '<time>' + esc(fmt(l.at)) + '</time></li>').join('') + '</ol>' +
       (line && i.name && !liffTok ? '<div class="actions"><button type="button" class="primary" id="lineBind">綁定 LINE</button></div>' : '');
     if($('lineBind')) $('lineBind').onclick = () => window.open('https://line.me/R/oaMessage/' + encodeURIComponent(line) + '/?' + encodeURIComponent('綁定 ' + i.name), '_blank', 'noopener');
+    // 主管從 LINE 按「其他原因」進來：在網頁填退回原因
+    if(new URLSearchParams(location.search).get('act') === 'reject' && liffTok && i.status === '待主管審核'){
+      $('res').insertAdjacentHTML('beforeend', '<h4>退回原因</h4><div class="choices" id="rjPick" style="margin-bottom:8px">' +
+        ['資料不足', '請先跟部門主管確認', '不在處理範圍'].map(r => '<button type="button" class="ghost sm" data-r="' + esc(r) + '">' + esc(r) + '</button>').join(' ') + '</div>' +
+        '<textarea id="rjNote" rows="3"></textarea><div class="err" id="rjErr" hidden></div>' +
+        '<div class="actions"><button type="button" class="primary" id="rjGo">退回</button></div>');
+      $('rjPick').onclick = e => { const b = e.target.closest('[data-r]'); if(b){ $('rjNote').value = b.dataset.r; $('rjNote').focus(); } };
+      $('rjGo').onclick = async () => {
+        const note = $('rjNote').value.trim(), b = $('rjGo'), url = ((C.backend || {}).url || '').trim();
+        $('rjErr').hidden = !!note; $('rjErr').textContent = '請填寫退回原因';
+        if(!note) return;
+        b.disabled = true; b.classList.add('loading'); b.textContent = '退回中…';
+        try{
+          const j = await (await fetch(url, { method:'POST', body: JSON.stringify({ action:'lineAct', idToken: liffTok, id: i.id, op:'reject', note }) })).json();
+          if(!j.ok) throw new Error(j.error || '退回失敗');
+          toast('已退回'); history.replaceState(null, '', location.pathname + '?id=' + encodeURIComponent(i.id)); $('q').requestSubmit();
+        }catch(err){ $('rjErr').textContent = err.message; $('rjErr').hidden = false; b.disabled = false; b.classList.remove('loading'); b.textContent = '退回'; }
+      };
+    }
     $('res').hidden = false; FX.reveal($('res'));
   }
 

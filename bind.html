@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>綁定 LINE｜數位發展部</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Noto+Sans+TC:wght@400;500;700&family=Noto+Serif+TC:wght@600;700&display=swap">
+<link rel="stylesheet" href="style.css">
+<script src="fx.js"></script>
+</head>
+<body>
+<header class="hero"><div class="wrap"><div class="hero-top"><div class="eyebrow" id="org">Digital Development</div><button type="button" class="theme-toggle" data-theme-toggle aria-label="切換深淺色模式"></button></div><h1>綁定 LINE</h1></div></header>
+<main class="wrap" id="app">
+  <section class="card" id="box" data-reveal><div class="loading">載入中…</div></section>
+  <section class="card" id="staffBox" hidden style="margin-top:18px"></section>
+</main>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script>
+(function(){
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  let C = {}, tok = '', who = { name: '', staff: '' };
+  const api = () => ((C.backend || {}).url || '').trim();
+  const toast = m => { const t = $('toast'); t.textContent = m; t.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('on'), 2200); };
+  const only = t => { $('box').innerHTML = '<p style="margin:0">' + esc(t) + '</p>'; $('staffBox').hidden = true; };
+
+  async function call(body){
+    body.idToken = tok;
+    const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 25000);
+    try{
+      const j = await (await fetch(api(), { method:'POST', body: JSON.stringify(body), signal: ctl.signal })).json();
+      if(!j.ok) throw new Error(j.error || '操作失敗');
+      return j;
+    }catch(err){ throw new Error(err.name === 'AbortError' ? '連線逾時，請再試一次' : err.message); }
+    finally{ clearTimeout(t); }
+  }
+  async function run(btn, label, fn){
+    btn.disabled = true; btn.classList.add('loading'); const old = btn.textContent; btn.textContent = label;
+    try{ await fn(); }catch(err){ toast(err.message); btn.disabled = false; btn.classList.remove('loading'); btn.textContent = old; }
+  }
+
+  /* 部門 → 姓名（有職稱的排前面，跟申請單一樣） */
+  function people(dept){
+    const d = (C.departments || []).find(x => x.name === dept); if(!d) return [];
+    const list = (d.members || []).slice(); if(d.manager && list.indexOf(d.manager) < 0) list.unshift(d.manager);
+    const t = d.titles || {};
+    return list.filter(n => t[n]).concat(list.filter(n => !t[n])).map(n => ({ name: n, title: t[n] || '' }));
+  }
+
+  function render(){
+    if(who.name){
+      $('box').innerHTML = '<div class="d-head"><span class="st done">已綁定</span></div>' +
+        '<h3 class="d-title" style="margin:10px 0 6px">' + esc(who.name) + '</h3>' +
+        '<p style="margin:0 0 4px;color:var(--muted)">你的申請有進度會在 LINE 通知你。</p>' +
+        '<div class="actions"><button type="button" class="primary" id="doneB">完成</button><button type="button" class="ghost" id="unbindB">解除綁定</button></div>';
+      $('doneB').onclick = () => { try{ liff.closeWindow(); }catch(e){} };
+      $('unbindB').onclick = e => run(e.target, '解除中…', async () => { await call({ action:'unbindLine' }); who.name = ''; render(); toast('已解除綁定'); });
+    }else{
+      $('box').innerHTML = '<div class="grid">' +
+        '<div class="fld full"><label class="lbl" for="bDept">部門</label><select id="bDept"><option value="">請選擇部門</option>' + (C.departments || []).map(d => '<option>' + esc(d.name) + '</option>').join('') + '</select></div>' +
+        '<div class="fld full"><label class="lbl" for="bName">姓名</label><select id="bName" disabled><option value="">請先選部門</option></select></div></div>' +
+        '<div class="err" id="bErr" hidden></div>' +
+        '<div class="actions"><button type="button" class="primary" id="bindB">確認綁定</button></div>';
+      $('bDept').onchange = () => {
+        const s = $('bName'), list = people($('bDept').value);
+        s.innerHTML = '<option value="">' + (list.length ? '請選擇姓名' : '請先選部門') + '</option>' +
+          list.map(p => '<option value="' + esc(p.name) + '"' + (p.title ? ' data-tag="' + esc(p.title) + '"' : '') + '>' + esc(p.name) + '</option>').join('');
+        s.disabled = !list.length;
+      };
+      $('bindB').onclick = e => {
+        const name = $('bName').value;
+        $('bErr').hidden = !!name; $('bErr').textContent = '請選擇姓名';
+        if(!name) return;
+        run(e.target, '綁定中…', async () => { const j = await call({ action:'bindLine', name }); who.name = j.name; render(); FX.burstAt && FX.burstAt($('doneB'), 60); });
+      };
+    }
+    renderStaff();
+    FX.enhanceAll && FX.enhanceAll(document); FX.reveal && FX.reveal();
+  }
+
+  /* 主管／數位發展部：PIN 在網頁上輸入，不留在聊天紀錄 */
+  function renderStaff(){
+    const b = $('staffBox'); b.hidden = false;
+    b.innerHTML = '<h2 class="sec-h" style="font-size:16px;margin:0 0 10px">主管／數位發展部</h2>' + (who.staff
+      ? '<p style="margin:0">已登入：' + esc(who.staff) + '</p><div class="actions"><button type="button" class="ghost" id="outB">登出</button></div>'
+      : '<div class="fld"><label class="lbl" for="pin">PIN 碼</label><input type="password" id="pin" inputmode="numeric" autocomplete="off"></div><div class="actions"><button type="button" id="inB">登入</button></div>');
+    if($('outB')) $('outB').onclick = e => run(e.target, '登出中…', async () => { await call({ action:'staffLogout' }); who.staff = ''; renderStaff(); toast('已登出'); });
+    if($('inB')) $('inB').onclick = e => {
+      const pin = $('pin').value.trim(); if(!pin) return $('pin').focus();
+      run(e.target, '登入中…', async () => { const j = await call({ action:'staffLogin', pin }); who.staff = j.staff; renderStaff(); toast('已登入：' + j.staff); });
+    };
+  }
+
+  (async () => {
+    try{ C = await (await fetch('form.json?t=' + Date.now(), {cache:'no-store'})).json(); }catch(e){}
+    const m = C.meta || {};
+    FX.applyStyle(new URLSearchParams(location.search).get('style') || m.style || 'firefly');
+    if(m.org) $('org').textContent = m.org;
+    FX.updateThemeBtns && FX.updateThemeBtns();
+    const lid = ((C.backend || {}).liffId || '').trim(), k = 'dd-bind-at', last = +(sessionStorage.getItem(k) || 0);
+    if(!lid || !/\bLine\//i.test(navigator.userAgent)) return only('請從 LINE 圖文選單的「綁定通知」打開。');
+    if(Date.now() - last < 8000) return only('請關掉這頁，再從 LINE 圖文選單的「綁定通知」打開一次。');   // 防止來回跳
+    try{ sessionStorage.setItem(k, Date.now()); }catch(e){}
+    const go = () => liff.init({ liffId: lid }).then(async () => {
+      tok = liff.isLoggedIn() ? (liff.getIDToken() || '') : '';
+      if(!tok) return only('請從 LINE 圖文選單的「綁定通知」打開。');
+      const j = await call({ action:'whoami' });
+      who = { name: j.name || '', staff: j.staff || '' };
+      render();
+    }).catch(err => only(err.message || '請從 LINE 圖文選單的「綁定通知」打開。'));
+    if(window.liff) go(); else { const s = document.createElement('script'); s.src = 'https://static.line-scdn.net/liff/edge/2/sdk.js'; s.onload = go; s.onerror = () => only('LINE 載入失敗，請再試一次。'); document.head.appendChild(s); }
+  })();
+})();
+</script>
+</body>
+</html>
