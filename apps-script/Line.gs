@@ -210,10 +210,10 @@ function unbindPerson(uid) {
 function webBind(req) {
   const uid = lineIdTokenUser(req.idToken);
   if (!uid) throw new Error('沒有取得 LINE 身分，請從 LINE 圖文選單的「綁定通知」打開');
-  if (req.action === 'whoami') { const me = staffOf(uid); return { ok: true, name: nameOf(uid), staff: me ? me.name : '' }; }
+  if (req.action === 'whoami') { const me = staffOf(uid); return { ok: true, name: nameOf(uid), staff: me ? me.name : '', canStaff: !!me || staffByLine(uid) }; }
   if (req.action === 'unbindLine') return { ok: true, removed: unbindPerson(uid) };
   if (req.action === 'staffLogin') { const me = staffBind(uid, req.pin); return { ok: true, staff: me.name }; }
-  if (req.action === 'staffLogout') { PropertiesService.getScriptProperties().deleteProperty(STAFF_KEY + uid); return { ok: true }; }
+  if (req.action === 'staffLogout') { PropertiesService.getScriptProperties().deleteProperty(STAFF_KEY + uid); return { ok: true, canStaff: staffByLine(uid) }; }
   if (req.action === 'lineAct') {                      // 主管在網頁填退回原因（不用在聊天室打字）
     const me = staffOf(uid);
     if (!me) throw new Error('請先在綁定頁登入主管身分');
@@ -225,6 +225,13 @@ function webBind(req) {
   if (orgNames().indexOf(name) < 0) throw new Error('請從名單選擇姓名');
   const r = bindPerson(uid, name, lineDisplayName(uid));
   return { ok: true, name: name, already: !!r.already };
+}
+/* 主管登入區只給 LINE 名字對得上主管名單（USERS）的人看：LINE 名字含全名，或是外號／名字（不含姓）認得出來 */
+function staffByLine(uid) {
+  const d = lineDisplayName(uid), key = half(d).replace(/\s+/g, '').toLowerCase();
+  if (!key) return false;
+  if (USERS.some(u => key.indexOf(u.name.toLowerCase()) >= 0)) return true;
+  try { const n = resolveName(d); return !!n && USERS.some(u => u.name === n); } catch (e) { return false; }
 }
 
 /* ---------- 收訊息 ---------- */
