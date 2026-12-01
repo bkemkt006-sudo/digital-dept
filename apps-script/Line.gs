@@ -165,14 +165,21 @@ function orgNames() {
   if (names.length) cache.put('org', JSON.stringify(names), 600);
   return names;
 }
-/* 姓名或外號 → 組織圖上的姓名；外號在試算表「外號」分頁（外號｜姓名） */
+/* 姓名、外號或名字（不含姓） → 姓名。順序：組織圖全名 → 「外號」分頁（外號｜姓名，英文不分大小寫） → 只打名字且組織圖上只有一個人叫這名字 */
 function resolveName(input) {
   const q = half(input).replace(/\s+/g, '');
   if (!q) return '';
-  if (orgNames().indexOf(q) >= 0) return q;
+  const org = orgNames();
+  if (org.indexOf(q) >= 0) return q;
   const sh = tab(NICK_SHEET, ['外號', '姓名']), n = sh.getLastRow() - 1;
   const hit = n > 0 ? sh.getRange(2, 1, n, 2).getValues().find(r => half(r[0]).replace(/\s+/g, '').toLowerCase() === q.toLowerCase() && String(r[1]).trim()) : null;
-  return hit ? String(hit[1]).trim() : '';
+  if (hit) return String(hit[1]).trim();
+  const same = sameGiven(q);
+  return same.length === 1 ? same[0] : '';
+}
+function sameGiven(q) {
+  const given = s => s.length === 3 ? s.slice(1) : s.length === 4 ? s.slice(2) : '';
+  return orgNames().filter(x => given(x) === q);
 }
 function lineDisplayName(uid) {
   try {
@@ -286,7 +293,15 @@ function bindStaff(ev, uid, pin) {
 function bindByName(ev, uid, input) {
   if (!String(input).trim()) return lineReply(ev.replyToken, txt('傳「綁定 你的姓名或外號」，例如：綁定 王小明'));
   const name = resolveName(input);
-  if (!name) return lineReply(ev.replyToken, txt('找不到「' + String(input).trim() + '」，請傳組織圖上的姓名或登記過的外號。'));
+  if (!name) {
+    const q = half(input).replace(/\s+/g, ''), many = sameGiven(q);
+    if (many.length > 1) {                              // 撞名：問是哪位，附全名按鈕直接綁
+      const m = txt('你是哪位' + q + '阿？');
+      m.quickReply = { items: many.slice(0, 13).map(n => ({ type: 'action', action: { type: 'message', label: n, text: '綁定 ' + n } })) };
+      return lineReply(ev.replyToken, m);
+    }
+    return lineReply(ev.replyToken, txt('找不到「' + String(input).trim() + '」，請傳組織圖上的姓名或登記過的外號。'));
+  }
   const r = bindPerson(uid, name, lineDisplayName(uid));
   lineReply(ev.replyToken, txt((r.already ? '已經綁定過了：' : '已綁定：') + name + '。你的申請有進度會通知你。', ['查進度']));
 }
