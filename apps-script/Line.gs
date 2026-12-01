@@ -3,8 +3,9 @@
  * 設定：「專案設定 → 指令碼屬性」新增 LINE_TOKEN＝Messaging API 的 Channel access token。
  * LINE Developers 的 Webhook URL 填這個專案的網頁應用程式網址（…/exec）。
  *
- * 同仁：傳「綁定 單號 驗證碼」收這張申請的通知；「查進度」看自己綁定的申請。
- * 主管／數位發展部：傳「登入 PIN碼」綁定身分，之後可在 LINE 核准、退回、排程、改進度。
+ * 同仁：傳「綁定 姓名或外號」綁定自己（每人最多 2 個 LINE，記在試算表「LINE綁定」分頁，刪列＝解除）；
+ *       自己的申請每個狀態都通知，部門主管收部屬申請的核准、退回、結案。「查進度」看自己（和部屬）的申請。
+ * 主管／數位發展部：傳「登入 PIN碼」綁定身分（每人最多 2 個 LINE），之後可在 LINE 核准、退回、排程、改進度。
  */
 const LINE_API = 'https://api.line.me/v2/bot/';
 const STAFF_KEY = 'line:';            // 指令碼屬性 line:<userId> → {name}
@@ -119,7 +120,7 @@ function cards(list, me, alt) {
 function helpMsg(me) {
   return me
     ? txt(me.name + '（' + (me.role === 'approver' ? '主管' : '數位發展部') + '）\n查進度：看待辦\n傳單號：看那張單\n登出：解除綁定', ['查進度'])
-    : txt('查進度：看你綁定的申請\n綁定 單號 驗證碼：收那張申請的通知（驗證碼在送出後的畫面上）\n傳單號：看那張單', ['查進度']);
+    : txt('綁定 姓名或外號：綁定你自己，例如「綁定 王小明」\n查進度：看你的申請\n傳單號：看那張單\n解除綁定：取消這個 LINE 的綁定', ['查進度']);
 }
 
 /* ---------- 身分 ---------- */
@@ -133,6 +134,70 @@ function staffIds(role) {
   return Object.keys(p).filter(k => k.indexOf(STAFF_KEY) === 0).filter(k => {
     try { const u = USERS.find(x => x.name === JSON.parse(p[k]).name); return u && u.role === role; } catch (e) { return false; }
   }).map(k => k.slice(STAFF_KEY.length));
+}
+
+/* ---------- 個人綁定：試算表「LINE綁定」（姓名｜LINE ID｜LINE 名稱｜綁定時間），刪列＝解除 ---------- */
+const BIND_SHEET = 'LINE綁定', NICK_SHEET = '外號', MAX_DEVICES = 2;
+function tab(name, head) {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let sh = ss.getSheetByName(name);
+  if (!sh) { sh = ss.insertSheet(name); sh.getRange(1, 1, 1, head.length).setValues([head]).setFontWeight('bold'); sh.setFrozenRows(1); }
+  return sh;
+}
+function bindTab() { return tab(BIND_SHEET, ['姓名', 'LINE ID', 'LINE 名稱', '綁定時間']); }
+/* 在編輯器執行一次：建立「LINE綁定」「外號」分頁 */
+function setupTabs() { bindTab(); tab(NICK_SHEET, ['外號', '姓名']); }
+function bindRows() {
+  const sh = bindTab(), n = sh.getLastRow() - 1;
+  return n > 0 ? sh.getRange(2, 1, n, 2).getValues().map((r, i) => ({ name: String(r[0]).trim(), uid: String(r[1]).trim(), row: i + 2 })).filter(b => b.name && b.uid) : [];
+}
+function nameOf(uid) { const b = bindRows().find(x => x.uid === uid); return b ? b.name : ''; }
+/* 組織圖姓名（從網站的 form.json 讀，快取 10 分鐘） */
+function orgNames() {
+  const cache = CacheService.getScriptCache(), hit = cache.get('org');
+  if (hit) return JSON.parse(hit);
+  const set = {};
+  try {
+    const c = JSON.parse(UrlFetchApp.fetch(SITE + 'form.json', { muteHttpExceptions: true }).getContentText());
+    (c.departments || []).forEach(d => (d.members || []).concat([d.manager || '']).concat(Object.values(d.bosses || {})).forEach(n => { if (n) set[String(n).trim()] = 1; }));
+  } catch (e) { console.error('讀組織圖 ' + (e.message || e)); }
+  const names = Object.keys(set);
+  if (names.length) cache.put('org', JSON.stringify(names), 600);
+  return names;
+}
+/* 姓名或外號 → 組織圖上的姓名；外號在試算表「外號」分頁（外號｜姓名） */
+function resolveName(input) {
+  const q = half(input).replace(/\s+/g, '');
+  if (!q) return '';
+  if (orgNames().indexOf(q) >= 0) return q;
+  const sh = tab(NICK_SHEET, ['外號', '姓名']), n = sh.getLastRow() - 1;
+  const hit = n > 0 ? sh.getRange(2, 1, n, 2).getValues().find(r => half(r[0]).replace(/\s+/g, '').toLowerCase() === q.toLowerCase() && String(r[1]).trim()) : null;
+  return hit ? String(hit[1]).trim() : '';
+}
+function lineDisplayName(uid) {
+  try {
+    const r = UrlFetchApp.fetch(LINE_API + 'profile/' + uid, { headers: { Authorization: 'Bearer ' + lineToken() }, muteHttpExceptions: true });
+    return r.getResponseCode() === 200 ? JSON.parse(r.getContentText()).displayName || '' : '';
+  } catch (e) { return ''; }
+}
+/* 綁定：同一個 LINE 只能綁一個人；每人最多 MAX_DEVICES 個 LINE，滿了擋下 */
+function bindPerson(uid, name, display) {
+  const lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try {
+    const rows = bindRows(), mine = rows.find(b => b.uid === uid);
+    if (mine) { if (mine.name === name) return { already: true }; throw new Error('這個 LINE 已綁定「' + mine.name + '」，要換人請先傳「解除綁定」'); }
+    if (rows.filter(b => b.name === name).length >= MAX_DEVICES) throw new Error('「' + name + '」已綁滿 ' + MAX_DEVICES + ' 個 LINE，請先在其中一個傳「解除綁定」，或請數位發展部刪除');
+    bindTab().appendRow([name, uid, display || '', Utilities.formatDate(new Date(), Session.getScriptTimeZone() || 'Asia/Taipei', 'yyyy/MM/dd HH:mm')]);
+    return { added: true };
+  } finally { lock.releaseLock(); }
+}
+function unbindPerson(uid) {
+  const lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try {
+    const sh = bindTab(), rows = bindRows().filter(b => b.uid === uid).reverse();
+    rows.forEach(b => sh.deleteRow(b.row));
+    return rows.length;
+  } finally { lock.releaseLock(); }
 }
 
 /* ---------- 收訊息 ---------- */
@@ -162,7 +227,8 @@ function onText(ev, uid, raw) {
   let m;
   if ((m = t.match(/^登入\s*(\S+)$/))) return bindStaff(ev, uid, m[1]);
   if (t === '登出') { PropertiesService.getScriptProperties().deleteProperty(STAFF_KEY + uid); return lineReply(ev.replyToken, txt('已登出。')); }
-  if ((m = T.match(/^(?:綁定)?\s*([A-Z]{1,6}\d{4}-\d{3,})\s+([A-Z0-9]{4,8})$/))) return bindWatch(ev, uid, m[1], m[2]);
+  if (t === '解除綁定') return lineReply(ev.replyToken, txt(unbindPerson(uid) ? '已解除綁定。' : '這個 LINE 沒有綁定。'));
+  if ((m = t.match(/^綁定\s*(.*)$/))) return bindByName(ev, uid, m[1]);
   if ((m = T.match(/^(?:查詢?)?\s*([A-Z]{1,6}\d{4}-\d{3,})$/))) return showOne(ev, uid, m[1]);
   if (/^(查進度|進度|我的申請|待辦)$/.test(t)) return showList(ev, uid);
   return lineReply(ev.replyToken, helpMsg(staffOf(uid)));
@@ -210,57 +276,66 @@ function act(ev, uid, id, op, payload) {
 }
 
 function bindStaff(ev, uid, pin) {
-  const me = auth(pin);
+  const me = auth(pin), p = PropertiesService.getScriptProperties().getProperties();
+  const others = Object.keys(p).filter(k => k.indexOf(STAFF_KEY) === 0 && k !== STAFF_KEY + uid).filter(k => { try { return JSON.parse(p[k]).name === me.name; } catch (e) { return false; } });
+  if (others.length >= MAX_DEVICES) throw new Error(me.name + ' 已綁滿 ' + MAX_DEVICES + ' 個 LINE，請先在其中一個傳「登出」');
   PropertiesService.getScriptProperties().setProperty(STAFF_KEY + uid, JSON.stringify({ name: me.name, at: new Date().toISOString() }));
   lineReply(ev.replyToken, txt('已綁定：' + me.name + '。請把剛剛含 PIN 碼的訊息收回。', ['查進度']));
 }
 
-function bindWatch(ev, uid, id, code) {
-  const cache = CacheService.getScriptCache(), fails = +(cache.get('bf:' + uid) || 0);
-  if (fails >= 10) throw new Error('嘗試太多次，請 10 分鐘後再試');
-  const lock = LockService.getScriptLock(); lock.waitLock(20000);
-  let rec;
-  try {
-    const sh = sheet(), r = findRow(sh, id);
-    rec = r ? JSON.parse(sh.getRange(r, COLS.length).getValue()) : null;
-    if (!rec || !rec.code || rec.code !== code) { cache.put('bf:' + uid, String(fails + 1), 600); throw new Error('單號或驗證碼不對'); }
-    rec.watchers = rec.watchers || [];
-    if (rec.watchers.indexOf(uid) < 0 && rec.watchers.length < 20) { rec.watchers.push(uid); sh.getRange(r, COLS.length).setValue(JSON.stringify(rec)); }
-  } finally { lock.releaseLock(); }
-  lineReply(ev.replyToken, [txt('已綁定，狀態有變會通知你。'), cardFor(rec, null)]);
+function bindByName(ev, uid, input) {
+  if (!String(input).trim()) return lineReply(ev.replyToken, txt('傳「綁定 你的姓名或外號」，例如：綁定 王小明'));
+  const name = resolveName(input);
+  if (!name) return lineReply(ev.replyToken, txt('找不到「' + String(input).trim() + '」，請傳組織圖上的姓名或登記過的外號。'));
+  const r = bindPerson(uid, name, lineDisplayName(uid));
+  lineReply(ev.replyToken, txt((r.already ? '已經綁定過了：' : '已綁定：') + name + '。你的申請有進度會通知你。', ['查進度']));
+}
+
+/* 看得到這張單：主管／數位發展部，或綁定的人是申請人本人、申請人的部門主管 */
+function canSee(rec, me, who) {
+  const s = rec.summary || {};
+  return !!(me || (who && (who === s.name || who === s.manager)));
 }
 
 function showOne(ev, uid, id) {
   const sh = sheet(), r = findRow(sh, id);
   const rec = r ? JSON.parse(sh.getRange(r, COLS.length).getValue()) : null;
   const me = staffOf(uid);
-  if (!rec || (!me && (rec.watchers || []).indexOf(uid) < 0)) return lineReply(ev.replyToken, txt('查不到。請傳「綁定 單號 驗證碼」。'));
+  if (!rec || !canSee(rec, me, nameOf(uid))) return lineReply(ev.replyToken, txt('查不到，或這張不是你（或部屬）的申請。'));
   lineReply(ev.replyToken, cardFor(rec, me));
 }
 
 function showList(ev, uid) {
-  const me = staffOf(uid), items = readAll(), msgs = [];
+  const me = staffOf(uid), who = nameOf(uid), items = readAll(), msgs = [];
   if (me) {
     const todo = items.filter(x => me.role === 'approver' ? x.status === '待主管審核' : ACTIVE.indexOf(x.status) >= 0).slice(0, 10);
     msgs.push(todo.length ? cards(todo, me, '待辦 ' + todo.length + ' 張') : txt('目前沒有待辦。'));
   }
-  const mine = items.filter(x => (x.watchers || []).indexOf(uid) >= 0).slice(0, 10);
-  if (mine.length) msgs.push(cards(mine, null, '你的申請 ' + mine.length + ' 張'));
-  else if (!me) msgs.push(txt('還沒有綁定的申請。送出申請後按「用 LINE 收通知」，或傳「綁定 單號 驗證碼」。'));
+  if (who) {
+    const mine = items.filter(x => (x.summary || {}).name === who).slice(0, 10);
+    const team = items.filter(x => (x.summary || {}).manager === who && (x.summary || {}).name !== who).slice(0, 10);
+    if (mine.length) msgs.push(cards(mine, null, '你的申請 ' + mine.length + ' 張'));
+    if (team.length) msgs.push(cards(team, null, '部屬的申請 ' + team.length + ' 張'));
+    if (!mine.length && !team.length && !me) msgs.push(txt('目前沒有你的申請。'));
+  } else if (!me) msgs.push(txt('還沒綁定。傳「綁定 你的姓名或外號」，例如：綁定 王小明'));
   lineReply(ev.replyToken, msgs);
 }
 
-/* ---------- 主動通知（由 Code.gs 的 submit／update 呼叫） ---------- */
-function lineNotify(rec, op) {
+/* ---------- 主動通知（由 Code.gs 的 submit／update 呼叫） ----------
+   申請人本人：每個狀態；部門主管：核准、退回、結案；審核主管、數位發展部：待辦。actor＝做這個動作的人，不通知自己 */
+function lineNotify(rec, op, actor) {
   if (QUIET || !lineToken()) return;
-  const head = rec.id + '｜' + ((rec.summary || {}).title || '');
-  const toWatchers = t => (rec.watchers || []).forEach(u => linePush(u, cardFor(rec, null, t)));
+  const s = rec.summary || {}, head = rec.id + '｜' + (s.title || '');
+  const rows = bindRows().filter(b => b.name !== actor);
+  const own = rows.filter(b => b.name === s.name).map(b => b.uid);
+  const boss = s.manager && s.manager !== s.name ? rows.filter(b => b.name === s.manager).map(b => b.uid).filter(u => own.indexOf(u) < 0) : [];
+  const send = (list, t) => list.forEach(u => linePush(u, cardFor(rec, null, t)));
   const toRole = role => { const me = USERS.find(u => u.role === role); staffIds(role).forEach(u => linePush(u, cardFor(rec, me))); };
   switch (op) {
     case 'submit': toRole('approver'); break;
-    case 'approve': toWatchers(head + '\n主管已核准，等待排程。'); toRole('executor'); break;
-    case 'reject': toWatchers(head + '\n已退回：' + ((rec.review || {}).note || '')); break;
-    case 'plan': toWatchers(head + '\n已排程：' + md(rec.plan.start) + '～' + md(rec.plan.end) + '（' + rec.plan.owner + '）'); break;
-    case 'status': toWatchers(head + '\n狀態：' + rec.status); break;
+    case 'approve': { const t = head + '\n主管已核准，等待排程。'; send(own, t); send(boss, t); toRole('executor'); break; }
+    case 'reject': { const t = head + '\n已退回：' + ((rec.review || {}).note || ''); send(own, t); send(boss, t); break; }
+    case 'plan': send(own, head + '\n已排程：' + md(rec.plan.start) + '～' + md(rec.plan.end) + '（' + rec.plan.owner + '）'); break;
+    case 'status': { const t = head + '\n狀態：' + rec.status; send(own, t); if (rec.status === '已結案') send(boss, t); break; }
   }
 }

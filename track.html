@@ -45,8 +45,8 @@
       (back && i.review && i.review.note ? '<div class="d-review bad"><b>退回原因</b><p>' + esc(i.review.note) + '</p></div>' : '') +
       (p.start ? '<div class="d-plan"><div><span>負責人</span><b>' + esc(p.owner) + '</b></div><div><span>排程</span><b>' + esc(fmtD(p.start)) + '～' + esc(fmtD(p.end)) + '</b></div></div>' : '') +
       '<h4>紀錄</h4><ol class="tl">' + (i.log || []).slice().reverse().map(l => '<li><b>' + esc(l.by) + '</b> ' + esc(l.action) + '<time>' + esc(fmt(l.at)) + '</time></li>').join('') + '</ol>' +
-      (line && i.code ? '<div class="actions"><button type="button" class="primary" id="lineBind">用 LINE 收通知</button></div>' : '');
-    if($('lineBind')) $('lineBind').onclick = () => window.open('https://line.me/R/oaMessage/' + encodeURIComponent(line) + '/?' + encodeURIComponent('綁定 ' + i.id + ' ' + i.code), '_blank', 'noopener');
+      (line && i.name && !liffTok ? '<div class="actions"><button type="button" class="primary" id="lineBind">綁定 LINE</button></div>' : '');
+    if($('lineBind')) $('lineBind').onclick = () => window.open('https://line.me/R/oaMessage/' + encodeURIComponent(line) + '/?' + encodeURIComponent('綁定 ' + i.name), '_blank', 'noopener');
     $('res').hidden = false; FX.reveal($('res'));
   }
 

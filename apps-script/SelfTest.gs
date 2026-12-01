@@ -14,7 +14,7 @@ function selfTest() {
   try {
     const a = sub('【自測】可刪');
     made.push(a.id);
-    ok('送出有單號與驗證碼', /^DD\d{4}-\d{3}$/.test(a.id) && /^[A-Z2-9]{4}$/.test(a.code));
+    ok('送出有單號', /^DD\d{4}-\d{3}$/.test(a.id));
     ok('查進度（小寫單號）', track({ id: a.id.toLowerCase(), name: '自測' }).item.status === '待主管審核');
     expectErr('查進度：姓名錯被擋', () => track({ id: a.id, name: '別人' }));
     expectErr('未核准不能排程', () => update(executor, { id: a.id, op: 'plan', payload: { start: '2026-12-01', end: '2026-12-02' } }));

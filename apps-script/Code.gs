@@ -69,7 +69,7 @@ function submit(req) {
   const d = req.data || {};
   const s = d.summary || {};
   if (!s.title || !s.name || !s.dept) throw new Error('缺少必填資料');
-  // 從 LINE（LIFF）送出時，驗證身分後自動幫申請人開通知；驗不過就略過，不擋送出
+  // 從 LINE（LIFF）送出時驗證身分；這個 LINE 還沒綁人就自動綁到申請人（驗不過或綁滿就略過，不擋送出）
   const uid = req.idToken && typeof lineIdTokenUser === 'function' ? lineIdTokenUser(req.idToken) : '';
   const lock = LockService.getScriptLock(); lock.waitLock(20000);
   let rec;
@@ -84,15 +84,19 @@ function submit(req) {
     const n = ids.filter(x => x.indexOf(head) === 0).reduce((m, x) => Math.max(m, +x.slice(head.length) || 0), 0) + 1;   // 取最大號＋1，刪過列也不會撞號
     const id = head + String(n).padStart(3, '0');
     rec = {
-      id: id, code: newCode(), watchers: uid ? [uid] : [], created: now.toISOString(), updated: now.toISOString(), status: '待主管審核',
+      id: id, created: now.toISOString(), updated: now.toISOString(), status: '待主管審核',
       summary: clip(s), fields: (d.fields || []).slice(0, 80).map(f => ({ id: String(f.id).slice(0, 40), label: String(f.label).slice(0, 120), value: clipVal(f.value), long: !!f.long })),
       review: null, plan: null, log: [{ at: now.toISOString(), by: s.name, action: '送出申請' }]
     };
     sh.appendRow(row(rec));
   } finally { lock.releaseLock(); }
   mail(NOTIFY.approver, '【待審核】' + rec.id + ' ' + s.title, s.dept + ' ' + s.name + ' 提出需求：' + s.title + '\n優先等級：' + (s.pri || '') + '\n請到後台審核。');
-  if (typeof lineNotify === 'function') lineNotify(rec, 'submit');
-  return { ok: true, id: rec.id, code: rec.code, bound: !!uid };
+  let bound = false;
+  if (uid && typeof bindPerson === 'function') {
+    try { const who = nameOf(uid); if (!who) { bindPerson(uid, s.name, lineDisplayName(uid)); bound = true; } else bound = who === s.name; } catch (e) { }
+  }
+  if (typeof lineNotify === 'function') lineNotify(rec, 'submit', s.name);
+  return { ok: true, id: rec.id, bound: bound };
 }
 
 /* ---------- 查進度（任何人：單號＋申請人姓名；從 LINE 打開時，綁定這張單的人或主管／數位發展部免填姓名） ---------- */
@@ -104,7 +108,7 @@ function track(req) {
   const sh = sheet(), r = id ? findRow(sh, id) : 0;
   const rec = r ? JSON.parse(sh.getRange(r, COLS.length).getValue()) : null;
   const uid = rec && req.idToken && typeof lineIdTokenUser === 'function' ? lineIdTokenUser(req.idToken) : '';
-  const byLine = uid && ((rec.watchers || []).indexOf(uid) >= 0 || (typeof staffOf === 'function' && staffOf(uid)));
+  const byLine = uid && typeof canSee === 'function' && canSee(rec, staffOf(uid), nameOf(uid));
   if (!rec || (!byLine && (!name || half((rec.summary || {}).name).trim() !== name))) {
     cache.put('tfails', String(fails + 1), 600);
     throw new Error('查不到，請確認單號和申請人姓名');
@@ -133,7 +137,7 @@ function workday(s) { const p = s.split('-'), w = new Date(Date.UTC(+p[0], +p[1]
 function publicView(rec) {
   const s = rec.summary || {}, rv = rec.review, p = rec.plan;
   return {
-    id: rec.id, code: rec.code || '', status: rec.status, created: rec.created, updated: rec.updated,
+    id: rec.id, status: rec.status, created: rec.created, updated: rec.updated,
     title: s.title || '', dept: s.dept || '', name: s.name || '', pri: s.pri || '', due: s.due || '',
     review: rv ? { result: rv.result, at: rv.at, note: rv.result === '退回' ? rv.note : '' } : null,
     plan: p ? { owner: p.owner, start: p.start, end: p.end } : null,
@@ -196,7 +200,7 @@ function update(me, req, dry) {
     sh.getRange(r, 1, 1, COLS.length).setValues([row(rec)]);
   } finally { lock.releaseLock(); }
   fx.forEach(f => f());
-  if (typeof lineNotify === 'function') lineNotify(rec, req.op);
+  if (typeof lineNotify === 'function') lineNotify(rec, req.op, me.name);
   return { ok: true, item: rec };
 }
 
@@ -223,5 +227,4 @@ function clip(o) { const r = {}; Object.keys(o || {}).slice(0, 20).forEach(k => 
 function clipVal(v) { if (Array.isArray(v)) return v.slice(0, 30).map(x => String(x).slice(0, 200)); if (typeof v === 'boolean') return v; return String(v == null ? '' : v).slice(0, 5000); }
 function half(s) { return String(s == null ? '' : s).replace(/[！-～]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)).replace(/　/g, ' '); }
 function normId(s) { return half(s).trim().toUpperCase(); }
-function newCode() { const A = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; let s = ''; for (let i = 0; i < 4; i++) s += A.charAt(Math.floor(Math.random() * A.length)); return s; }
 function mail(to, subject, body) { if (!to || QUIET) return; try { MailApp.sendEmail(to, subject, body); } catch (e) { } }
