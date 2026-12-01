@@ -1146,6 +1146,7 @@ footer.site a { font-weight: 500; }
 }
 @keyframes shim { from { background-position: 100% 0; } to { background-position: -50% 0; } }
 .sk-in { animation: rise 0.4s ease both; }
+.sk-note { margin: 18px 0 0; color: var(--muted); font-size: 13px; animation: rise 0.4s ease both; }
 
 /* 頂部載入進度條（特效庫 #312）：先快後慢爬到七成，載完衝到底淡出 */
 .topbar {

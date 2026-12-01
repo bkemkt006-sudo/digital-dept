@@ -137,10 +137,16 @@ function cardFor(rec, me, alt) {
 function cards(list, me, alt) {
   return { type: 'flex', altText: String(alt).slice(0, 400), contents: { type: 'carousel', contents: list.slice(0, 10).map(r => bubble(r, me)) } };
 }
+/* 選單卡片：電腦版 LINE 沒有圖文選單，傳任何看不懂的字（或「選單」「說明」）、加好友都回這張（回覆不算額度） */
 function helpMsg(me) {
-  return me
-    ? txt(me.name + '（' + (me.role === 'approver' ? '主管' : '數位發展部') + '）\n查進度：看待辦\n傳單號：看那張單\n解除綁定：取消這個 LINE 的綁定', ['查進度'])
-    : txt('綁定 姓名或外號：綁定你自己，例如「綁定 王小明」\n查進度：看你的申請\n傳單號：看那張單\n解除綁定：取消這個 LINE 的綁定', ['查進度']);
+  const btn = (label, action, main) => ({ type: 'button', style: main ? 'primary' : 'secondary', color: main ? '#1D9E75' : undefined, height: 'sm', flex: 1, action: Object.assign({ label: label }, action) });
+  const row = (a, b) => ({ type: 'box', layout: 'horizontal', spacing: 'sm', contents: [a, b] });
+  const body = [];
+  if (me) body.push({ type: 'text', text: me.name + '・' + (me.role === 'approver' ? '主管權限' : '數位發展部權限'), size: 'sm', weight: 'bold', color: '#0F6E56' });
+  body.push(row(btn('填申請單', { type: 'uri', uri: 'https://liff.line.me/' + LIFF_ID }, true), btn('查進度', { type: 'message', text: '查進度' })));
+  body.push(row(btn('綁定通知', { type: 'uri', uri: 'https://liff.line.me/' + LIFF_ID + '/bind.html' }), btn('網頁查詢', { type: 'uri', uri: SITE + 'track.html' })));
+  body.push({ type: 'text', text: '傳單號可直接查；傳「綁定 姓名或外號」也能綁定', size: 'xs', color: '#888780', wrap: true, margin: 'md' });
+  return { type: 'flex', altText: '選單：填申請單、查進度、綁定通知、網頁查詢', contents: { type: 'bubble', size: 'kilo', body: { type: 'box', layout: 'vertical', spacing: 'sm', paddingAll: '14px', contents: body } } };
 }
 
 /* ---------- 身分：不用 PIN，LINE 綁定的名字在主管名單（USERS）上就是主管／數位發展部 ---------- */
@@ -302,7 +308,7 @@ function onText(ev, uid, raw) {
   if (st && st.op === 'bind') {                        // 按了「綁定通知」，正在等名字；傳的是其他指令就照指令處理
     cache.remove('st:' + uid);
     if (t === '取消') return lineReply(ev.replyToken, txt('已取消。'));
-    if (!/^(查進度|進度|我的申請|待辦|解除綁定|登出|說明)$/.test(t) && !/^(綁定|登入)/.test(t) && !/^[A-Z]{1,6}\d{4}-\d{3,}$/.test(T)) return bindByName(ev, uid, t, true);
+    if (!/^(查進度|進度|我的申請|待辦|解除綁定|登出|說明|選單)$/.test(t) && !/^(綁定|登入)/.test(t) && !/^[A-Z]{1,6}\d{4}-\d{3,}$/.test(T)) return bindByName(ev, uid, t, true);
   }
   if (st && st.op === 'reject') {                      // 正在等退回原因
     cache.remove('st:' + uid);

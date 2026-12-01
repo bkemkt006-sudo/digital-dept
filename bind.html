@@ -7,7 +7,7 @@
 <script>
 // 一開頁就同時載入設定檔和 LINE 套件，不等字型、樣式
 window.cfgReady = fetch('form.json?t=' + Date.now(), { cache: 'no-store' }).then(r => r.json()).catch(() => ({}));
-if (/\bLine\//i.test(navigator.userAgent)) window.liffReady = new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'https://static.line-scdn.net/liff/edge/2/sdk.js'; s.onload = ok; s.onerror = no; document.head.appendChild(s); });
+window.liffReady = new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'https://static.line-scdn.net/liff/edge/2/sdk.js'; s.onload = ok; s.onerror = no; document.head.appendChild(s); });
 </script>
 <link rel="preconnect" href="https://api.line.me">
 <link rel="preconnect" href="https://script.google.com" crossorigin>
@@ -30,6 +30,7 @@ if (/\bLine\//i.test(navigator.userAgent)) window.liffReady = new Promise((ok, n
       <i style="width:36%;height:14px;margin-top:10px"></i>
       <div style="display:flex;gap:12px;margin-top:24px"><i style="width:128px;height:44px"></i><i style="width:88px;height:44px"></i></div>
     </div>
+    <p class="sk-note" id="skNote" hidden>正在核對 LINE 身分，需要幾秒鐘…</p>
   </section>
 </main>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
@@ -41,7 +42,8 @@ if (/\bLine\//i.test(navigator.userAgent)) window.liffReady = new Promise((ok, n
   const ROLE = { approver: '主管權限：可在 LINE 核准、退回', executor: '數位發展部權限：可在 LINE 排程、改進度' };
   // 姓名 → 「部門・職稱」，讓同名的人分得出來
   const where = n => { const ds = C.departments || [], d = ds.find(x => (x.members || []).indexOf(n) >= 0) || ds.find(x => x.manager === n); if(!d) return ''; const t = (d.titles || {})[n]; return d.name + (t ? '・' + t : ''); };
-  const bindAs = (btn, name) => run(btn, '綁定中…', async () => { const j = await call({ action:'bindLine', name }); who.name = j.name; who.role = j.role || ''; render(); FX.burstAt && FX.burstAt($('doneB'), 60); });
+  const bindAs = (btn, name) => run(btn, '綁定中…', async () => { const j = await call({ action:'bindLine', name }); who.name = j.name; who.role = j.role || ''; render(); FX.burstAt && FX.burstAt($('unbindB').closest('.card'), 60); });
+  const inClient = () => { try{ return liff.isInClient(); }catch(e){ return false; } };   // 在 LINE 裡（不是電腦的一般瀏覽器）
   const api = () => ((C.backend || {}).url || '').trim();
   const toast = m => { const t = $('toast'); t.textContent = m; t.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('on'), 2200); };
   // 載入完成：頂部進度條衝到底淡出，內容淡入上滑
@@ -77,8 +79,8 @@ if (/\bLine\//i.test(navigator.userAgent)) window.liffReady = new Promise((ok, n
         '<h3 class="d-title" style="margin:10px 0 6px">' + esc(who.name) + '</h3>' +
         '<p style="margin:0 0 4px;color:var(--muted)">你的申請有進度會在 LINE 通知你。</p>' +
         (ROLE[who.role] ? '<p style="margin:0 0 4px;color:var(--accent);font-weight:500">' + ROLE[who.role] + '</p>' : '') +
-        '<div class="actions"><button type="button" class="primary" id="doneB">完成</button><button type="button" class="ghost" id="unbindB">解除綁定</button></div>';
-      $('doneB').onclick = () => { try{ liff.closeWindow(); }catch(e){} };
+        '<div class="actions">' + (inClient() ? '<button type="button" class="primary" id="doneB">完成</button>' : '') + '<button type="button" class="ghost" id="unbindB">解除綁定</button></div>';
+      if($('doneB')) $('doneB').onclick = () => { try{ liff.closeWindow(); }catch(e){} };
       $('unbindB').onclick = e => run(e.target, '解除中…', async () => { await call({ action:'unbindLine' }); who.name = ''; who.role = ''; render(); toast('已解除綁定'); });
     }else if(who.guess && !manual){
       // 從 LINE 名字認出是誰：按一下就綁定
@@ -125,14 +127,25 @@ if (/\bLine\//i.test(navigator.userAgent)) window.liffReady = new Promise((ok, n
     FX.applyStyle(new URLSearchParams(location.search).get('style') || m.style || 'firefly');
     if(m.org) $('org').textContent = m.org;
     FX.updateThemeBtns && FX.updateThemeBtns();
-    const lid = ((C.backend || {}).liffId || '').trim(), k = 'dd-bind-at', last = +(sessionStorage.getItem(k) || 0);
-    if(!lid || !/\bLine\//i.test(navigator.userAgent)) return only('請從 LINE 圖文選單的「綁定通知」打開。');
-    if(Date.now() - last < 8000) return only('請關掉這頁，再從 LINE 圖文選單的「綁定通知」打開一次。');   // 防止來回跳
-    try{ sessionStorage.setItem(k, Date.now()); }catch(e){}
+    setTimeout(() => { if($('skNote')) $('skNote').hidden = false; }, 1200);   // 等比較久才出現提示
+    const lid = ((C.backend || {}).liffId || '').trim(), inLine = /\bLine\//i.test(navigator.userAgent), k = 'dd-bind-at', last = +(sessionStorage.getItem(k) || 0);
+    if(!lid) return only('系統尚未接上，請聯絡數位發展部。');
+    if(inLine){
+      if(Date.now() - last < 8000) return only('請關掉這頁，再從 LINE 圖文選單的「綁定通知」打開一次。');   // 防止來回跳
+      try{ sessionStorage.setItem(k, Date.now()); }catch(e){}
+    }
     try{ await window.liffReady; }catch(e){ return only('LINE 載入失敗，請再試一次。'); }
     liff.init({ liffId: lid }).then(async () => {
-      tok = liff.isLoggedIn() ? (liff.getIDToken() || '') : '';
-      if(!tok) return only('請從 LINE 圖文選單的「綁定通知」打開。');
+      if(!liff.isLoggedIn()){
+        if(inLine) return only('請從 LINE 圖文選單的「綁定通知」打開。');
+        // 電腦等一般瀏覽器：先用 LINE 登入（手機掃 QR 碼），登入完回到這頁
+        $('box').innerHTML = '<p style="margin:0">在電腦上要先登入 LINE，才知道你是誰。</p>' +
+          '<div class="actions"><button type="button" class="primary" id="loginB">用 LINE 登入</button></div>';
+        $('loginB').onclick = () => liff.login({ redirectUri: location.origin + location.pathname });
+        return loaded();
+      }
+      tok = liff.getIDToken() || '';
+      if(!tok) return only('沒有取得 LINE 身分，請重新整理再試一次。');
       const j = await call({ action:'whoami' });
       who = { name: j.name || '', guess: j.guess || '', choices: j.choices || [], role: j.role || '' };
       render();
