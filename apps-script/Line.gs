@@ -5,10 +5,9 @@
  *
  * 同仁：傳「綁定 姓名或外號」綁定自己（每人最多 2 個 LINE，記在試算表「LINE綁定」分頁，刪列＝解除）；
  *       自己的申請每個狀態都通知，部門主管收部屬申請的核准、退回、結案。「查進度」看自己（和部屬）的申請。
- * 主管／數位發展部：傳「登入 PIN碼」綁定身分（每人最多 2 個 LINE），之後可在 LINE 核准、退回、排程、改進度。
+ * 主管／數位發展部：不用 PIN，LINE 綁定的名字在 Code.gs 的 USERS 名單上，就能在 LINE 核准、退回、排程、改進度（電腦上的網頁管理頁仍用 PIN）。
  */
 const LINE_API = 'https://api.line.me/v2/bot/';
-const STAFF_KEY = 'line:';            // 指令碼屬性 line:<userId> → {name}
 const ACTIVE = ['已核准', '排程中', '進行中', '待驗收'];
 
 /* ---------- LINE API ---------- */
@@ -119,21 +118,18 @@ function cards(list, me, alt) {
 }
 function helpMsg(me) {
   return me
-    ? txt(me.name + '（' + (me.role === 'approver' ? '主管' : '數位發展部') + '）\n查進度：看待辦\n傳單號：看那張單\n登出：解除綁定', ['查進度'])
+    ? txt(me.name + '（' + (me.role === 'approver' ? '主管' : '數位發展部') + '）\n查進度：看待辦\n傳單號：看那張單\n解除綁定：取消這個 LINE 的綁定', ['查進度'])
     : txt('綁定 姓名或外號：綁定你自己，例如「綁定 王小明」\n查進度：看你的申請\n傳單號：看那張單\n解除綁定：取消這個 LINE 的綁定', ['查進度']);
 }
 
-/* ---------- 身分 ---------- */
+/* ---------- 身分：不用 PIN，LINE 綁定的名字在主管名單（USERS）上就是主管／數位發展部 ---------- */
 function staffOf(uid) {
-  let b = null;
-  try { b = JSON.parse(PropertiesService.getScriptProperties().getProperty(STAFF_KEY + uid) || 'null'); } catch (e) { }
-  return b ? USERS.find(u => u.name === b.name) || null : null;
+  const n = nameOf(uid);
+  return n ? USERS.find(u => u.name === n) || null : null;
 }
 function staffIds(role) {
-  const p = PropertiesService.getScriptProperties().getProperties();
-  return Object.keys(p).filter(k => k.indexOf(STAFF_KEY) === 0).filter(k => {
-    try { const u = USERS.find(x => x.name === JSON.parse(p[k]).name); return u && u.role === role; } catch (e) { return false; }
-  }).map(k => k.slice(STAFF_KEY.length));
+  const names = USERS.filter(u => u.role === role).map(u => u.name);
+  return bindRows().filter(b => names.indexOf(b.name) >= 0).map(b => b.uid);
 }
 
 /* ---------- 個人綁定：試算表「LINE綁定」（姓名｜LINE ID｜LINE 名稱｜綁定時間），刪列＝解除 ---------- */
@@ -212,28 +208,21 @@ function webBind(req) {
   if (!uid) throw new Error('沒有取得 LINE 身分，請從 LINE 圖文選單的「綁定通知」打開');
   if (req.action === 'whoami') {
     const me = staffOf(uid), name = nameOf(uid), all = guessNames(lineDisplayName(uid)), guess = all.length === 1 ? all[0] : '';
-    return { ok: true, name: name, guess: name ? '' : guess, choices: !name && all.length >= 2 && all.length <= 4 ? all : [],
-      staff: me ? me.name : '', canStaff: !!me || staffByLine(uid, guess) };
+    return { ok: true, name: name, guess: name ? '' : guess, choices: !name && all.length >= 2 && all.length <= 4 ? all : [], role: me ? me.role : '' };
   }
   if (req.action === 'unbindLine') return { ok: true, removed: unbindPerson(uid) };
-  if (req.action === 'staffLogin') { const me = staffBind(uid, req.pin); return { ok: true, staff: me.name }; }
-  if (req.action === 'staffLogout') { PropertiesService.getScriptProperties().deleteProperty(STAFF_KEY + uid); return { ok: true, canStaff: staffByLine(uid) }; }
   if (req.action === 'lineAct') {                      // 主管在網頁填退回原因（不用在聊天室打字）
     const me = staffOf(uid);
-    if (!me) throw new Error('請先在綁定頁登入主管身分');
+    if (!me) throw new Error('只有主管、數位發展部可以退回');
     if (req.op !== 'reject') throw new Error('不支援的操作');
     CacheService.getScriptCache().remove('st:' + uid);    // 不再等聊天室的退回原因
     return update(me, { id: req.id, op: 'reject', payload: { note: req.note } });
   }
+  if (req.action !== 'bindLine') throw new Error('不支援的操作');
   const name = String(req.name || '').trim();
   if (knownNames().indexOf(name) < 0) throw new Error('請從名單選擇姓名');
-  const r = bindPerson(uid, name, lineDisplayName(uid));
-  return { ok: true, name: name, already: !!r.already };
-}
-/* 主管登入區只給 LINE 名字對得上主管名單（USERS）的人看 */
-function staffByLine(uid, guess) {
-  const n = guess === undefined ? guessName(lineDisplayName(uid)) : guess;
-  return !!n && USERS.some(u => u.name === n);
+  const r = bindPerson(uid, name, lineDisplayName(uid)), me = staffOf(uid);
+  return { ok: true, name: name, already: !!r.already, role: me ? me.role : '' };
 }
 /* 「外號」分頁：[[外號, 姓名]]（外號已轉半形、去頭尾空白） */
 function nickRows() {
@@ -298,8 +287,6 @@ function onText(ev, uid, raw) {
     return act(ev, uid, st.id, 'reject', { note: t });
   }
   let m;
-  if ((m = t.match(/^登入\s*(\S+)$/))) return bindStaff(ev, uid, m[1]);
-  if (t === '登出') { PropertiesService.getScriptProperties().deleteProperty(STAFF_KEY + uid); return lineReply(ev.replyToken, txt('已登出。')); }
   if (t === '解除綁定') return lineReply(ev.replyToken, txt(unbindPerson(uid) ? '已解除綁定。' : '這個 LINE 沒有綁定。'));
   if ((m = t.match(/^綁定\s*(.*)$/))) return bindByName(ev, uid, m[1]);
   if ((m = T.match(/^(?:查詢?)?\s*([A-Z]{1,6}\d{4}-\d{3,})$/))) return showOne(ev, uid, m[1]);
@@ -311,7 +298,7 @@ function onPostback(ev, uid) {
   const q = {};
   String(ev.postback.data || '').split('&').forEach(kv => { const i = kv.indexOf('='); if (i > 0) q[kv.slice(0, i)] = decodeURIComponent(kv.slice(i + 1)); });
   const me = staffOf(uid);
-  if (!me) return lineReply(ev.replyToken, txt('請先傳「登入 PIN碼」綁定身分。'));
+  if (!me) return lineReply(ev.replyToken, txt('只有主管、數位發展部可以操作。'));
   const cache = CacheService.getScriptCache(), id = q.id, date = (ev.postback.params || {}).date;
   switch (q.a) {
     case 'approve': return act(ev, uid, id, 'approve', {});
@@ -346,25 +333,12 @@ function onPostback(ev, uid) {
 /* 先檢查、回覆成功才寫入：偽造的事件沒有有效的回覆權杖，回覆失敗就不執行 */
 function act(ev, uid, id, op, payload) {
   const me = staffOf(uid);
-  if (!me) return lineReply(ev.replyToken, txt('請先傳「登入 PIN碼」綁定身分。'));
+  if (!me) return lineReply(ev.replyToken, txt('只有主管、數位發展部可以操作。'));
   const req = { id: id, op: op, payload: payload };
   const pre = update(me, req, true).item;
   const done = { approve: '已核准', reject: '已退回', plan: '已排程 ' + md(payload.start) + '～' + md(payload.end), status: '已改為「' + payload.status + '」' }[op];
   if (!lineReply(ev.replyToken, txt(pre.id + ' ' + done))) return;
   try { update(me, req); } catch (err) { linePush(uid, txt(id + ' 沒有完成：' + (err.message || err))); }
-}
-
-/* PIN 登入成主管／數位發展部（每人最多 MAX_DEVICES 個 LINE） */
-function staffBind(uid, pin) {
-  const me = auth(pin), p = PropertiesService.getScriptProperties().getProperties();
-  const others = Object.keys(p).filter(k => k.indexOf(STAFF_KEY) === 0 && k !== STAFF_KEY + uid).filter(k => { try { return JSON.parse(p[k]).name === me.name; } catch (e) { return false; } });
-  if (others.length >= MAX_DEVICES) throw new Error(me.name + ' 已綁滿 ' + MAX_DEVICES + ' 個 LINE，請先在其中一個登出');
-  PropertiesService.getScriptProperties().setProperty(STAFF_KEY + uid, JSON.stringify({ name: me.name, at: new Date().toISOString() }));
-  return me;
-}
-function bindStaff(ev, uid, pin) {
-  const me = staffBind(uid, pin);
-  lineReply(ev.replyToken, txt('已綁定：' + me.name + '。請把剛剛含 PIN 碼的訊息收回。', ['查進度']));
 }
 
 /* asked＝這次的訊息是回答「請輸入名字」的；找不到就再問一次 */

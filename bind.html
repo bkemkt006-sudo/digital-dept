@@ -14,20 +14,20 @@
 <header class="hero"><div class="wrap"><div class="hero-top"><div class="eyebrow" id="org">Digital Development</div><button type="button" class="theme-toggle" data-theme-toggle aria-label="切換深淺色模式"></button></div><h1>綁定 LINE</h1></div></header>
 <main class="wrap" id="app">
   <section class="card" id="box" data-reveal><div class="loading">載入中…</div></section>
-  <section class="card" id="staffBox" hidden style="margin-top:18px"></section>
 </main>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <script>
 (function(){
   const $ = id => document.getElementById(id);
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  let C = {}, tok = '', who = { name: '', guess: '', choices: [], staff: '', canStaff: false }, manual = false;
+  let C = {}, tok = '', who = { name: '', guess: '', choices: [], role: '' }, manual = false;
+  const ROLE = { approver: '主管權限：可在 LINE 核准、退回', executor: '數位發展部權限：可在 LINE 排程、改進度' };
   // 姓名 → 「部門・職稱」，讓同名的人分得出來
   const where = n => { const ds = C.departments || [], d = ds.find(x => (x.members || []).indexOf(n) >= 0) || ds.find(x => x.manager === n); if(!d) return ''; const t = (d.titles || {})[n]; return d.name + (t ? '・' + t : ''); };
-  const bindAs = (btn, name) => run(btn, '綁定中…', async () => { const j = await call({ action:'bindLine', name }); who.name = j.name; render(); FX.burstAt && FX.burstAt($('doneB'), 60); });
+  const bindAs = (btn, name) => run(btn, '綁定中…', async () => { const j = await call({ action:'bindLine', name }); who.name = j.name; who.role = j.role || ''; render(); FX.burstAt && FX.burstAt($('doneB'), 60); });
   const api = () => ((C.backend || {}).url || '').trim();
   const toast = m => { const t = $('toast'); t.textContent = m; t.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('on'), 2200); };
-  const only = t => { $('box').innerHTML = '<p style="margin:0">' + esc(t) + '</p>'; $('staffBox').hidden = true; };
+  const only = t => { $('box').innerHTML = '<p style="margin:0">' + esc(t) + '</p>'; };
 
   async function call(body){
     body.idToken = tok;
@@ -57,9 +57,10 @@
       $('box').innerHTML = '<div class="d-head"><span class="st done">已綁定</span></div>' +
         '<h3 class="d-title" style="margin:10px 0 6px">' + esc(who.name) + '</h3>' +
         '<p style="margin:0 0 4px;color:var(--muted)">你的申請有進度會在 LINE 通知你。</p>' +
+        (ROLE[who.role] ? '<p style="margin:0 0 4px;color:var(--accent);font-weight:500">' + ROLE[who.role] + '</p>' : '') +
         '<div class="actions"><button type="button" class="primary" id="doneB">完成</button><button type="button" class="ghost" id="unbindB">解除綁定</button></div>';
       $('doneB').onclick = () => { try{ liff.closeWindow(); }catch(e){} };
-      $('unbindB').onclick = e => run(e.target, '解除中…', async () => { await call({ action:'unbindLine' }); who.name = ''; render(); toast('已解除綁定'); });
+      $('unbindB').onclick = e => run(e.target, '解除中…', async () => { await call({ action:'unbindLine' }); who.name = ''; who.role = ''; render(); toast('已解除綁定'); });
     }else if(who.guess && !manual){
       // 從 LINE 名字認出是誰：按一下就綁定
       $('box').innerHTML = '<p style="margin:0;color:var(--muted)">你是</p>' +
@@ -92,25 +93,10 @@
         const name = $('bName').value;
         $('bErr').hidden = !!name; $('bErr').textContent = '請選擇姓名';
         if(!name) return;
-        run(e.target, '綁定中…', async () => { const j = await call({ action:'bindLine', name }); who.name = j.name; render(); FX.burstAt && FX.burstAt($('doneB'), 60); });
+        bindAs(e.target, name);
       };
     }
-    renderStaff();
     FX.enhanceAll && FX.enhanceAll(document); FX.reveal && FX.reveal();
-  }
-
-  /* 主管／數位發展部：PIN 在網頁上輸入，不留在聊天紀錄；只有 LINE 名字對得上主管名單的人看得到 */
-  function renderStaff(){
-    const b = $('staffBox'); b.hidden = !(who.staff || who.canStaff);
-    if(b.hidden) return void (b.innerHTML = '');
-    b.innerHTML = '<h2 class="sec-h" style="font-size:16px;margin:0 0 10px">主管／數位發展部</h2>' + (who.staff
-      ? '<p style="margin:0">已登入：' + esc(who.staff) + '</p><div class="actions"><button type="button" class="ghost" id="outB">登出</button></div>'
-      : '<div class="fld"><label class="lbl" for="pin">PIN 碼</label><input type="password" id="pin" inputmode="numeric" autocomplete="off"></div><div class="actions"><button type="button" id="inB">登入</button></div>');
-    if($('outB')) $('outB').onclick = e => run(e.target, '登出中…', async () => { const j = await call({ action:'staffLogout' }); who.staff = ''; who.canStaff = !!j.canStaff; renderStaff(); toast('已登出'); });
-    if($('inB')) $('inB').onclick = e => {
-      const pin = $('pin').value.trim(); if(!pin) return $('pin').focus();
-      run(e.target, '登入中…', async () => { const j = await call({ action:'staffLogin', pin }); who.staff = j.staff; renderStaff(); toast('已登入：' + j.staff); });
-    };
   }
 
   (async () => {
@@ -127,7 +113,7 @@
       tok = liff.isLoggedIn() ? (liff.getIDToken() || '') : '';
       if(!tok) return only('請從 LINE 圖文選單的「綁定通知」打開。');
       const j = await call({ action:'whoami' });
-      who = { name: j.name || '', guess: j.guess || '', choices: j.choices || [], staff: j.staff || '', canStaff: !!j.canStaff };
+      who = { name: j.name || '', guess: j.guess || '', choices: j.choices || [], role: j.role || '' };
       render();
     }).catch(err => only(err.message || '請從 LINE 圖文選單的「綁定通知」打開。'));
     if(window.liff) go(); else { const s = document.createElement('script'); s.src = 'https://static.line-scdn.net/liff/edge/2/sdk.js'; s.onload = go; s.onerror = () => only('LINE 載入失敗，請再試一次。'); document.head.appendChild(s); }
