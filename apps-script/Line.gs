@@ -55,18 +55,11 @@ function buttons(text, actions) {
   return { type: 'template', altText: String(text).slice(0, 400), template: { type: 'buttons', text: String(text).slice(0, 160), actions: actions } };
 }
 function pb(label, data, shown) { return { type: 'postback', label: label, data: data, displayText: shown || label }; }
-function picker(label, data, min) {
+function picker(label, data, min, initial) {
   const d = min || Utilities.formatDate(new Date(), Session.getScriptTimeZone() || 'Asia/Taipei', 'yyyy-MM-dd');
-  return { type: 'datetimepicker', label: label, data: data, mode: 'date', initial: d, min: d };
+  return { type: 'datetimepicker', label: label, data: data, mode: 'date', initial: initial && initial > d ? initial : d, min: d };
 }
 function md(s) { return s ? String(s).slice(5).replace('-', '/') : '?'; }
-function brief(rec) {
-  const s = rec.summary || {}, p = rec.plan, rv = rec.review;
-  const L = [rec.id + '｜' + (s.title || ''), '狀態：' + rec.status, (s.dept || '') + ' ' + (s.name || '') + (s.pri ? '｜' + s.pri : '')];
-  if (p && p.start) L.push('排程：' + md(p.start) + '～' + md(p.end) + '（' + p.owner + '）');
-  if (rv && rv.result === '退回' && rv.note) L.push('退回原因：' + rv.note);
-  return L.join('\n');
-}
 function actionsFor(rec, me) {
   if (!me) return [];
   const id = rec.id, st = rec.status;
@@ -78,9 +71,50 @@ function actionsFor(rec, me) {
   if (st === '待驗收') return [pb('結案', 'a=status&s=已結案&id=' + id, id + ' 結案')];
   return [];
 }
-function cardFor(rec, me) {
-  const acts = actionsFor(rec, me);
-  return acts.length ? buttons(brief(rec), acts) : txt(brief(rec));
+/* ---------- 進度卡片（Flex） ---------- */
+const SITE = 'https://bkemkt006-sudo.github.io/digital-dept/';
+const LIFF_ID = '2012887234-c3mLznzN';                 // 「看詳細」在 LINE 裡開查進度頁
+const STEPS = ['送出', '審核', '排程', '進行', '驗收', '結案'];
+const STEP_AT = { '待主管審核': 1, '已核准': 2, '排程中': 2, '進行中': 3, '待驗收': 4, '已結案': 5, '退回': 1 };
+const TONE = {                                           // [底色, 字色]
+  '待主管審核': ['#FAEEDA', '#633806'], '已核准': ['#E6F1FB', '#0C447C'], '排程中': ['#E1F5EE', '#085041'],
+  '進行中': ['#EEEDFE', '#3C3489'], '待驗收': ['#FAECE7', '#712B13'], '已結案': ['#F1EFE8', '#444441'], '退回': ['#FCEBEB', '#791F1F']
+};
+function kv(k, v) {
+  return { type: 'box', layout: 'baseline', spacing: 'sm', contents: [
+    { type: 'text', text: k, size: 'sm', color: '#888780', flex: 2 },
+    { type: 'text', text: String(v || '—'), size: 'sm', color: '#2C2C2A', wrap: true, flex: 5 }] };
+}
+function bubble(rec, me) {
+  const s = rec.summary || {}, p = rec.plan, rv = rec.review, back = rec.status === '退回';
+  const at = STEP_AT[rec.status] != null ? STEP_AT[rec.status] : 0, tone = TONE[rec.status] || TONE['已結案'];
+  const on = back ? '#E24B4A' : '#1D9E75', onText = back ? '#A32D2D' : '#0F6E56';
+  const rows = [];
+  if (p && p.start) { rows.push(kv('排程', md(p.start) + '～' + md(p.end))); rows.push(kv('負責', p.owner)); }
+  if (back && rv && rv.note) rows.push(kv('退回原因', rv.note));
+  rows.push(kv('申請', (s.dept || '') + ' ' + (s.name || '')));
+  const foot = actionsFor(rec, me).map((a, i) => ({ type: 'button', style: i ? 'secondary' : 'primary', color: i ? undefined : '#1D9E75', height: 'sm', action: a }));
+  foot.push({ type: 'button', style: 'link', height: 'sm', action: { type: 'uri', label: '看詳細', uri: 'https://liff.line.me/' + LIFF_ID + '/track.html?id=' + encodeURIComponent(rec.id) } });
+  return {
+    type: 'bubble', size: 'kilo',
+    header: { type: 'box', layout: 'horizontal', backgroundColor: tone[0], paddingAll: '12px', contents: [
+      { type: 'text', text: rec.status, weight: 'bold', size: 'sm', color: tone[1], flex: 1 },
+      { type: 'text', text: rec.id, size: 'xs', color: tone[1], align: 'end', gravity: 'center' }] },
+    body: { type: 'box', layout: 'vertical', spacing: 'sm', paddingAll: '14px', contents: [
+      { type: 'text', text: s.title || '（無標題）', weight: 'bold', size: 'md', wrap: true, maxLines: 3 },
+      { type: 'box', layout: 'horizontal', spacing: 'xs', margin: 'md', contents: STEPS.map((_, i) =>
+        ({ type: 'box', layout: 'vertical', contents: [], height: '6px', cornerRadius: '3px', backgroundColor: i <= at ? on : '#D3D1C7', flex: 1 })) },
+      { type: 'box', layout: 'horizontal', spacing: 'xs', contents: STEPS.map((t, i) =>
+        ({ type: 'text', text: back && i === 1 ? '退回' : t, size: 'xxs', align: 'center', flex: 1, color: i === at ? onText : '#888780', weight: i === at ? 'bold' : 'regular' })) },
+      { type: 'box', layout: 'vertical', spacing: 'xs', margin: 'md', contents: rows }] },
+    footer: { type: 'box', layout: 'vertical', spacing: 'sm', paddingAll: '10px', contents: foot }
+  };
+}
+function cardFor(rec, me, alt) {
+  return { type: 'flex', altText: String(alt || (rec.id + ' ' + rec.status + '｜' + ((rec.summary || {}).title || ''))).slice(0, 400), contents: bubble(rec, me) };
+}
+function cards(list, me, alt) {
+  return { type: 'flex', altText: String(alt).slice(0, 400), contents: { type: 'carousel', contents: list.slice(0, 10).map(r => bubble(r, me)) } };
 }
 function helpMsg(me) {
   return me
@@ -146,8 +180,10 @@ function onPostback(ev, uid) {
       update(me, { id: id, op: 'reject', payload: { note: '檢查' } }, true);   // 先確認能退回
       cache.put('st:' + uid, JSON.stringify({ op: 'reject', id: id }), 600);
       return lineReply(ev.replyToken, txt('請輸入 ' + id + ' 的退回原因（傳「取消」放棄）：'));
-    case 'plan':
-      return lineReply(ev.replyToken, buttons(id + ' 排程：選開始日', [picker('開始日', 'a=pstart&id=' + id)]));
+    case 'plan': {
+      const fr = schedule().earliest;                    // 日期選單預設跳到最快空檔
+      return lineReply(ev.replyToken, buttons(id + ' 排程：選開始日（最快空檔 ' + md(fr) + '）', [picker('開始日', 'a=pstart&id=' + id, null, fr)]));
+    }
     case 'pstart':
       cache.put('pl:' + uid, JSON.stringify({ id: id, start: date }), 600);
       return lineReply(ev.replyToken, buttons(id + ' 開始日 ' + md(date) + '，選結束日', [picker('結束日', 'a=pend&id=' + id, date)]));
@@ -191,7 +227,7 @@ function bindWatch(ev, uid, id, code) {
     rec.watchers = rec.watchers || [];
     if (rec.watchers.indexOf(uid) < 0 && rec.watchers.length < 20) { rec.watchers.push(uid); sh.getRange(r, COLS.length).setValue(JSON.stringify(rec)); }
   } finally { lock.releaseLock(); }
-  lineReply(ev.replyToken, txt('已綁定，狀態有變會通知你。\n\n' + brief(rec), ['查進度']));
+  lineReply(ev.replyToken, [txt('已綁定，狀態有變會通知你。'), cardFor(rec, null)]);
 }
 
 function showOne(ev, uid, id) {
@@ -206,18 +242,10 @@ function showList(ev, uid) {
   const me = staffOf(uid), items = readAll(), msgs = [];
   if (me) {
     const todo = items.filter(x => me.role === 'approver' ? x.status === '待主管審核' : ACTIVE.indexOf(x.status) >= 0).slice(0, 10);
-    if (!todo.length) msgs.push(txt('目前沒有待辦。'));
-    else msgs.push({
-      type: 'template', altText: '待辦 ' + todo.length + ' 張',
-      template: { type: 'carousel', columns: todo.map(x => {
-        const a = actionsFor(x, me);                    // 每欄按鈕數要一樣：補「詳細」湊成 2 個
-        while (a.length < 2) a.push({ type: 'message', label: '詳細', text: x.id });
-        return { text: brief(x).slice(0, 120), actions: a.slice(0, 2) };
-      }) }
-    });
+    msgs.push(todo.length ? cards(todo, me, '待辦 ' + todo.length + ' 張') : txt('目前沒有待辦。'));
   }
   const mine = items.filter(x => (x.watchers || []).indexOf(uid) >= 0).slice(0, 10);
-  if (mine.length) msgs.push(txt('你的申請\n' + mine.map(x => x.id + '｜' + x.status + '｜' + ((x.summary || {}).title || '')).join('\n')));
+  if (mine.length) msgs.push(cards(mine, null, '你的申請 ' + mine.length + ' 張'));
   else if (!me) msgs.push(txt('還沒有綁定的申請。送出申請後按「用 LINE 收通知」，或傳「綁定 單號 驗證碼」。'));
   lineReply(ev.replyToken, msgs);
 }
@@ -226,7 +254,7 @@ function showList(ev, uid) {
 function lineNotify(rec, op) {
   if (QUIET || !lineToken()) return;
   const head = rec.id + '｜' + ((rec.summary || {}).title || '');
-  const toWatchers = t => (rec.watchers || []).forEach(u => linePush(u, txt(t)));
+  const toWatchers = t => (rec.watchers || []).forEach(u => linePush(u, cardFor(rec, null, t)));
   const toRole = role => { const me = USERS.find(u => u.role === role); staffIds(role).forEach(u => linePush(u, cardFor(rec, me))); };
   switch (op) {
     case 'submit': toRole('approver'); break;

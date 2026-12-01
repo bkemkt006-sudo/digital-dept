@@ -34,7 +34,7 @@
   const SKEY = {'待主管審核':'wait','已核准':'ok','排程中':'plan','進行中':'doing','待驗收':'check','已結案':'done','退回':'back'};
   const STEPS = ['送出','主管審核','排程','進行中','待驗收','結案'];
   const stepOf = s => ({'待主管審核':1,'已核准':2,'排程中':3,'進行中':3,'待驗收':4,'已結案':5,'退回':1})[s] ?? 0;
-  let C = {};
+  let C = {}, liffTok = '';
 
   function view(i){
     const st = stepOf(i.status), back = i.status === '退回', p = i.plan || {}, line = ((C.backend || {}).lineId || '').trim();
@@ -55,16 +55,16 @@
   $('q').addEventListener('submit', async e => {
     e.preventDefault();
     const id = $('qid').value.trim(), name = $('qname').value.trim(), b = $('go'), url = ((C.backend || {}).url || '').trim();
-    if(!id || !name) return;
+    if(!id || (!name && !liffTok)) return;
     if(!url){ $('err').textContent = '系統尚未接上，請聯絡數位發展部'; $('err').hidden = false; return; }
     const my = ++seq;
     b.disabled = true; b.classList.add('loading'); b.textContent = '查詢中…'; $('err').hidden = true;
     const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 25000);
     try{
-      const j = await (await fetch(url, { method:'POST', body: JSON.stringify({ action:'track', id, name }), signal: ctl.signal })).json();
+      const j = await (await fetch(url, { method:'POST', body: JSON.stringify({ action:'track', id, name, idToken: liffTok || undefined }), signal: ctl.signal })).json();
       if(my !== seq) return;                       // 已經有更新的查詢，丟掉這次結果
       if(!j.ok) throw new Error(j.error || '查詢失敗');
-      try{ localStorage.setItem('dd-name', name); }catch(_){}
+      if(name) try{ localStorage.setItem('dd-name', name); }catch(_){}
       view(j.item);
     }catch(err){ if(my !== seq) return; $('res').hidden = true; $('err').textContent = err.name === 'AbortError' ? '連線逾時，請再試一次' : err.message; $('err').hidden = false; }
     finally{ clearTimeout(t); if(my === seq){ b.disabled = false; b.classList.remove('loading'); b.textContent = '查詢'; } }
@@ -81,6 +81,17 @@
     try{ $('qname').value = localStorage.getItem('dd-name') || ''; }catch(_){}
     FX.enhanceAll && FX.enhanceAll(); FX.reveal();
     if($('qid').value && $('qname').value) $('q').requestSubmit();
+    // 從 LINE 打開：用 LINE 身分查，不用填姓名
+    const lid = ((C.backend || {}).liffId || '').trim();
+    if(lid && /\bLine\//i.test(navigator.userAgent)){
+      const go = () => liff.init({ liffId: lid }).then(() => {
+        if(!liff.isLoggedIn()) return;
+        liffTok = liff.getIDToken() || ''; if(!liffTok) return;
+        $('qname').required = false;
+        if($('qid').value && !$('qname').value) $('q').requestSubmit();
+      }).catch(() => {});
+      if(window.liff) go(); else { const s = document.createElement('script'); s.src = 'https://static.line-scdn.net/liff/edge/2/sdk.js'; s.onload = go; document.head.appendChild(s); }
+    }
   })();
 })();
 </script>

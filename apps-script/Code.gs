@@ -29,6 +29,7 @@ function doPost(e) {
   try {
     if (req.action === 'submit') return out(submit(req));
     if (req.action === 'track') return out(track(req));
+    if (req.action === 'schedule') return out(schedule());
     const me = auth(req.pin);
     if (req.action === 'login') return out({ ok: true, name: me.name, role: me.role });
     if (req.action === 'list') return out({ ok: true, items: readAll(), me: { name: me.name, role: me.role } });
@@ -94,7 +95,7 @@ function submit(req) {
   return { ok: true, id: rec.id, code: rec.code, bound: !!uid };
 }
 
-/* ---------- 查進度（任何人，要單號＋申請人姓名） ---------- */
+/* ---------- 查進度（任何人：單號＋申請人姓名；從 LINE 打開時，綁定這張單的人或主管／數位發展部免填姓名） ---------- */
 function track(req) {
   const cache = CacheService.getScriptCache();
   const fails = +(cache.get('tfails') || 0);
@@ -102,12 +103,33 @@ function track(req) {
   const id = normId(req.id), name = half(req.name).trim();
   const sh = sheet(), r = id ? findRow(sh, id) : 0;
   const rec = r ? JSON.parse(sh.getRange(r, COLS.length).getValue()) : null;
-  if (!rec || !name || half((rec.summary || {}).name).trim() !== name) {
+  const uid = rec && req.idToken && typeof lineIdTokenUser === 'function' ? lineIdTokenUser(req.idToken) : '';
+  const byLine = uid && ((rec.watchers || []).indexOf(uid) >= 0 || (typeof staffOf === 'function' && staffOf(uid)));
+  if (!rec || (!byLine && (!name || half((rec.summary || {}).name).trim() !== name))) {
     cache.put('tfails', String(fails + 1), 600);
     throw new Error('查不到，請確認單號和申請人姓名');
   }
   return { ok: true, item: publicView(rec) };
 }
+/* ---------- 排程空檔（任何人，只給日期與件數，不給標題） ----------
+   一次做一張、只算週一到週五：最快可開始＝今天與「排程中／進行中」最晚結束日兩者較晚那天的下一個工作日 */
+function schedule() {
+  const tz = Session.getScriptTimeZone() || 'Asia/Taipei';
+  const today = Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd');
+  const items = readAll(), busy = {}, horizon = addDays(today, 42);
+  let last = today;
+  items.filter(x => ['排程中', '進行中'].indexOf(x.status) >= 0 && x.plan && x.plan.start && x.plan.end).forEach(x => {
+    if (x.plan.end > last) last = x.plan.end;
+    for (let d = x.plan.start > today ? x.plan.start : today; d <= x.plan.end && d <= horizon; d = addDays(d, 1)) if (workday(d)) busy[d] = 1;
+  });
+  let earliest = addDays(last, 1);
+  while (!workday(earliest)) earliest = addDays(earliest, 1);
+  return { ok: true, today: today, earliest: earliest, lastEnd: last > today ? last : '', busy: Object.keys(busy).sort(),
+    queue: items.filter(x => x.status === '待主管審核' || x.status === '已核准').length };
+}
+function addDays(s, n) { const p = s.split('-'); const d = new Date(Date.UTC(+p[0], +p[1] - 1, +p[2] + n)); return d.toISOString().slice(0, 10); }
+function workday(s) { const p = s.split('-'), w = new Date(Date.UTC(+p[0], +p[1] - 1, +p[2])).getUTCDay(); return w !== 0 && w !== 6; }
+
 function publicView(rec) {
   const s = rec.summary || {}, rv = rec.review, p = rec.plan;
   return {

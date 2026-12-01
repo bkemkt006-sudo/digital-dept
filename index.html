@@ -10,6 +10,21 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Noto+Sans+TC:wght@400;500;700&family=Noto+Serif+TC:wght@600;700&display=swap">
 <link rel="stylesheet" href="style.css">
 <script src="fx.js"></script>
+<style>
+.sched { border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; background: var(--surface); }
+.sched .sh { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.sched .sh b { font-size: 20px; color: var(--accent); }
+.sched .sn { margin: 4px 0 10px; font-size: 13px; color: var(--muted); }
+.sched .sg { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 3px; }
+.sched .sg span { text-align: center; font-size: 12px; color: var(--muted); }
+.sched .sg i { font-style: normal; text-align: center; font-size: 12px; padding: 5px 0; border-radius: 4px; background: var(--surface-2); color: var(--muted); }
+.sched .sg i.busy { background: var(--accent); color: var(--accent-fg, #fff); }
+.sched .sg i.past { opacity: .45; }
+.sched .sg i.first { outline: 2px solid var(--accent); outline-offset: -2px; color: var(--fg); font-weight: 700; }
+.sched .sl { display: flex; gap: 14px; margin-top: 8px; font-size: 12px; color: var(--muted); }
+.sched .sl i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; vertical-align: -1px; margin-right: 4px; background: var(--surface-2); }
+.sched .sl i.busy { background: var(--accent); }
+</style>
 </head>
 <body>
 <header class="hero"><div class="wrap" id="hero"><div class="hero-top"><div class="eyebrow">Digital Development</div><button type="button" class="theme-toggle" data-theme-toggle aria-label="切換深淺色模式"></button></div><h1>需求申請單</h1></div></header>
@@ -20,6 +35,9 @@
 
 <script>
 (function(){
+  // 從 LINE 卡片「看詳細」進來（liff.line.me/…/track.html）時，直接轉到查進度頁
+  const lstate = new URLSearchParams(location.search).get('liff.state');
+  if(lstate && /^\/?track\.html/.test(lstate)){ location.replace(lstate.replace(/^\//, '')); return; }
   const $ = id => document.getElementById(id);
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const pad = n => String(n).padStart(2,'0');
@@ -608,6 +626,37 @@
     if(window.liff) return go();
     const s = document.createElement('script'); s.src = 'https://static.line-scdn.net/liff/edge/2/sdk.js'; s.onload = go; document.head.appendChild(s);
   }
+  /* 排程空檔：期望完成日上方顯示最快可開始＋4 週（週一到週五） */
+  async function loadSchedule(){
+    const f = FIELDS.find(x => x.type === 'date'), el = f && $(f.id), host = el && el.closest('.fld');
+    if(!host || !api()) return;
+    host.insertAdjacentHTML('beforebegin', '<div class="fld full"><div class="sched" id="sched" hidden></div></div>');
+    let j;
+    try{
+      const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 15000);
+      j = await (await fetch(api(), { method:'POST', body: JSON.stringify({ action:'schedule' }), signal: ctl.signal })).json();
+      clearTimeout(t);
+    }catch(e){ return; }
+    if(!j || !j.ok) return;
+    const W = ['日','一','二','三','四','五','六'];
+    const at = s => { const p = s.split('-'); return new Date(Date.UTC(+p[0], +p[1] - 1, +p[2])); };
+    const md = s => { const d = at(s); return (d.getUTCMonth() + 1) + '/' + d.getUTCDate(); };
+    const add = (s, n) => { const d = at(s); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+    const busy = new Set(j.busy || []);
+    let mon = add(j.today, -((at(j.today).getUTCDay() + 6) % 7));
+    const cells = [];
+    for(let w = 0; w < 4; w++, mon = add(mon, 7)) for(let i = 0; i < 5; i++){
+      const d = add(mon, i);
+      cells.push('<i class="' + [busy.has(d) ? 'busy' : '', d < j.today ? 'past' : '', d === j.earliest ? 'first' : ''].join(' ').trim() + '">' + md(d) + '</i>');
+    }
+    const note = [j.lastEnd ? '目前排到 ' + md(j.lastEnd) : '目前沒有排程', j.queue ? '前面還有 ' + j.queue + ' 張等審核或排程' : ''].filter(Boolean).join('，');
+    const box = $('sched');
+    box.innerHTML = '<div class="sh"><span class="lbl" style="margin:0">最快可開始</span><b>' + md(j.earliest) + '（' + W[at(j.earliest).getUTCDay()] + '）</b></div>' +
+      '<p class="sn">' + esc(note) + '</p>' +
+      '<div class="sg">' + ['一','二','三','四','五'].map(x => '<span>' + x + '</span>').join('') + cells.join('') + '</div>' +
+      '<div class="sl"><span><i class="busy"></i>已排程</span><span><i></i>空檔</span></div>';
+    box.hidden = false;
+  }
   function liffToken(){ try{ return window.liff && liff.isLoggedIn() ? (liff.getIDToken() || '') : ''; }catch(e){ return ''; } }
 
   loadConfig().then(cfg => {
@@ -615,7 +664,7 @@
     renderHero();
     $('app').innerHTML = renderInfo() + renderForm();
     bind(); syncOrg(''); load(); buildSheet(null); FX.enhanceAll(); FX.reveal();
-    initLiff();
+    initLiff(); loadSchedule();
   }).catch(err => {
     $('app').innerHTML = '<div class="card">表單載入失敗，請重新整理頁面；仍無法開啟請聯絡數位發展部。<div class="hint">' + esc(err.message) + '</div></div>';
   });
