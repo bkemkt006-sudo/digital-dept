@@ -162,7 +162,16 @@ function track(req) {
     cache.put('tfails', String(fails + 1), 600);
     throw new Error('查不到，請確認單號和申請人姓名');
   }
-  return { ok: true, item: publicView(rec) };
+  const item = publicView(rec);
+  if (byLine) {                                          // 從 LINE 打開（申請人、部門主管、審核關卡、主管、數位發展部）：看得到完整內容和排程
+    const me = staffOf(uid), who = nameOf(uid), exec = !!(me && me.role === 'executor');
+    item.type = (rec.summary || {}).type || '';
+    item.fields = (rec.fields || []).filter(f => exec || f.id !== 'files').map(f => ({ id: f.id, label: f.label, value: f.value, long: !!f.long }));   // 附件檔名只給數位發展部
+    item.canReview = !!who && reviewerOf(rec) === who;
+    item.schedule = schedule();
+    if (exec && rec.files) { item.fileList = rec.files.map(x => ({ name: x.name, size: x.size, url: x.url })); item.filesUrl = rec.filesUrl || ''; }
+  }
+  return { ok: true, item: item };
 }
 /* ---------- 排程空檔（任何人，只給日期與件數，不給標題） ----------
    一次做一張、只算週一到週五：最快可開始＝今天與「排程中／進行中」最晚結束日兩者較晚那天的下一個工作日 */
