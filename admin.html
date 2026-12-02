@@ -13,7 +13,7 @@
 <style>
   .bar{position:sticky;top:0;z-index:10;background:linear-gradient(120deg,var(--hero-1) 0%,var(--hero-2) 65%,var(--hero-umber) 100%);color:var(--hero-fg);border-bottom:1px solid var(--hero-line)}
   .bar::before{content:"";position:absolute;top:0;left:0;right:0;height:2px;background:linear-gradient(90deg,var(--hero-gold),var(--hero-jade),rgba(230,109,66,.75));opacity:.85}
-  .bar .wrap{max-width:1180px;display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding-block:12px}
+  .bar .wrap{position:relative;z-index:2;max-width:1180px;display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding-block:12px}
   .bar h1{font-family:var(--serif);font-size:17px;letter-spacing:.04em;margin:0;display:flex;align-items:center;gap:10px;min-width:200px;flex:1}
   .views{display:flex;gap:3px;background:rgba(246,243,236,.05);border:1px solid rgba(223,179,113,.24);border-radius:var(--r-sm);padding:3px}
   .views a{color:var(--hero-muted);text-decoration:none;font-size:13.5px;font-weight:600;padding:6px 14px;border-radius:2px;transition:background .18s,color .18s}
@@ -76,7 +76,7 @@
 </style>
 </head>
 <body>
-<div class="bar"><div class="wrap">
+<div class="bar" data-hero><div class="wrap">
   <h1><span class="eyebrow">Admin</span>數位發展部後台 <span class="dirty" id="dirty" hidden>● 表單尚未發布</span></h1>
   <nav class="views" aria-label="後台頁面"><a href="#requests" id="vReq">需求統整</a><a href="#edit" id="vEdit">表單編輯</a></nav>
   <span class="edit-btns" id="editBtns" hidden>
@@ -99,6 +99,7 @@
 <script>
 (function(){
   const $ = id => document.getElementById(id);
+  const heroStyle = s => { const st = FX.applyStyle(s); FX.initHeroStage(st); return st; };   // 頁首也套光翼
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const DRAFT = 'dd-admin-draft', BASE = 'dd-admin-draft-base', PUB = 'dd-admin-publish';
   const TYPES = [
@@ -291,12 +292,12 @@
   $('panel').addEventListener('click', e => {
     const b = e.target.closest('button'); if(!b) return;
     if(b.dataset.pickStyle){
-      C.meta.style = FX.applyStyle(b.dataset.pickStyle);
+      C.meta.style = heroStyle(b.dataset.pickStyle);
       touch(true);
       toast('已切換風格：' + (STYLES.find(s => s.id === C.meta.style) || {}).name + '（記得按「發布」生效）');
       return;
     }
-    if(b.id === 'discard'){ C = normalize(JSON.parse(REMOTE)); FX.applyStyle(C.meta.style); store.del(DRAFT); touch(true); toast('已回到線上版本'); return; }
+    if(b.id === 'discard'){ C = normalize(JSON.parse(REMOTE)); heroStyle(C.meta.style); store.del(DRAFT); touch(true); toast('已回到線上版本'); return; }
     if(b.id === 'bulkGo'){ bulk(); return; }
     if(b.id === 'pSave'){ savePub(); toast('已儲存'); return; }
     if(b.id === 'pForget'){ const p = pubCfg(); p.token = ''; store.set(PUB, JSON.stringify(p)); render(); toast('已清除權杖'); return; }
@@ -362,7 +363,7 @@
   $('bImport').onclick = () => $('importFile').click();
   $('importFile').onchange = async e => {
     const f = e.target.files[0]; if(!f) return;
-    try{ C = normalize(JSON.parse(await f.text())); FX.applyStyle(C.meta.style); touch(true); toast('已匯入，記得發布'); }catch(err){ toast('檔案格式不對：' + err.message); }
+    try{ C = normalize(JSON.parse(await f.text())); heroStyle(C.meta.style); touch(true); toast('已匯入，記得發布'); }catch(err){ toast('檔案格式不對：' + err.message); }
     e.target.value = '';
   };
   $('bPublish').onclick = () => { tab = 'publish'; render(); savePub(); publish(); };
@@ -414,7 +415,7 @@
     }
     if(okAll){
       out('完成。約 1 分鐘後申請單網站會更新。', 'ok');
-      C = merged; REMOTE = JSON.stringify(C); FX.applyStyle(C.meta.style); touch(true);
+      C = merged; REMOTE = JSON.stringify(C); heroStyle(C.meta.style); touch(true);
       const nl = $('log'); if(nl && nl !== log) nl.innerHTML = log.innerHTML;
       toast('已發布'); FX.burstAt($('pGo'), 120);
     }
@@ -425,7 +426,7 @@
     remote = normalize(remote); REMOTE = JSON.stringify(remote);
     const d = store.get(DRAFT);
     C = d ? normalize(JSON.parse(d)) : remote;
-    FX.applyStyle(C.meta.style);
+    heroStyle(C.meta.style);
     touch(true); swap();
   }).catch(err => { $('panel').innerHTML = '<div class="card">讀不到 form.json（' + esc(err.message) + '），請重新整理。</div>'; });
 

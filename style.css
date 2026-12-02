@@ -3070,3 +3070,31 @@ footer.site a { font-weight: 500; }
   #sheet .sec { background: #e4e4e4; text-align: center; font-weight: 700; }
   #sheet .conf { font-size: 9.5pt; }
 }
+
+/* ==========================================================================
+   2026-12-02 起全站亮色（米白），不給切換深淺色；fx.js 一律設 data-theme="light"
+   頁首光翼改淺色背景（光翼原色，fx.js 依光翼濃淡疊到背景上），頁首文字改深色
+   ========================================================================== */
+.theme-toggle, [data-theme-toggle] { display: none !important; }
+
+:root[data-style="firefly"] .hero,
+:root[data-style="firefly"] [data-hero] {
+  --hero-1: #F6F3EC;
+  --hero-2: #EAF3EF;
+  --hero-umber: #EEF0E8;
+  --hero-fg: #1F2A28;
+  --hero-muted: #55635F;
+  --hero-gold: #8E6430;
+  --hero-jade: #1A9A7C;
+  --hero-line: rgba(26, 122, 101, 0.20);
+}
+:root[data-style="firefly"] .hero {
+  background: linear-gradient(100deg, #F6F3EC 0%, #EAF3EF 100%);
+}
+:root[data-style="firefly"] .hero .sub { color: #2C3B38; }
+:root[data-style="firefly"] .hero .chip {
+  color: #24413B;
+  background: rgba(255, 255, 255, 0.62);
+  border-color: rgba(26, 122, 101, 0.30);
+}
+:root[data-style="firefly"] .eyebrow::before { box-shadow: 0 0 0 2px rgba(26, 154, 124, 0.18); }

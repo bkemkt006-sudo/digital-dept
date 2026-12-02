@@ -21,7 +21,7 @@ window.liffReady = new Promise((ok, no) => { const s = document.createElement('s
 <body>
 <div class="topbar" id="topbar"></div>
 <script>(b => { void b.offsetWidth; b.classList.add('go'); })(document.getElementById('topbar'));</script>
-<header class="hero"><div class="wrap"><div class="hero-top"><div class="eyebrow" id="org">Digital Development</div><button type="button" class="theme-toggle" data-theme-toggle aria-label="切換深淺色模式"></button></div><h1>綁定 LINE</h1></div></header>
+<header class="hero"><div class="wrap"><canvas class="hero-ambient" aria-hidden="true"></canvas><div class="hero-top"><div class="eyebrow" id="org">Digital Development</div><button type="button" class="theme-toggle" data-theme-toggle aria-label="切換深淺色模式"></button></div><h1>綁定 LINE</h1></div></header>
 <main class="wrap" id="app">
   <section class="card" id="box" data-reveal>
     <div class="sk" aria-busy="true" aria-label="載入中">
@@ -124,7 +124,7 @@ window.liffReady = new Promise((ok, no) => { const s = document.createElement('s
   (async () => {
     C = await window.cfgReady;
     const m = C.meta || {};
-    FX.applyStyle(new URLSearchParams(location.search).get('style') || m.style || 'firefly');
+    FX.initHeroStage(FX.applyStyle(new URLSearchParams(location.search).get('style') || m.style || 'firefly'));
     if(m.org) $('org').textContent = m.org;
     FX.updateThemeBtns && FX.updateThemeBtns();
     setTimeout(() => { if($('skNote')) $('skNote').hidden = false; }, 1200);   // 等比較久才出現提示

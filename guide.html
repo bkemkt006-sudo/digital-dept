@@ -195,7 +195,7 @@
 </style>
 </head>
 <body>
-<header class="hero"><div class="wrap"><div class="hero-top"><div class="eyebrow" id="org">Digital Development</div><button type="button" class="theme-toggle" data-theme-toggle aria-label="切換深淺色模式"></button></div><h1>使用教學</h1></div></header>
+<header class="hero"><div class="wrap"><canvas class="hero-ambient" aria-hidden="true"></canvas><div class="hero-top"><div class="eyebrow" id="org">Digital Development</div><button type="button" class="theme-toggle" data-theme-toggle aria-label="切換深淺色模式"></button></div><h1>使用教學</h1></div></header>
 <main class="wrap">
   <section class="stg" id="stg" data-reveal>
     <canvas id="fx" aria-hidden="true"></canvas>
@@ -477,7 +477,7 @@
   (async () => {
     let C = {}; try{ C = await (await fetch('form.json?t=' + Date.now(), { cache: 'no-store' })).json(); }catch(e){}
     const m = C.meta || {};
-    FX.applyStyle(new URLSearchParams(location.search).get('style') || m.style || 'firefly');
+    FX.initHeroStage(FX.applyStyle(new URLSearchParams(location.search).get('style') || m.style || 'firefly'));
     if(m.org) $('org').textContent = m.org;
     FX.updateThemeBtns && FX.updateThemeBtns(); FX.reveal && FX.reveal();
     size();

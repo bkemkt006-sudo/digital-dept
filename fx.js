@@ -1,10 +1,9 @@
 /* 共用：自製下拉選單、主題切換與細緻動態（前台、後台都載入） */
 (function(){
   const THEME_KEY = 'dd-theme';
-  try{
-    const saved = localStorage.getItem(THEME_KEY);
-    if(saved === 'light' || saved === 'dark') document.documentElement.setAttribute('data-theme', saved);
-  }catch(e){}
+  // 2026-12-02 起全站一律亮色（淺綠、亮綠），不跟系統深色模式、也不給切換
+  document.documentElement.setAttribute('data-theme', 'light');
+  try{ localStorage.removeItem(THEME_KEY); }catch(e){}
 
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const VAL = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value');
@@ -381,7 +380,7 @@
       '    mapScene(p+e.yxy).x-mapScene(p-e.yxy).x,',
       '    mapScene(p+e.yyx).x-mapScene(p-e.yyx).x));',
       '}',
-      'vec3 evalTechBlade(vec3 ro,vec3 rd,vec3 pivot,float yaw,float pitch,float roll,float len,float wid,float side,float phase,float t){',
+      'vec3 evalTechBlade(vec3 ro,vec3 rd,vec3 pivot,float yaw,float pitch,float roll,float len,float wid,float side,float phase,float t,inout float cv,inout float sh){',
       '  vec3 o=ro-pivot,d=rd;',
       '  o.xz*=rot(-yaw); d.xz*=rot(-yaw);',
       '  o.yz*=rot(-pitch); d.yz*=rot(-pitch);',
@@ -415,9 +414,10 @@
       '  col+=edgeCol*edge*(1.35+0.55*pw);',
       '  col+=mix(vec3(0.16,0.88,0.74),champGold,uc*0.40)*outerGlow*0.13;',
       '  vec3 sparCol=vec3(0.86,0.90,0.89)*(0.68+0.38*normY-0.18*uc)+brightMint*edge*0.32;',
+      '  cv=max(cv,clamp(body*0.90+edge*0.85+outerGlow*0.12,0.0,1.0)); sh=max(sh,outerGlow);',
       '  return mix(col,sparCol,spar*0.95);',
       '}',
-      'vec3 evalHoloRing(vec3 ro,vec3 rd,float yaw,float pitch,float rad,float thick,float t,vec3 tint){',
+      'vec3 evalHoloRing(vec3 ro,vec3 rd,float yaw,float pitch,float rad,float thick,float t,vec3 tint,inout float cv){',
       '  vec3 o=ro,d=rd;',
       '  o.xz*=rot(-yaw); d.xz*=rot(-yaw); o.yz*=rot(-pitch); d.yz*=rot(-pitch);',
       '  if(abs(d.z)<0.0005) return vec3(0.0);',
@@ -427,7 +427,8 @@
       '  float ring=exp(-abs(r-rad)/thick);',
       '  float ticks=smoothstep(0.78,0.96,cos(ang*40.0+t*0.5));',
       '  float seg=smoothstep(0.0,0.25,sin(ang*3.0-t*0.45));',
-      '  return tint*ring*(0.12+0.44*seg+0.42*ticks);',
+      '  float a=ring*(0.12+0.44*seg+0.42*ticks); cv=max(cv,clamp(a*1.5,0.0,1.0));',
+      '  return tint*a;',
       '}',
       'void main(){',
       '  vec2 uv=v;',
@@ -441,10 +442,11 @@
       '  vec3 rd=normalize(vec3(p,-1.85));',
       '  float ry=-0.28+mx+sin(t*0.35)*0.05, rx=0.14+my+cos(t*0.28)*0.035;',
       '  ro.xz*=rot(ry); rd.xz*=rot(ry); ro.yz*=rot(rx); rd.yz*=rot(rx);',
-      '  vec3 col=mix(vec3(0.030,0.048,0.056),vec3(0.048,0.082,0.090),smoothstep(0.18,0.96,uv.x));',
+      '  vec3 col=vec3(0.0); float cv=0.0, sh=0.0;',
       '  float coreAng=atan(p.y,p.x);',
       '  float shafts=pow(0.5+0.5*sin(coreAng*6.0-t*0.35),3.0)*exp(-length(p)*1.55);',
-      '  col+=vec3(0.07,0.30,0.26)*exp(-dot(p,p)*1.85)*0.55+vec3(0.14,0.44,0.38)*shafts*0.14;',
+      '  float haze=exp(-dot(p,p)*1.85);',
+      '  col+=vec3(0.07,0.30,0.26)*haze*0.55+vec3(0.14,0.44,0.38)*shafts*0.14;',
       '  if(rd.y<-0.02){',
       '    float tf=(-0.96-ro.y)/rd.y;',
       '    if(tf>0.0&&tf<14.0){',
@@ -452,19 +454,19 @@
       '      vec2 grid=abs(fract(fp.xz*1.5-0.5)-0.5);',
       '      float gline=smoothstep(0.022+tf*0.007,0.0,min(grid.x,grid.y));',
       '      float pool=exp(-dot(fp.xz,fp.xz)*0.65);',
-      '      col+=vec3(0.22,0.88,0.74)*(gline*0.055*fade+pool*0.14);',
+      '      col+=vec3(0.22,0.88,0.74)*(gline*0.055*fade+pool*0.14); cv=max(cv,gline*0.18*fade);',
       '      col+=vec3(0.94,0.74,0.40)*exp(-dot(fp.xz-vec2(0.22,0.0),fp.xz-vec2(0.22,0.0))*1.8)*0.08;',
       '    }',
       '  }',
-      '  col+=evalHoloRing(ro,rd,0.22,1.04,1.06,0.0042,t,vec3(0.30,0.94,0.80));',
-      '  col+=evalHoloRing(ro,rd,-0.34,-0.84,0.78,0.0032,-t*1.2,vec3(0.94,0.76,0.44));',
+      '  col+=evalHoloRing(ro,rd,0.22,1.04,1.06,0.0042,t,vec3(0.30,0.94,0.80),cv);',
+      '  col+=evalHoloRing(ro,rd,-0.34,-0.84,0.78,0.0032,-t*1.2,vec3(0.94,0.76,0.44),cv);',
       '  float br=sin(t*1.15)*0.04;',
-      '  col+=evalTechBlade(ro,rd,vec3(0.16,0.09,-0.06),0.15,0.07,0.48+br,2.05,0.36,1.0,0.00,t);',
-      '  col+=evalTechBlade(ro,rd,vec3(0.18,-0.01,0.02),0.04,-0.05,0.16+br*0.7,1.82,0.30,1.0,0.25,t);',
-      '  col+=evalTechBlade(ro,rd,vec3(0.15,-0.13,0.09),-0.08,-0.12,-0.18-br*0.5,1.42,0.24,1.0,0.52,t);',
-      '  col+=evalTechBlade(ro,rd,vec3(-0.16,0.09,-0.12),-0.34,0.08,-0.45-br,1.54,0.30,-1.0,0.14,t);',
-      '  col+=evalTechBlade(ro,rd,vec3(-0.18,-0.01,-0.04),-0.22,-0.04,-0.13-br*0.6,1.30,0.24,-1.0,0.42,t);',
-      '  col+=evalTechBlade(ro,rd,vec3(-0.14,-0.13,0.04),-0.12,-0.10,0.20+br*0.5,1.00,0.18,-1.0,0.70,t);',
+      '  col+=evalTechBlade(ro,rd,vec3(0.16,0.09,-0.06),0.15,0.07,0.48+br,2.05,0.36,1.0,0.00,t,cv,sh);',
+      '  col+=evalTechBlade(ro,rd,vec3(0.18,-0.01,0.02),0.04,-0.05,0.16+br*0.7,1.82,0.30,1.0,0.25,t,cv,sh);',
+      '  col+=evalTechBlade(ro,rd,vec3(0.15,-0.13,0.09),-0.08,-0.12,-0.18-br*0.5,1.42,0.24,1.0,0.52,t,cv,sh);',
+      '  col+=evalTechBlade(ro,rd,vec3(-0.16,0.09,-0.12),-0.34,0.08,-0.45-br,1.54,0.30,-1.0,0.14,t,cv,sh);',
+      '  col+=evalTechBlade(ro,rd,vec3(-0.18,-0.01,-0.04),-0.22,-0.04,-0.13-br*0.6,1.30,0.24,-1.0,0.42,t,cv,sh);',
+      '  col+=evalTechBlade(ro,rd,vec3(-0.14,-0.13,0.04),-0.12,-0.10,0.20+br*0.5,1.00,0.18,-1.0,0.70,t,cv,sh);',
       '  float td=0.0,matId=-1.0; bool hit=false;',
       '  for(int i=0;i<44;i++){vec3 cp=ro+rd*td;vec2 h=mapScene(cp);if(h.x<0.0012){hit=true;matId=h.y;break;}if(td>8.0)break;td+=h.x;}',
       '  if(hit){',
@@ -484,14 +486,18 @@
       '    } else {',
       '      surf=vec3(0.10,0.14,0.16)*(0.4+0.9*diff1)+vec3(0.45,0.98,0.86)*(spec1*1.4+fres*0.9);',
       '    }',
-      '    col=mix(col,surf,0.98);',
+      '    col=mix(col,surf,0.98); cv=1.0;',
       '  }',
-      '  col+=vec3(0.28,0.96,0.80)*exp(-dot(p,p)*32.0)*0.26+vec3(1.0,0.84,0.50)*exp(-dot(p,p)*140.0)*0.38;',
-      '  float mobScrim=clamp(0.40+0.44*smoothstep(0.78,0.22,uv.y)+0.22*smoothstep(0.66,0.12,uv.x),0.0,0.88);',
-      '  float leftScrim=mix(smoothstep(0.52,0.14,uv.x)*0.86, mobScrim, isMob);',
-      '  col=mix(col,vec3(0.030,0.048,0.056),leftScrim);',
+      '  col+=vec3(0.28,0.96,0.80)*exp(-dot(p,p)*32.0)*0.26+vec3(1.0,0.84,0.50)*exp(-dot(p,p)*140.0)*0.38; cv=max(cv,clamp(exp(-dot(p,p)*32.0)*0.5,0.0,1.0));',
+      '  float mobScrim=clamp(0.60*smoothstep(0.66,0.16,uv.y)+0.30*smoothstep(0.58,0.10,uv.x),0.0,0.88);',
+      '  float leftScrim=mix(smoothstep(0.50,0.12,uv.x)*0.90, mobScrim, isMob);',
+      '  cv*=1.0-leftScrim;',
       '  col=(col*(2.51*col+0.03))/(col*(2.43*col+0.59)+0.14);',
-      '  gl_FragColor=vec4(pow(clamp(col,0.0,1.0),vec3(0.92)),1.0);',
+      '  vec3 sc=pow(clamp(col,0.0,1.0),vec3(0.92));',
+      '  vec3 bg=mix(vec3(0.965,0.953,0.925),vec3(0.918,0.953,0.937),smoothstep(0.15,0.95,uv.x));',
+      '  bg=mix(bg,vec3(0.80,0.93,0.89),haze*0.55*(1.0-leftScrim));',
+      '  bg=mix(bg,vec3(0.12,0.55,0.47),clamp(sh,0.0,1.0)*0.38*(1.0-leftScrim));',
+      '  gl_FragColor=vec4(mix(bg,sc,cv),1.0);',
       '}'
     ].join('\n');
     const compile = (type, src) => {
@@ -528,7 +534,7 @@
   let heroCleanup = null;
   function initHeroStage(style){
     if(heroCleanup){ heroCleanup(); heroCleanup = null; }
-    const hero = document.querySelector('.hero');
+    const hero = document.querySelector('.hero, [data-hero]');
     const card3d = hero && hero.querySelector('.hero-3d');
     const cv = hero && hero.querySelector('.hero-ambient');
     if(!hero) return;
@@ -582,6 +588,26 @@
     const onLeave = () => { hover = false; tx = 0; ty = 0; mxNorm = 0.50; myNorm = 0.50; };
     hero.addEventListener('pointermove', onMove, {passive:true});
     hero.addEventListener('pointerleave', onLeave, {passive:true});
+
+    /* 手機沒有滑鼠：依手機左右歪、前後傾帶動光翼（拿手機的角度當中間點，慢慢跟著校正）。
+       iPhone 要使用者點一下才拿得到感測器權限，所以點頁首時才問 */
+    let tiltBase = null, tiltOn = false;
+    const onTilt = e => {
+      if(e.gamma == null || e.beta == null) return;
+      tiltBase = tiltBase == null ? e.beta : tiltBase + (e.beta - tiltBase) * 0.01;
+      const gx = Math.max(-1, Math.min(1, e.gamma / 28)), gy = Math.max(-1, Math.min(1, (e.beta - tiltBase) / 28));
+      mxNorm = 0.5 + gx * 0.5; myNorm = 0.5 + gy * 0.5; tx = gx; ty = gy; hover = true;
+    };
+    const startTilt = () => { if(tiltOn) return; tiltOn = true; window.addEventListener('deviceorientation', onTilt, {passive:true}); };
+    const askTilt = () => {
+      hero.removeEventListener('touchend', askTilt);
+      try{ DeviceOrientationEvent.requestPermission().then(s => { if(s === 'granted') startTilt(); }).catch(() => {}); }catch(e){}
+    };
+    const touchDev = window.matchMedia && matchMedia('(hover: none), (pointer: coarse)').matches;
+    if(touchDev && 'DeviceOrientationEvent' in window){
+      if(typeof DeviceOrientationEvent.requestPermission === 'function') hero.addEventListener('touchend', askTilt, {passive:true});
+      else startTilt();
+    }
 
     /* 流螢專屬：卡片與步驟模組滑鼠追蹤光澤邊框 ＋ 3D 鍛金防偽收據卡傾角反光 */
     let cardRaf = 0, lastPtr = null;
@@ -839,6 +865,8 @@
       if(cardRaf) cancelAnimationFrame(cardRaf);
       hero.removeEventListener('pointermove', onMove);
       hero.removeEventListener('pointerleave', onLeave);
+      hero.removeEventListener('touchend', askTilt);
+      window.removeEventListener('deviceorientation', onTilt);
       window.removeEventListener('resize', resize);
       if(isFF){
         document.removeEventListener('pointermove', onDocMove);
