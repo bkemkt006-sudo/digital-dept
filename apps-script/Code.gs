@@ -82,8 +82,10 @@ function submit(req) {
     const ym = Utilities.formatDate(now, tz, 'yyMM');
     const ids = sh.getLastRow() > 1 ? sh.getRange(2, 1, sh.getLastRow() - 1, 1).getValues().map(r => String(r[0])) : [];
     const head = prefix + ym + '-';
-    const n = ids.filter(x => x.indexOf(head) === 0).reduce((m, x) => Math.max(m, +x.slice(head.length) || 0), 0) + 1;   // 取最大號＋1，刪過列也不會撞號
+    const P = PropertiesService.getScriptProperties(), seqKey = 'seq:' + head;   // 記住這個月發過的最大號：整批刪掉也不會重複用到舊單號
+    const n = Math.max(ids.filter(x => x.indexOf(head) === 0).reduce((m, x) => Math.max(m, +x.slice(head.length) || 0), 0), +(P.getProperty(seqKey) || 0)) + 1;
     const id = head + String(n).padStart(3, '0');
+    P.setProperty(seqKey, String(n));
     const chain = chainFor(s);
     rec = {
       id: id, created: now.toISOString(), updated: now.toISOString(), status: chain.length ? '待主管審核' : '已核准', chain: chain, stage: 0,

@@ -370,7 +370,7 @@
           "id": "want",
           "label": "期望結果",
           "type": "textarea",
-          "required": true,
+          "required": false,
           "hint": "希望做到什麼？需要哪些欄位、流程、誰簽核、誰要看到？",
           "width": "full"
         },
