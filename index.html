@@ -536,14 +536,14 @@
     box.hidden = false;
   }
   function liffToken(){ try{ return window.liff && liff.isLoggedIn() ? (liff.getIDToken() || '') : ''; }catch(e){ return ''; } }
-  /* 從 LINE 打開：已綁定的人申請人直接寫好（不用選，留「幫別人填」）；跨部門的主管改問「這次是哪個部門的案子？」。
+  /* 從 LINE 打開：已綁定的人申請人一律是自己（不能改；要代填請用電腦版）；跨部門的主管改問「這次是哪個部門的案子？」。
      還沒綁定就帶入從 LINE 名字認出來的人（可以改）；已經填了（含草稿）就不動 */
   async function prefillMe(){
     const tok = liffToken(), fd = fieldByType('department'), fp = fieldByType('applicant');
     if(!tok || !fd || !fp || !depts().length || !api()) return;
     let j; try{ j = await (await fetch(api(), { method:'POST', body: JSON.stringify({ action:'whoami', idToken: tok }) })).json(); }catch(e){ return; }
     if(!j || !j.ok) return;
-    if(j.name){ if(!val(fp) || val(fp) === j.name) lockMe(j.name); return; }   // 草稿是幫別人填的就不鎖
+    if(j.name){ lockMe(j.name); return; }
     const who = j.guess, ds = deptsOf(who);
     if(!who || val(fp) || ds.length !== 1) return;  // 等的時候自己填了就不動
     $(fd.id).value = ds[0].name; syncOrg(who); save();
@@ -571,11 +571,9 @@
     if(!meLock){ if(box) box.remove(); return; }
     if(!box){ box = document.createElement('div'); box.id = 'meBox'; box.className = 'fld full me-box'; fdBox.parentNode.insertBefore(box, fdBox); }
     const multi = meLock.depts.length > 1;
-    box.innerHTML = '<span class="lbl">申請人</span><div class="me-who"><b>' + esc(meLock.who) + '</b>' + (multi ? '' : '<span>' + esc(meLock.dept) + '</span>') +
-      '<button type="button" class="ghost sm" id="meOther">幫別人填</button></div>' +
+    box.innerHTML = '<span class="lbl">申請人</span><div class="me-who"><b>' + esc(meLock.who) + '</b>' + (multi ? '' : '<span>' + esc(meLock.dept) + '</span>') + '</div>' +
       (multi ? '<span class="lbl me-q">這次是哪個部門的案子？</span><div class="choices" id="meDepts">' +
         meLock.depts.map(n => '<button type="button" class="sm' + (n === meLock.dept ? ' primary' : '') + '" data-d="' + esc(n) + '">' + esc(n) + '</button>').join('') + '</div>' : '');
-    $('meOther').onclick = () => { meLock = null; drawMe(); FX.initFormCraft && FX.initFormCraft(); };
     if($('meDepts')) $('meDepts').onclick = e => { const b = e.target.closest('[data-d]'); if(!b) return; meLock.dept = b.dataset.d; box.classList.remove('bad'); applyMe(); drawMe(); };
   }
 
