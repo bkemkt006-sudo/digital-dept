@@ -6,7 +6,8 @@
 function selfTest() {
   QUIET = true;
   const approver = USERS.find(u => u.role === 'approver'), executor = USERS.find(u => u.role === 'executor');
-  const made = [], fails = [];
+  const made = [], fails = [], P = PropertiesService.getScriptProperties(), seq0 = {};
+  Object.keys(P.getProperties()).forEach(k => { if (/^seq:/.test(k)) seq0[k] = P.getProperty(k); });
   const ok = (name, cond) => { if (!cond) fails.push(name); console.log((cond ? '✓ ' : '✗ ') + name); };
   const expectErr = (name, fn) => { let threw = false; try { fn(); } catch (e) { threw = true; } ok(name, threw); };
   const sub = t => submit({ prefix: 'DD', data: { summary: { dept: '自測', name: '自測', manager: '自測', type: '自測', pri: '一般', title: t, due: '' }, fields: [] } });
@@ -49,11 +50,27 @@ function selfTest() {
       ok('第一關核准後還在待審核', update({ name: dd.manager, role: 'reviewer' }, { id: c.id, op: 'approve', payload: {} }).item.stage === 1);
       ok('最後一關核准', update(approver, { id: c.id, op: 'approve', payload: {} }).item.status === '已核准');
     } else console.log('（組織圖沒有部門主管不是 ' + approver.name + ' 的部門，跳過多關審核）');
+    // 附件：拿上傳金鑰 → 存到雲端硬碟 → 內容對、沒有分享
+    const u = submit({ prefix: 'DD', data: { summary: { dept: '自測', name: '自測', manager: '自測', type: '自測', pri: '一般', title: '【自測】附件', due: '' }, fields: [], upload: 1 } });
+    made.push(u.id);
+    ok('附件：拿到上傳金鑰', !!u.upKey);
+    expectErr('附件：金鑰不對被擋', () => attach({ id: u.id, key: 'x', name: '自測.txt', data: Utilities.base64Encode('自測') }));
+    ok('附件：上傳', attach({ id: u.id, key: u.upKey, name: '自測.txt', type: 'text/plain', data: Utilities.base64Encode('自測附件') }).count === 1);
+    const f = DriveApp.getFileById(readAll().find(x => x.id === u.id).files[0].id);
+    ok('附件：雲端硬碟檔案內容正確', f.getBlob().getDataAsString() === '自測附件');
+    ok('附件：沒有分享（只有數位發展部打得開）', f.getSharingAccess() === DriveApp.Access.PRIVATE);
+    ok('附件：查進度只給數量', track({ id: u.id, name: '自測' }).item.files === 1);
   } catch (e) {
     fails.push('例外：' + (e.message || e));
   } finally {
     const sh = sheet();                                   // 只刪這次建立、申請人是「自測」的列
-    made.slice().reverse().forEach(id => { const r = findRow(sh, id); if (r && sh.getRange(r, 5).getValue() === '自測') sh.deleteRow(r); });
+    made.slice().reverse().forEach(id => {
+      const r = findRow(sh, id); if (!r || sh.getRange(r, 5).getValue() !== '自測') return;
+      try { const it = filesRoot().getFoldersByName(id); while (it.hasNext()) it.next().setTrashed(true); } catch (e) { }   // 附件資料夾丟垃圾桶
+      sh.deleteRow(r);
+    });
+    Object.keys(seq0).forEach(k => P.setProperty(k, seq0[k]));                         // 單號計數還原，不吃掉正式單號
+    Object.keys(P.getProperties()).forEach(k => { if (/^seq:/.test(k) && !(k in seq0)) P.deleteProperty(k); });
     QUIET = false;
   }
   ok('測試資料已刪除', made.every(id => !findRow(sheet(), id)));
