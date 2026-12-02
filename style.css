@@ -2625,7 +2625,7 @@ footer.site a { font-weight: 500; }
   background:
     linear-gradient(90deg, rgba(16, 22, 24, 0.94) 0%, rgba(16, 22, 24, 0.72) 42%, rgba(16, 22, 24, 0.16) 70%, rgba(16, 22, 24, 0.04) 100%),
     linear-gradient(180deg, rgba(16, 22, 24, 0.20) 0%, transparent 22%, transparent 78%, rgba(14, 20, 22, 0.52) 100%),
-    url("design/firefly-hero-plate.webp") right center / cover no-repeat;
+    url("design/firefly-hero-plate.webp?v=2") right center / cover no-repeat;
   will-change: transform;
   pointer-events: none;
   z-index: 0;
@@ -2659,7 +2659,7 @@ footer.site a { font-weight: 500; }
   :root[data-style="firefly"] .hero-plate {
     background:
       linear-gradient(180deg, rgba(16, 22, 24, 0.84) 0%, rgba(16, 22, 24, 0.62) 56%, rgba(16, 22, 24, 0.78) 100%),
-      url("design/firefly-hero-plate.webp") 76% center / cover no-repeat;
+      url("design/firefly-hero-plate.webp?v=2") 76% center / cover no-repeat;
   }
   :root[data-style="firefly"] .hero-stage {
     opacity: 0.36;
