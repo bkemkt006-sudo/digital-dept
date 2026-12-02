@@ -221,11 +221,12 @@ function helpMsg(v) {
   if (role) body.push({ type: 'box', layout: 'horizontal', backgroundColor: '#E6F2EE', cornerRadius: '4px', paddingTop: '4px', paddingBottom: '4px', paddingStart: '9px', paddingEnd: '9px',
     contents: [{ type: 'text', text: role + '・' + callName(me ? me.name : who), size: 'xs', weight: 'bold', color: '#125B4A' }] });
   const msgBtn = t => softBtn({ type: 'message', label: t, text: t });
+  const boss = !!role, bindBtn = softBtn({ type: 'uri', label: '綁定通知', uri: 'https://liff.line.me/' + LIFF_ID + '/bind.html' });   // 「待辦審核」只給主管、數位發展部（跟圖文選單一樣）
   body.push(row(softBtn({ type: 'uri', label: '填需求單', uri: 'https://liff.line.me/' + LIFF_ID }, '#1A7A65', '#FAF7F0'), msgBtn('查進度')));
-  body.push(row(msgBtn('待辦審核'), msgBtn('排程空檔')));
-  body.push(row(msgBtn('使用說明'), softBtn({ type: 'uri', label: '綁定通知', uri: 'https://liff.line.me/' + LIFF_ID + '/bind.html' })));
+  if (boss) { body.push(row(msgBtn('待辦審核'), msgBtn('排程空檔'))); body.push(row(msgBtn('使用說明'), bindBtn)); }
+  else { body.push(row(msgBtn('排程空檔'), msgBtn('使用說明'))); body.push(bindBtn); }
   body.push({ type: 'text', text: '傳單號可直接查；傳「綁定 姓名或外號」也能綁定', size: 'xs', color: MUTED, wrap: true, margin: 'sm' });
-  return { type: 'flex', altText: '選單：填需求單、查進度、待辦審核、排程空檔、使用說明、綁定通知', contents: { type: 'bubble', size: 'kilo', styles: { body: { backgroundColor: PAPER } },
+  return { type: 'flex', altText: '選單：填需求單、查進度、' + (boss ? '待辦審核、' : '') + '排程空檔、使用說明、綁定通知', contents: { type: 'bubble', size: 'kilo', styles: { body: { backgroundColor: PAPER } },
     hero: { type: 'image', url: DESIGN + 'line-flex-welcome.png', size: 'full', aspectRatio: '8:3', aspectMode: 'cover' },
     body: { type: 'box', layout: 'vertical', spacing: 'sm', paddingAll: '14px', contents: body } } };
 }
@@ -395,6 +396,63 @@ function orgNames() {
 }
 /* 組織圖上的主管（部門主管或例外第一關），綁定後就能審輪到自己的單 */
 function isSupervisor(n) { return !!n && orgData().some(d => d.manager === n || Object.values(d.bosses).indexOf(n) >= 0); }
+
+/* ---------- 圖文選單：主管版（六格，有「待辦審核」）給主管、數位發展部主管、數位發展部；同仁版（五格）是預設 ----------
+   用 Messaging API 建立，會蓋掉 LINE 官方帳號後台上傳的那張。換圖或改格子：改下面設定、圖推到 design/ 後，在編輯器執行 richMenuSetup。
+   綁定時自動換成主管版，解除綁定回到同仁版（不算訊息額度） */
+const RM_ACT = {
+  form: { type: 'uri', label: '填需求單', uri: 'https://liff.line.me/' + LIFF_ID },
+  mine: { type: 'message', label: '查進度', text: '查進度' },
+  bind: { type: 'uri', label: '綁定通知', uri: 'https://liff.line.me/' + LIFF_ID + '/bind.html' },
+  todo: { type: 'message', label: '待辦審核', text: '待辦' },
+  slot: { type: 'message', label: '排程空檔', text: '排程空檔' },
+  help: { type: 'message', label: '使用說明', text: '說明' }
+};
+// 格子：[動作, x, 第幾排(0 上／1 下), 寬]；圖 2500×1686，每排高 843
+const RICH_MENUS = {
+  boss: { image: 'richmenu.png', cells: [['form', 0, 0, 833], ['mine', 833, 0, 834], ['bind', 1667, 0, 833], ['todo', 0, 1, 833], ['slot', 833, 1, 834], ['help', 1667, 1, 833]] },
+  staff: { image: 'richmenu-staff.png', cells: [['form', 0, 0, 833], ['mine', 833, 0, 834], ['bind', 1667, 0, 833], ['slot', 0, 1, 1250], ['help', 1250, 1, 1250]] }
+};
+function bossMenu(n) { return !!n && (USERS.some(u => u.name === n) || isSupervisor(n)); }
+function richMenuBody(k) {
+  return { size: { width: 2500, height: 1686 }, selected: true, name: 'BKE-' + k, chatBarText: '開啟選單',
+    areas: RICH_MENUS[k].cells.map(c => ({ bounds: { x: c[1], y: c[2] * 843, width: c[3], height: 843 }, action: RM_ACT[c[0]] })) };
+}
+function lineReq(method, path, payload, host) {
+  const o = { method: method, muteHttpExceptions: true, headers: { Authorization: 'Bearer ' + lineToken() } };
+  if (payload !== undefined) { o.contentType = 'application/json'; o.payload = JSON.stringify(payload); }
+  const r = UrlFetchApp.fetch((host || LINE_API) + path, o), c = r.getResponseCode(), t = r.getContentText();
+  if (c < 200 || c >= 300) throw new Error('LINE ' + method + ' ' + path + ' ' + c + ' ' + String(t).slice(0, 300));
+  return t ? JSON.parse(t) : {};
+}
+/* 在編輯器執行：建立兩套選單、上傳圖、同仁版設為預設、已綁定的主管換成主管版，再刪掉舊的 */
+function richMenuSetup() {
+  const p = PropertiesService.getScriptProperties(), ids = {};
+  Object.keys(RICH_MENUS).forEach(k => {
+    const body = richMenuBody(k);
+    lineReq('post', 'richmenu/validate', body);
+    const id = lineReq('post', 'richmenu', body).richMenuId, img = RICH_MENUS[k].image;
+    const r = UrlFetchApp.fetch('https://api-data.line.me/v2/bot/richmenu/' + id + '/content', { method: 'post', muteHttpExceptions: true,
+      contentType: /\.jpe?g$/i.test(img) ? 'image/jpeg' : 'image/png', headers: { Authorization: 'Bearer ' + lineToken() }, payload: UrlFetchApp.fetch(DESIGN + img).getBlob() });
+    if (r.getResponseCode() !== 200) throw new Error('上傳 ' + img + ' 失敗：' + r.getResponseCode() + ' ' + r.getContentText().slice(0, 300));
+    ids[k] = id;
+    console.log('✓ 建立' + (k === 'boss' ? '主管版' : '同仁版') + ' ' + id);
+  });
+  lineReq('post', 'user/all/richmenu/' + ids.staff);
+  const bosses = bindRows().filter(b => bossMenu(b.name)).map(b => b.uid);
+  for (let i = 0; i < bosses.length; i += 500) lineReq('post', 'richmenu/bulk/link', { richMenuId: ids.boss, userIds: bosses.slice(i, i + 500) });
+  console.log('✓ 同仁版設為預設；主管版連到 ' + bosses.length + ' 個 LINE');
+  ['RM_BOSS', 'RM_STAFF'].forEach((key, i) => { const old = p.getProperty(key); if (old && old !== ids[i ? 'staff' : 'boss']) { try { lineReq('delete', 'richmenu/' + old); } catch (e) { console.error(e.message); } } });
+  p.setProperty('RM_BOSS', ids.boss); p.setProperty('RM_STAFF', ids.staff);
+  console.log('完成');
+}
+/* 綁定／解除時換選單：主管版只給主管、數位發展部主管、數位發展部；其他人用預設（同仁版）。還沒執行 richMenuSetup 就不動 */
+function menuFor(uid, name) {
+  const boss = PropertiesService.getScriptProperties().getProperty('RM_BOSS');
+  if (!boss || QUIET || !lineToken()) return;
+  try { if (bossMenu(name)) lineReq('post', 'user/' + uid + '/richmenu/' + boss); else lineReq('delete', 'user/' + uid + '/richmenu'); }
+  catch (e) { console.error('換選單 ' + (e.message || e)); }
+}
 /* 本名 → 稱呼（LINE 上盡量寫外號）：外號分頁裡第一個兩個字以上、沒有空白的外號；沒有就用名字（不含姓） */
 let CALLS = null;
 function callName(n) {
@@ -433,6 +491,7 @@ function bindPerson(uid, name, display) {
     if (mine) { if (mine.name === name) return { already: true }; throw new Error('這個 LINE 已綁定「' + mine.name + '」，要換人請先傳「解除綁定」'); }
     if (rows.filter(b => b.name === name).length >= MAX_DEVICES) throw new Error('「' + name + '」已綁滿 ' + MAX_DEVICES + ' 個 LINE，請先在其中一個傳「解除綁定」，或請數位發展部刪除');
     bindTab().appendRow([name, uid, display || '', Utilities.formatDate(new Date(), Session.getScriptTimeZone() || 'Asia/Taipei', 'yyyy/MM/dd HH:mm')]);
+    if (bossMenu(name)) menuFor(uid, name);              // 主管換成有「待辦審核」的選單
     return { added: true };
   } finally { lock.releaseLock(); }
 }
@@ -441,6 +500,7 @@ function unbindPerson(uid) {
   try {
     const sh = bindTab(), rows = bindRows().filter(b => b.uid === uid).reverse();
     rows.forEach(b => sh.deleteRow(b.row));
+    if (rows.some(b => bossMenu(b.name))) menuFor(uid, '');   // 回到同仁版
     return rows.length;
   } finally { lock.releaseLock(); }
 }

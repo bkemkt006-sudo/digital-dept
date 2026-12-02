@@ -22,6 +22,12 @@ LINE 官方帳號「BKE數位部小幫手」（@016owkco）聊天畫面底下的
 ## 2026-12-02 已換上
 - 下中格改成「排程空檔」（日曆加時鐘）的圖已換上 LINE 後台，這格的動作改成傳「排程空檔」。
 
+## 兩種選單（2026-12-02 起）
+- **主管版** `design/richmenu.png`：上面六格，給部門主管、數位發展部主管、數位發展部。
+- **同仁版** `design/richmenu-staff.png`：沒有「待辦審核」。上排同主管版（填需求單、查進度、綁定通知）；下排兩格各佔一半寬（0–1250、1250–2500）：左「排程空檔」、右「使用說明」。
+- 同仁版目前是 Claude 用主管版的格子拼的暫用圖。設計要重畫的話：2500×1686、1MB 以下、下排照上面兩格的位置，同樣放 `design/richmenu-staff.png` 推到 main。
+- 選單改用程式（Messaging API）管理，LINE 官方帳號後台上傳的那張不會再顯示。換任一張圖後要在 Apps Script 執行 `richMenuSetup` 才會生效。
+
 ## 交件
-- 圖放 `design/richmenu.png`，推到 main。
-- 按鈕動作由 Claude 在 LINE 後台設定，圖上不用處理。
+- 圖放 `design/richmenu.png`（主管版）、`design/richmenu-staff.png`（同仁版），推到 main。
+- 按鈕動作由 Claude 用程式設定（Line.gs 的 RICH_MENUS），圖上不用處理。
