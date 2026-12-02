@@ -256,12 +256,20 @@ function scheduleCard() {
   const s = schedule(), busy = {}, dow = d => { const p = d.split('-'); return new Date(Date.UTC(+p[0], +p[1] - 1, +p[2])).getUTCDay(); };
   (s.busy || []).forEach(d => { busy[d] = 1; });
   let mon = addDays(s.today, -((dow(s.today) + 6) % 7));
-  const cell = (t, bg, fg, bold) => ({ type: 'box', layout: 'vertical', flex: 1, cornerRadius: '4px', paddingTop: '5px', paddingBottom: '5px', backgroundColor: bg,
-    contents: [{ type: 'text', text: t, size: 'xxs', align: 'center', color: fg, weight: bold ? 'bold' : 'regular' }] });
+  const cell = (t, bg, fg, bold, line) => {
+    const b = { type: 'box', layout: 'vertical', flex: 1, cornerRadius: '4px', paddingTop: '5px', paddingBottom: '5px', backgroundColor: bg,
+      contents: [{ type: 'text', text: t, size: 'xxs', align: 'center', color: fg, weight: bold ? 'bold' : 'regular' }] };
+    if (line) { b.borderWidth = '1px'; b.borderColor = line; }
+    return b;
+  };
   const weeks = [{ type: 'box', layout: 'horizontal', spacing: 'xs', contents: ['一', '二', '三', '四', '五'].map(w => cell(w, PAPER, MUTED)) }];
+  // 綠＝最快可開始、米色（深）＝已排程、白底框線＝空檔、最快可開始之前的日子（含今天）淡掉；空檔和已排程要一眼分得出來
   for (let w = 0; w < 4; w++, mon = addDays(mon, 7)) weeks.push({ type: 'box', layout: 'horizontal', spacing: 'xs', contents: [0, 1, 2, 3, 4].map(i => {
-    const d = addDays(mon, i), first = d === s.earliest;
-    return cell(md(d), first ? '#1A7A65' : busy[d] ? '#E4D7BF' : '#F3EFE6', first ? '#FAF7F0' : d < s.today ? '#B8B1A5' : INK, first);
+    const d = addDays(mon, i);
+    if (d === s.earliest) return cell(md(d), '#1A7A65', '#FAF7F0', true);
+    if (busy[d]) return cell(md(d), '#D9C39A', INK, true);
+    if (d < s.earliest) return cell(md(d), PAPER, '#C9C2B6');
+    return cell(md(d), '#FFFFFF', INK, false, '#E2DACB');
   }) });
   const note = (s.lastEnd ? '目前排到 ' + md(s.lastEnd) : '目前沒有排程') + (s.queue ? '，前面還有 ' + s.queue + ' 張等審核或排程' : '');
   return { type: 'flex', altText: '排程空檔：最快可開始 ' + md(s.earliest) + '（' + weekday(s.earliest) + '）', contents: { type: 'bubble', size: 'mega',
@@ -272,7 +280,7 @@ function scheduleCard() {
       { type: 'text', text: md(s.earliest) + '（' + weekday(s.earliest) + '）', size: 'xl', weight: 'bold', color: '#125B4A' },
       { type: 'text', text: note, size: 'xs', color: '#5B554C', wrap: true, margin: 'sm' },
       { type: 'box', layout: 'vertical', spacing: 'xs', margin: 'md', contents: weeks },
-      { type: 'text', text: '綠色＝最快可開始，米色＝已排程', size: 'xxs', color: MUTED, margin: 'sm' }] },
+      { type: 'text', text: '綠色＝最快可開始，米色＝已排程，白色＝空檔', size: 'xxs', color: MUTED, margin: 'sm' }] },
     footer: { type: 'box', layout: 'vertical', paddingAll: '10px', contents: [softBtn({ type: 'uri', label: '填需求單', uri: 'https://liff.line.me/' + LIFF_ID }, '#1A7A65', '#FAF7F0')] } } };
 }
 
