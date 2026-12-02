@@ -23,12 +23,21 @@ function selfTest() {
     update(approver, { id: a.id, op: 'approve', payload: {} }, true);
     ok('只檢查不會寫入', st(a.id) === '待主管審核');
     ok('核准', update(approver, { id: a.id, op: 'approve', payload: {} }).item.status === '已核准');
-    expectErr('只有數位發展部能約面談', () => update(approver, { id: a.id, op: 'meet', payload: { at: '2026-12-04T14:00' } }));
-    ok('約面談', update(executor, { id: a.id, op: 'meet', payload: { at: '2026-12-04T14:00' } }).item.meet.at === '2026-12-04T14:00');
-    expectErr('別人不能回覆面談', () => update({ name: '自測別人', role: 'reviewer' }, { id: a.id, op: 'meetOk', payload: {} }));
-    ok('申請人回覆可以', update({ name: '自測', role: 'reviewer' }, { id: a.id, op: 'meetOk', payload: {} }).item.meet.ok === true);
-    ok('查進度看得到面談', track({ id: a.id, name: '自測' }).item.meet.ok === true);
-    ok('排程',update(executor, { id: a.id, op: 'plan', payload: { owner: executor.name, start: '2026-12-01', end: '2026-12-02' } }).item.status === '排程中');
+    const self = { name: '自測', role: 'reviewer' }, pick = at => update(self, { id: a.id, op: 'meet', payload: { at: at } });
+    let d0 = addDays(nowLocal().slice(0, 10), 1); while (!workday(d0)) d0 = addDays(d0, 1);
+    const d1 = addDays(d0, 6);
+    expectErr('排程前不能選面談', () => pick(d0 + 'T14:00'));
+    const planned = update(executor, { id: a.id, op: 'plan', payload: { owner: executor.name, start: d0, end: d1 } }).item;
+    ok('排程', planned.status === '排程中');
+    expectErr('別人不能選面談', () => update({ name: '自測別人', role: 'reviewer' }, { id: a.id, op: 'meet', payload: { at: d0 + 'T14:00' } }));
+    expectErr('排程期間外不能選', () => pick(addDays(d1, 7) + 'T14:00'));
+    expectErr('不是卡片上的時段不能選', () => pick(d0 + 'T13:00'));
+    let free = '';                                       // 正式資料可能已有別張單的面談，挑一個空的
+    meetDays(planned).some(d => MEET_SLOTS.some(t => { if ((meetsByDay(a.id)[d] || []).indexOf(t) < 0) { free = d + 'T' + t; return true; } return false; }));
+    ok('申請人在排程期間內選面談', !!free && pick(free).item.meet.at === free);
+    ok('查進度看得到面談', track({ id: a.id, name: '自測' }).item.meet.at === free);
+    ok('申請人說都不行', update(self, { id: a.id, op: 'meetNo', payload: {} }).item.meet.no === true);
+    ok('重新排程後請申請人重選', update(executor, { id: a.id, op: 'plan', payload: { owner: executor.name, start: d0, end: d1 } }).item.meet === null);
     ['進行中', '待驗收', '已結案'].forEach(s => ok('狀態 ' + s, update(executor, { id: a.id, op: 'status', payload: { status: s } }).item.status === s));
     ok('查進度看到結案', st(a.id) === '已結案');
     const b = sub('【自測】退回');

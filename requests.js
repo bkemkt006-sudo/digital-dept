@@ -26,7 +26,7 @@
   const fmtD = s => s ? String(s).replace(/-/g,'/') : '';
   const meetT = at => at ? at.slice(5,7) + '/' + at.slice(8,10) + '（' + '日一二三四五六'.charAt(new Date(at.slice(0,10) + 'T00:00:00').getDay()) + '）' + at.slice(11,16) : '';   // 面談：12/04（四）14:00
   const fsz = n => !n ? '' : n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
-  const meetS = m => m && m.at ? meetT(m.at) + (m.ok ? ' ✓' : m.ask ? '（要換時間）' : '（待回覆）') : '';
+  const meetS = m => m && m.at ? meetT(m.at) : m && m.no ? '排程期間都不行，待聯絡' : '';
   let CFG = null, ME = null, ITEMS = [], filter = '全部', q = '', dept = '', openId = null, timer = null, loading = false;
   const root = () => $('viewReq');
   const URL_ = () => ((CFG && CFG.backend) || {}).url || '';
@@ -171,7 +171,7 @@
       act = '<div class="act-box muted"><h4>等 ' + esc(reviewerOf(i) || '主管') + ' 審核</h4><p class="note" style="margin:0">全部主管核准後才能排程執行。</p></div>';
     } else if(ME.role === 'executor' && !back && i.status !== '已結案'){
       const mAt = (i.meet && i.meet.at) || '';
-      act = '<div class="act-box"><h4>面談</h4><p class="note" style="margin:0 0 10px">約好會在 LINE 通知申請人回覆「可以」或「換時間」。面談不占排程空檔。</p><div class="grid">' +
+      act = '<div class="act-box"><h4>面談</h4><p class="note" style="margin:0 0 10px">排程後申請人會在 LINE 選排程期間內的面談時間；這裡可以直接改（會通知申請人）。面談不占排程空檔。</p><div class="grid">' +
         '<div class="fld"><label class="lbl" for="mAt">面談時間</label><input type="datetime-local" id="mAt" step="300" value="' + esc(mAt) + '"></div></div>' +
         '<div class="actions"><button type="button" class="primary" data-op="meet">' + (mAt ? '改面談時間' : '約面談') + '</button>' + (mAt ? '<button type="button" class="ghost" data-op="meet" data-v="cancel">取消面談</button>' : '') + '</div>' +
         '<h4 style="margin-top:18px">排程</h4><div class="grid">' +
@@ -182,12 +182,13 @@
         '<div class="actions"><button type="button" class="primary" data-op="plan">' + (i.status === '已核准' ? '排入排程' : '更新排程') + '</button></div>' +
         (i.status !== '已核准' ? '<h4 style="margin-top:18px">進度</h4><div class="seg">' + ['排程中','進行中','待驗收','已結案'].map(x => '<button type="button" data-op="status" data-v="' + x + '" class="' + (x===i.status?'on ':'') + SKEY[x] + '">' + x + '</button>').join('') + '</div>' : '') + '</div>';
     }
+    const waitM = p.start && ['排程中', '進行中', '待驗收'].includes(i.status);   // 每張單都要面談
     $('drawer').innerHTML =
       '<div class="d-head"><span class="st ' + SKEY[i.status] + '">' + esc(stText(i)) + '</span><span class="mono">' + esc(i.id) + '</span><button type="button" class="sm ghost" id="dClose" aria-label="關閉">✕</button></div>' +
       '<h3 class="d-title">' + esc(s.title) + '</h3><div class="d-sub">' + esc(s.dept) + '・' + esc(s.name) + '・主管 ' + esc(s.manager) + '・送出 ' + esc(fmt(i.created)) + '</div>' +
       '<ol class="prog' + (back ? ' back' : '') + '">' + sp.labels.map((x, k) => '<li class="' + (k < sp.at ? 'done' : k === sp.at ? 'cur' : '') + '"><span></span>' + esc(k === sp.back ? '退回' : x) + '</li>').join('') + '</ol>' +
       (i.review ? '<div class="d-review ' + (i.review.result === '退回' ? 'bad' : '') + '"><b>' + esc(i.review.by) + ' ' + esc(i.review.result) + '</b>　' + esc(fmt(i.review.at)) + (i.review.note ? '<p>' + esc(i.review.note) + '</p>' : '') + '</div>' : '') +
-      (i.meet && i.meet.at ? '<div class="d-plan"><div><span>面談</span><b>' + esc(meetS(i.meet)) + '</b></div></div>' : '') +
+      (meetS(i.meet) || waitM ? '<div class="d-plan"><div><span>面談</span><b>' + esc(meetS(i.meet) || '待申請人在 LINE 選時間') + '</b></div></div>' : '') +
       (p.start || p.owner ? '<div class="d-plan"><div><span>負責人</span><b>' + esc(p.owner) + '</b></div><div><span>評估工時</span><b>' + esc(p.hours || '—') + '</b></div><div><span>排程</span><b>' + esc(fmtD(p.start) || '?') + '～' + esc(fmtD(p.end) || '?') + '</b></div></div>' : '') +
       ((i.files || []).length ? '<h4>附件 ' + i.files.length + ' 個</h4>' + (ME.role === 'executor'   // 檔案在數位發展部的雲端硬碟，沒有分享
         ? '<ul class="d-files" style="margin:0 0 14px;padding-left:18px">' + i.files.map(f => '<li><a href="' + esc(f.url) + '" target="_blank" rel="noopener">' + esc(f.name) + '</a> <span class="note">' + esc(fsz(f.size)) + '</span></li>').join('') + '</ul>' +

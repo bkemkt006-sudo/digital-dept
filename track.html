@@ -26,6 +26,12 @@
 .sched .sl i.busy { background: #D9C39A; box-shadow: none; }
 .sched .sl i.first { background: #16A34A; box-shadow: none; }
 .d-files { margin: 0 0 14px; padding-left: 18px; }
+.d-others { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 0 0 14px; font-size: 13px; }
+.d-others span { color: var(--muted); }
+.d-others button { font-size: 12.5px; padding: 5px 10px; }
+#rjPick { display: flex; flex-wrap: wrap; gap: 6px; }
+#rjPick button { border: 1px solid var(--line-strong); background: var(--surface); border-radius: 999px; padding: 6px 12px; }
+#rjPick button:hover { border-color: var(--danger); color: var(--danger); }
 </style>
 </head>
 <body>
@@ -71,9 +77,11 @@
   function view(i){
     const sp = stepsOf(i), back = i.status === '退回', p = i.plan || {}, line = ((C.backend || {}).lineId || '').trim();
     const nick = n => (i.call || {})[n] || n, who = i.status === '待主管審核' && Array.isArray(i.chain) ? i.chain[+i.stage || 0] : '';
-    const m = i.status !== '已結案' && i.meet, mt = m ? meetT(m.at) + (m.ok ? ' ✓' : m.ask ? '（要換時間）' : '（待回覆）') : '';
+    const m = i.status !== '已結案' && i.meet || {}, waitM = p.start && ['排程中', '進行中', '待驗收'].includes(i.status);   // 每張單都要面談：排程後申請人在 LINE 選時間
+    const mt = m.at ? meetT(m.at) : m.no ? '排程期間都不行，待聯絡' : waitM ? '待申請人在 LINE 選時間' : '';
     $('res').innerHTML =
       '<div class="d-head"><span class="st ' + (SKEY[i.status] || '') + '">' + esc(who ? '待 ' + nick(who) + ' 審核' : i.status) + '</span><span class="mono">' + esc(i.id) + '</span></div>' +
+      (i.others ? '<div class="d-others"><span>其他在跑的單</span>' + i.others.filter(o => o.id !== i.id).map(o => '<button type="button" class="sm ghost" data-other="' + esc(o.id) + '">' + esc(o.id + ' ' + o.title) + '</button>').join('') + '</div>' : '') +
       '<h3 class="d-title">' + esc(i.title) + '</h3><div class="d-sub">' + esc(i.dept) + '・' + esc(nick(i.name)) + (i.pri ? '・' + esc(i.pri) : '') + '・送出 ' + esc(fmt(i.created)) + '</div>' +
       '<ol class="prog' + (back ? ' back' : '') + '">' + sp.labels.map((x, k) => '<li class="' + (k < sp.at ? 'done' : k === sp.at ? 'cur' : '') + '"><span></span>' + esc(k === sp.back ? '退回' : x) + '</li>').join('') + '</ol>' +
       (back && i.review && i.review.note ? '<div class="d-review bad"><b>退回原因</b><p>' + esc(i.review.note) + '</p></div>' : '') +
@@ -86,6 +94,7 @@
     if($('lineBind')) $('lineBind').onclick = () => window.open('https://line.me/R/oaMessage/' + encodeURIComponent(line) + '/?' + encodeURIComponent('綁定 ' + i.name), '_blank', 'noopener');
     $('q').hidden = !!i.fields;                       // 從 LINE 打開的詳細頁：不用再顯示查詢框
     if(i.canReview) bindReview(i);
+    $('res').querySelectorAll('[data-other]').forEach(b => b.onclick = () => { $('qid').value = b.dataset.other; $('q').requestSubmit(); });
     $('res').hidden = false; FX.reveal($('res'));
   }
 
@@ -148,7 +157,7 @@
   $('q').addEventListener('submit', async e => {
     e.preventDefault();
     const id = $('qid').value.trim(), name = $('qname').value.trim(), b = $('go'), url = ((C.backend || {}).url || '').trim();
-    if(!id || (!name && !liffTok)) return;
+    if(!liffTok && (!id || !name)) return;          // 從 LINE 打開不用單號、姓名（後端用 LINE 身分自動找）
     if(!url){ $('err').textContent = '系統尚未接上，請聯絡數位發展部'; $('err').hidden = false; return; }
     const my = ++seq;
     b.disabled = true; b.classList.add('loading'); b.textContent = '查詢中…'; $('err').hidden = true;
@@ -157,7 +166,8 @@
       const j = await (await fetch(url, { method:'POST', body: JSON.stringify({ action:'track', id, name, idToken: liffTok || undefined }), signal: ctl.signal })).json();
       if(my !== seq) return;                       // 已經有更新的查詢，丟掉這次結果
       if(!j.ok) throw new Error(j.error || '查詢失敗');
-      if(name) try{ localStorage.setItem('dd-name', name); }catch(_){}
+      $('qid').value = j.item.id; if(!name || liffTok) $('qname').value = j.item.name || name;   // 自動帶回單號、姓名，下次打開直接查
+      try{ localStorage.setItem('dd-last-id', j.item.id); if(!liffTok) localStorage.setItem('dd-name', $('qname').value); }catch(_){}
       view(j.item);
     }catch(err){ if(my !== seq) return; $('res').hidden = true; $('err').textContent = err.name === 'AbortError' ? '連線逾時，請再試一次' : err.message; $('err').hidden = false; }
     finally{ clearTimeout(t); if(my === seq){ b.disabled = false; b.classList.remove('loading'); b.textContent = '查詢'; } }
@@ -170,7 +180,7 @@
     if(m.org) $('org').textContent = m.org;
     FX.updateThemeBtns && FX.updateThemeBtns();
     const qs = new URLSearchParams(location.search);
-    $('qid').value = qs.get('id') || '';
+    try{ $('qid').value = qs.get('id') || localStorage.getItem('dd-last-id') || ''; }catch(_){ $('qid').value = qs.get('id') || ''; }
     try{ $('qname').value = localStorage.getItem('dd-name') || ''; }catch(_){}
     FX.enhanceAll && FX.enhanceAll(); FX.reveal();
     const byName = () => { if($('qid').value && $('qname').value) $('q').requestSubmit(); };
@@ -182,8 +192,9 @@
       const go = () => liff.init({ liffId: lid }).then(() => {
         liffTok = liff.isLoggedIn() ? (liff.getIDToken() || '') : '';
         if(!liffTok) return byName();
-        $('qname').required = false;
-        if($('qid').value) $('q').requestSubmit();
+        $('qname').required = false; $('qid').required = false;
+        if(!qs.get('id')) $('qid').value = '';          // 從 LINE 打開沒帶單號：用 LINE 身分找最新一張
+        $('q').requestSubmit();
       }).catch(byName);
       if(window.liff) go(); else { const s = document.createElement('script'); s.src = 'https://static.line-scdn.net/liff/edge/2/sdk.js'; s.onload = go; s.onerror = byName; document.head.appendChild(s); }
     } else byName();

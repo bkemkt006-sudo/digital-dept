@@ -489,7 +489,7 @@
   /* ---------- 草稿 ---------- */
   function save(){ try{ localStorage.setItem(DRAFT, JSON.stringify(collect())); }catch(e){} }
   function load(){
-    let o; try{ o = JSON.parse(localStorage.getItem(DRAFT) || 'null'); }catch(e){}
+    let o; try{ o = JSON.parse(localStorage.getItem(DRAFT) || 'null') || JSON.parse(localStorage.getItem('dd-me') || 'null'); }catch(e){}   // 沒草稿就帶上次送出的部門、姓名、主管
     if(!o) return;
     FIELDS.forEach(f => {
       const v = o[f.id]; if(v == null || f.type === 'files') return;   // 附件不存草稿
@@ -582,7 +582,8 @@
       try{ const j = await send(o); lastNo = j.id; lastName = summary(o).name; bound = !!j.bound; upKey = j.upKey || ''; }
       catch(err){ toast('送出失敗：' + (err.name === 'AbortError' ? '連線逾時' : err.message) + '，請再按一次送出'); return; }
       finally{ sb.disabled = false; sb.classList.remove('loading'); sb.textContent = '送出申請'; }
-      try{ localStorage.removeItem(DRAFT); localStorage.setItem('dd-name', summary(o).name); }catch(_){}
+      try{ localStorage.removeItem(DRAFT); localStorage.setItem('dd-name', summary(o).name); localStorage.setItem('dd-last-id', lastNo);
+        const me = {}; ['department', 'applicant', 'manager'].forEach(t => { const f = fieldByType(t); if(f) me[f.id] = o[f.id]; }); localStorage.setItem('dd-me', JSON.stringify(me)); }catch(_){}
       const lb = $('lineBind'); if(lb){ lb.disabled = bound; lb.textContent = bound ? '已開啟 LINE 通知' : '綁定 LINE'; }
       $('tdate').textContent = today();
       buildSheet(o);
