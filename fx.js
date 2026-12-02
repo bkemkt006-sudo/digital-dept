@@ -423,7 +423,7 @@
     if(!hero) return;
 
     const isFF = (style || document.documentElement.getAttribute('data-style') || 'firefly') === 'firefly';
-    let plate = null, shaderCv = null, glShader = null, scrollRail = null, scrollBar = null;
+    let plate = null, shaderCv = null, glShader = null, scrollRail = null, scrollBar = null, ambField = null, ambOrbs = null, teleDock = null;
 
     if(isFF){
       plate = document.createElement('div');
@@ -437,12 +437,26 @@
       hero.insertBefore(shaderCv, plate.nextSibling);
       glShader = createFireflyWebGL(shaderCv);
 
+      ambField = document.createElement('div');
+      ambField.className = 'ff-ambient-field';
+      ambField.setAttribute('aria-hidden', 'true');
+      ambField.innerHTML = '<i class="orb-a"></i><i class="orb-b"></i><i class="orb-c"></i>';
+      document.body.insertBefore(ambField, document.body.firstChild);
+      ambOrbs = [...ambField.children];
+
       scrollRail = document.createElement('div');
       scrollRail.className = 'ff-scroll-rail';
       scrollRail.setAttribute('aria-hidden', 'true');
       scrollBar = document.createElement('i');
       scrollRail.appendChild(scrollBar);
       document.body.appendChild(scrollRail);
+
+      teleDock = document.createElement('div');
+      teleDock.className = 'ff-tele';
+      teleDock.setAttribute('aria-live', 'polite');
+      teleDock.hidden = true;
+      teleDock.innerHTML = '<span class="ff-tele-dot"></span><span class="ff-tele-lbl">填報進度</span><b class="ff-tele-num mono">0 / 0</b>';
+      document.body.appendChild(teleDock);
     }
 
     let raf = 0, alive = true, visible = true;
@@ -462,7 +476,7 @@
     hero.addEventListener('pointermove', onMove, {passive:true});
     hero.addEventListener('pointerleave', onLeave, {passive:true});
 
-    /* 流螢專屬：卡片與步驟模組滑鼠追蹤光澤邊框（釉瓷／霧面玻璃反光） */
+    /* 流螢專屬：卡片與步驟模組滑鼠追蹤光澤邊框 ＋ 3D 鍛金防偽收據卡傾角反光 */
     let cardRaf = 0, lastPtr = null;
     const onDocMove = e => {
       if(!isFF || e.pointerType !== 'mouse') return;
@@ -482,17 +496,134 @@
             el.removeAttribute('data-lit');
           }
         }
+        const tk = document.querySelector('.ticket');
+        if(tk && tk.offsetParent){
+          const r = tk.getBoundingClientRect();
+          if(ev.clientX >= r.left && ev.clientX <= r.right && ev.clientY >= r.top && ev.clientY <= r.bottom){
+            const nx = (ev.clientX - r.left) / Math.max(1, r.width);
+            const ny = (ev.clientY - r.top) / Math.max(1, r.height);
+            tk.style.setProperty('--tx', (nx * 100).toFixed(1) + '%');
+            tk.style.setProperty('--ty', (ny * 100).toFixed(1) + '%');
+            tk.style.transform = 'perspective(820px) rotateY(' + ((nx - 0.5) * 7.5).toFixed(2) + 'deg) rotateX(' + ((0.5 - ny) * 6.5).toFixed(2) + 'deg)';
+            tk.setAttribute('data-holo', '1');
+          } else if(tk.hasAttribute('data-holo')){
+            tk.removeAttribute('data-holo');
+            tk.style.transform = '';
+          }
+        }
       });
     };
+
+    /* 流螢專屬：點選選項卡時從指尖／游標處擴散青金光學波紋 */
+    const onChoiceDown = e => {
+      if(!isFF) return;
+      const ch = e.target.closest && e.target.closest('.choice');
+      if(!ch) return;
+      const r = ch.getBoundingClientRect();
+      const sp = document.createElement('span');
+      sp.className = 'ff-ripple';
+      const sz = Math.max(r.width, r.height) * 1.15;
+      sp.style.width = sp.style.height = sz + 'px';
+      sp.style.left = (e.clientX - r.left - sz / 2) + 'px';
+      sp.style.top = (e.clientY - r.top - sz / 2) + 'px';
+      ch.appendChild(sp);
+      sp.addEventListener('animationend', () => sp.remove(), {once:true});
+      setTimeout(() => sp.remove(), 650);
+    };
+
+    /* 捲動連動：深景光團視差（讓深色毛玻璃折射流動光影）＋ 頂部進度條與浮動進度膠囊 */
+    let hasFormProgress = false;
     const onScroll = () => {
-      if(!scrollBar) return;
       const max = Math.max(1, document.documentElement.scrollHeight - innerHeight);
-      scrollBar.style.transform = 'scaleX(' + Math.max(0, Math.min(1, scrollY / max)).toFixed(4) + ')';
+      const p = Math.max(0, Math.min(1, scrollY / max));
+      if(scrollBar && !hasFormProgress){
+        scrollBar.style.transform = 'scaleX(' + p.toFixed(4) + ')';
+      }
+      if(ambOrbs && innerWidth > 720){
+        ambOrbs[0].style.transform = 'translate3d(' + (Math.sin(p * 3.1) * 34).toFixed(1) + 'px,' + (-p * 110).toFixed(1) + 'px,0)';
+        ambOrbs[1].style.transform = 'translate3d(' + (-Math.sin(p * 2.6) * 42).toFixed(1) + 'px,' + (p * 95).toFixed(1) + 'px,0)';
+        ambOrbs[2].style.transform = 'translate3d(' + (Math.cos(p * 2.2) * 28).toFixed(1) + 'px,' + (-p * 70).toFixed(1) + 'px,0)';
+      }
+      if(teleDock && hasFormProgress){
+        const formEl = document.getElementById('form');
+        const show = !!formEl && !formEl.hidden && scrollY > 220;
+        teleDock.hidden = !show;
+      }
     };
     if(isFF){
       document.addEventListener('pointermove', onDocMove, {passive:true});
+      document.addEventListener('pointerdown', onChoiceDown, {passive:true});
       window.addEventListener('scroll', onScroll, {passive:true});
       onScroll();
+    }
+
+    /* 資料驅動：即時計算必填完成度與章節點亮狀態（完全跟著 form.json DOM 走） */
+    function isFldFilled(fld){
+      const choices = fld.querySelector('.choices');
+      if(choices) return !!choices.querySelector('input:checked');
+      const conf = fld.querySelector('.confirm input[type="checkbox"]');
+      if(conf) return conf.checked;
+      const sel = fld.querySelector('select');
+      if(sel){
+        if(!sel.value) return false;
+        const other = fld.querySelector('input[id$="-other"]');
+        if(other && !other.hidden) return other.value.trim().length > 0;
+        return true;
+      }
+      const inp = fld.querySelector('input, textarea');
+      return inp ? inp.value.trim().length > 0 : false;
+    }
+
+    let formObs = null, formBound = null;
+    function syncFormProgress(){
+      if(!isFF) return;
+      const form = document.getElementById('form');
+      if(!form) return;
+      const secs = [...form.querySelectorAll(':scope > section')];
+      let total = 0, done = 0;
+      secs.forEach(sec => {
+        const reqFlds = [...sec.querySelectorAll('.fld')].filter(f => f.querySelector('.req'));
+        let sTot = 0, sDone = 0;
+        reqFlds.forEach(fld => {
+          sTot++; total++;
+          const ok = isFldFilled(fld);
+          fld.classList.toggle('is-filled', ok);
+          if(ok){ sDone++; done++; }
+        });
+        const complete = sTot > 0 && sDone === sTot;
+        const wasDone = sec.getAttribute('data-sec-done') === '1';
+        sec.setAttribute('data-sec-done', complete ? '1' : '0');
+        if(complete && !wasDone){
+          const idx = sec.querySelector('.sec-h .idx');
+          if(idx){ idx.classList.remove('ignite'); void idx.offsetWidth; idx.classList.add('ignite'); }
+        }
+      });
+      hasFormProgress = total > 0;
+      if(hasFormProgress && scrollBar){
+        scrollBar.style.transform = 'scaleX(' + (done / total).toFixed(4) + ')';
+        scrollRail.classList.toggle('is-ready', done === total);
+      }
+      if(teleDock && hasFormProgress){
+        teleDock.classList.toggle('is-ready', done === total);
+        teleDock.querySelector('.ff-tele-lbl').textContent = done === total ? '表單已就緒' : '必填進度';
+        teleDock.querySelector('.ff-tele-num').textContent = done + ' / ' + total;
+        const show = !form.hidden && scrollY > 220;
+        teleDock.hidden = !show;
+      }
+    }
+
+    const onFormChange = () => requestAnimationFrame(syncFormProgress);
+    function bindFormProgress(){
+      if(!isFF) return;
+      const form = document.getElementById('form');
+      if(!form || form === formBound) return;
+      formBound = form;
+      form.addEventListener('input', onFormChange, {passive:true});
+      form.addEventListener('change', onFormChange, {passive:true});
+      form.addEventListener('reset', () => setTimeout(syncFormProgress, 30));
+      formObs = new MutationObserver(() => requestAnimationFrame(syncFormProgress));
+      formObs.observe(form, {attributes:true, attributeFilter:['hidden'], childList:true, subtree:false});
+      syncFormProgress();
     }
 
     // 環境微光粒子設定（流螢採三層景深散景螢光，其餘風格維持原配置）
@@ -596,6 +727,10 @@
     }
     raf = requestAnimationFrame(tick);
 
+    /* 提供外部在表單渲染／載入草稿／LIFF 帶入後同步呼叫 */
+    FX._syncForm = () => { bindFormProgress(); syncFormProgress(); };
+    if(isFF) setTimeout(FX._syncForm, 60);
+
     heroCleanup = () => {
       alive = false; cancelAnimationFrame(raf);
       if(cardRaf) cancelAnimationFrame(cardRaf);
@@ -604,15 +739,26 @@
       window.removeEventListener('resize', resize);
       if(isFF){
         document.removeEventListener('pointermove', onDocMove);
+        document.removeEventListener('pointerdown', onChoiceDown);
         window.removeEventListener('scroll', onScroll);
       }
+      if(formBound){
+        formBound.removeEventListener('input', onFormChange);
+        formBound.removeEventListener('change', onFormChange);
+      }
+      if(formObs) formObs.disconnect();
       if(heroIO) heroIO.disconnect();
       if(glShader) glShader.destroy();
       if(plate) plate.remove();
       if(shaderCv) shaderCv.remove();
+      if(ambField) ambField.remove();
       if(scrollRail) scrollRail.remove();
+      if(teleDock) teleDock.remove();
+      FX._syncForm = null;
     };
   }
 
-  window.FX = {enhanceAll, reveal, burst, burstAt, scramble, shake, updateThemeBtns, toggleTheme, applyStyle, initHeroStage};
+  function initFormCraft(){ FX._syncForm && FX._syncForm(); }
+
+  window.FX = {enhanceAll, reveal, burst, burstAt, scramble, shake, updateThemeBtns, toggleTheme, applyStyle, initHeroStage, initFormCraft};
 })();

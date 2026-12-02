@@ -602,6 +602,7 @@
     if(!meLock) return;
     $(fieldByType('department').id).value = meLock.dept; syncOrg(meLock.dept ? meLock.who : ''); save();
     const fm = fieldByType('manager'); if(fm && $(fm.id).value) $(fm.id).classList.remove('bad');   // 主管欄自動帶好了，拿掉送出時的紅框
+    FX.initFormCraft && FX.initFormCraft();
   }
   function drawMe(){
     const fdBox = $(fieldByType('department').id).closest('.fld'), fpBox = $(fieldByType('applicant').id).closest('.fld');
@@ -614,7 +615,7 @@
       '<button type="button" class="ghost sm" id="meOther">幫別人填</button></div>' +
       (multi ? '<span class="lbl me-q">這次是哪個部門的案子？</span><div class="choices" id="meDepts">' +
         meLock.depts.map(n => '<button type="button" class="sm' + (n === meLock.dept ? ' primary' : '') + '" data-d="' + esc(n) + '">' + esc(n) + '</button>').join('') + '</div>' : '');
-    $('meOther').onclick = () => { meLock = null; drawMe(); };
+    $('meOther').onclick = () => { meLock = null; drawMe(); FX.initFormCraft && FX.initFormCraft(); };
     if($('meDepts')) $('meDepts').onclick = e => { const b = e.target.closest('[data-d]'); if(!b) return; meLock.dept = b.dataset.d; box.classList.remove('bad'); applyMe(); drawMe(); };
   }
 
@@ -629,7 +630,7 @@
     C = cfg; FIELDS = (C.sections||[]).flatMap(s => s.fields || []);
     renderHero();
     $('app').innerHTML = renderInfo() + renderForm();
-    bind(); syncOrg(''); load(); buildSheet(null); FX.enhanceAll(); FX.reveal();
+    bind(); syncOrg(''); load(); buildSheet(null); FX.enhanceAll(); FX.reveal(); FX.initFormCraft && FX.initFormCraft();
     initLiff(); loadSchedule();
   }).catch(err => {
     $('app').innerHTML = '<div class="card">表單載入失敗，請重新整理頁面；仍無法開啟請聯絡數位發展部。<div class="hint">' + esc(err.message) + '</div></div>';
