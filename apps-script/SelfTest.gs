@@ -55,7 +55,7 @@ function selfTest() {
     made.push(u.id);
     ok('附件：拿到上傳金鑰', !!u.upKey);
     expectErr('附件：金鑰不對被擋', () => attach({ id: u.id, key: 'x', name: '自測.txt', data: Utilities.base64Encode('自測') }));
-    ok('附件：上傳', attach({ id: u.id, key: u.upKey, name: '自測.txt', type: 'text/plain', data: Utilities.base64Encode('自測附件') }).count === 1);
+    ok('附件：上傳', attach({ id: u.id, key: u.upKey, name: '自測.txt', type: 'text/plain', data: Utilities.base64Encode('自測附件', Utilities.Charset.UTF_8) }).count === 1);
     const f = DriveApp.getFileById(readAll().find(x => x.id === u.id).files[0].id);
     ok('附件：雲端硬碟檔案內容正確', f.getBlob().getDataAsString() === '自測附件');
     ok('附件：沒有分享（只有數位發展部打得開）', f.getSharingAccess() === DriveApp.Access.PRIVATE);
