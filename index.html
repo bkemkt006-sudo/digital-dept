@@ -62,108 +62,46 @@
   const deptOf = name => depts().find(d => d.name === name);
 
   /* ---------- 畫面：三套 3D 精渲染動態角色意象紋章 ---------- */
+  /* 流螢・極致實體渲染：懸浮於真實雕塑攝影前景的 3D 拉絲古銅星盤與青玉光稜刻度環 */
   const EMBLEM_FIREFLY =
     '<svg class="hero-emblem em-ff" viewBox="0 0 360 280" fill="none" aria-hidden="true">' +
       '<defs>' +
-        '<filter id="ffShadow" x="-25%" y="-25%" width="150%" height="150%">' +
-          '<feDropShadow dx="0" dy="10" stdDeviation="10" flood-color="#040B0C" flood-opacity="0.62"/>' +
-        '</filter>' +
         '<filter id="ffGlow" x="-40%" y="-40%" width="180%" height="180%">' +
-          '<feGaussianBlur stdDeviation="7" result="b"/>' +
+          '<feGaussianBlur stdDeviation="4.5" result="b"/>' +
           '<feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>' +
         '</filter>' +
-        '<radialGradient id="ffAura" cx="195" cy="138" r="118" gradientUnits="userSpaceOnUse">' +
-          '<stop offset="0%" stop-color="#66E6C4" stop-opacity="0.34"/>' +
-          '<stop offset="48%" stop-color="#2BB694" stop-opacity="0.12"/>' +
-          '<stop offset="82%" stop-color="#E66D42" stop-opacity="0.06"/>' +
-          '<stop offset="100%" stop-color="#131B1E" stop-opacity="0"/>' +
-        '</radialGradient>' +
-        /* 薩姆瓷白裝甲金屬斜面材質 */
-        '<linearGradient id="ffCeramic" x1="88" y1="86" x2="178" y2="216" gradientUnits="userSpaceOnUse">' +
-          '<stop offset="0%" stop-color="#F7F4EC"/>' +
-          '<stop offset="42%" stop-color="#C8D3D0"/>' +
-          '<stop offset="78%" stop-color="#657A7B"/>' +
-          '<stop offset="100%" stop-color="#2A3A3D"/>' +
+        '<linearGradient id="ffBrass" x1="90" y1="54" x2="294" y2="234" gradientUnits="userSpaceOnUse">' +
+          '<stop offset="0%" stop-color="#FFF2CC" stop-opacity="0.92"/>' +
+          '<stop offset="42%" stop-color="#DFB371" stop-opacity="0.72"/>' +
+          '<stop offset="78%" stop-color="#8F672D" stop-opacity="0.45"/>' +
+          '<stop offset="100%" stop-color="#FFE4A8" stop-opacity="0.82"/>' +
         '</linearGradient>' +
-        '<linearGradient id="ffArmorDark" x1="92" y1="104" x2="152" y2="216" gradientUnits="userSpaceOnUse">' +
-          '<stop offset="0%" stop-color="#485B5E"/>' +
-          '<stop offset="55%" stop-color="#233033"/>' +
-          '<stop offset="100%" stop-color="#11181A"/>' +
-        '</linearGradient>' +
-        /* 流螢光翼半透明琉璃漸層 */
-        '<linearGradient id="ffBlade1" x1="138" y1="168" x2="334" y2="24" gradientUnits="userSpaceOnUse">' +
-          '<stop offset="0%" stop-color="#66E6C4" stop-opacity="0.72"/>' +
-          '<stop offset="38%" stop-color="#2EA88B" stop-opacity="0.44"/>' +
-          '<stop offset="76%" stop-color="#DFB371" stop-opacity="0.28"/>' +
-          '<stop offset="100%" stop-color="#9BF5DC" stop-opacity="0.08"/>' +
-        '</linearGradient>' +
-        '<linearGradient id="ffBlade2" x1="152" y1="186" x2="342" y2="92" gradientUnits="userSpaceOnUse">' +
-          '<stop offset="0%" stop-color="#DFB371" stop-opacity="0.62"/>' +
-          '<stop offset="45%" stop-color="#4BD6B3" stop-opacity="0.38"/>' +
-          '<stop offset="100%" stop-color="#E66D42" stop-opacity="0.22"/>' +
-        '</linearGradient>' +
-        '<linearGradient id="ffBlade3" x1="168" y1="202" x2="322" y2="176" gradientUnits="userSpaceOnUse">' +
-          '<stop offset="0%" stop-color="#E66D42" stop-opacity="0.58"/>' +
-          '<stop offset="55%" stop-color="#DFB371" stop-opacity="0.32"/>' +
-          '<stop offset="100%" stop-color="#66E6C4" stop-opacity="0.12"/>' +
-        '</linearGradient>' +
-        '<linearGradient id="ffGold" x1="120" y1="80" x2="240" y2="200" gradientUnits="userSpaceOnUse">' +
-          '<stop offset="0%" stop-color="#FFF0C2"/>' +
-          '<stop offset="48%" stop-color="#DFB371"/>' +
-          '<stop offset="100%" stop-color="#8A6128"/>' +
-        '</linearGradient>' +
-        /* 中心螢光寶石切面 */
-        '<linearGradient id="ffGemL" x1="138" y1="122" x2="156" y2="180" gradientUnits="userSpaceOnUse">' +
-          '<stop offset="0%" stop-color="#D8FFF4"/>' +
-          '<stop offset="48%" stop-color="#58E6C0"/>' +
-          '<stop offset="100%" stop-color="#146352"/>' +
-        '</linearGradient>' +
-        '<linearGradient id="ffGemR" x1="156" y1="122" x2="176" y2="180" gradientUnits="userSpaceOnUse">' +
-          '<stop offset="0%" stop-color="#98F7DF"/>' +
-          '<stop offset="52%" stop-color="#1F8A70"/>' +
-          '<stop offset="100%" stop-color="#0D362E"/>' +
+        '<linearGradient id="ffJadeArc" x1="112" y1="68" x2="278" y2="220" gradientUnits="userSpaceOnUse">' +
+          '<stop offset="0%" stop-color="#9CF9E1" stop-opacity="0.88"/>' +
+          '<stop offset="50%" stop-color="#4BD6B3" stop-opacity="0.42"/>' +
+          '<stop offset="100%" stop-color="#DFB371" stop-opacity="0.22"/>' +
         '</linearGradient>' +
       '</defs>' +
-      /* 底層體積光暈 */
-      '<circle cx="196" cy="144" r="118" fill="url(#ffAura)" class="em-pulse"/>' +
-      /* 精密鍛金星盤陀螺儀外環（緩慢自轉） */
-      '<g class="em-spin" style="transform-origin:156px 152px">' +
-        '<circle cx="156" cy="152" r="96" stroke="url(#ffGold)" stroke-opacity="0.32" stroke-width="1" stroke-dasharray="22 8 3 8"/>' +
-        '<circle cx="156" cy="152" r="84" stroke="#66E6C4" stroke-opacity="0.22" stroke-width="0.75" stroke-dasharray="2 7"/>' +
+      /* 外圈精密古銅星盤刻度（慢速順旋） */
+      '<g class="em-spin" style="transform-origin:196px 142px">' +
+        '<circle cx="196" cy="142" r="108" stroke="url(#ffBrass)" stroke-opacity="0.42" stroke-width="1" stroke-dasharray="38 14 4 14"/>' +
+        '<circle cx="196" cy="142" r="98" stroke="#66E6C4" stroke-opacity="0.26" stroke-width="0.75" stroke-dasharray="2 10"/>' +
+        '<line x1="196" y1="26" x2="196" y2="38" stroke="#FFE4A8" stroke-opacity="0.85" stroke-width="1.3"/>' +
+        '<line x1="196" y1="246" x2="196" y2="258" stroke="#FFE4A8" stroke-opacity="0.65" stroke-width="1.3"/>' +
+        '<line x1="80" y1="142" x2="92" y2="142" stroke="#66E6C4" stroke-opacity="0.78" stroke-width="1.3"/>' +
+        '<line x1="300" y1="142" x2="312" y2="142" stroke="#66E6C4" stroke-opacity="0.78" stroke-width="1.3"/>' +
       '</g>' +
-      /* 三層立體流螢光翼（獨立相位微扇動） */
-      '<g filter="url(#ffShadow)">' +
-        '<g class="em-wing-3" style="transform-origin:156px 168px">' +
-          '<path d="M160 184 C208 176, 266 170, 324 176 C276 196, 224 212, 174 218 Z" fill="url(#ffBlade3)" stroke="#E66D42" stroke-opacity="0.58" stroke-width="0.9"/>' +
-          '<path d="M168 194 C216 188, 260 184, 304 182" stroke="#FFE2A8" stroke-opacity="0.52" stroke-width="0.8"/>' +
-        '</g>' +
-        '<g class="em-wing-2" style="transform-origin:156px 162px">' +
-          '<path d="M150 172 C204 134, 266 102, 342 88 C288 128, 232 162, 174 190 Z" fill="url(#ffBlade2)" stroke="url(#ffGold)" stroke-opacity="0.72" stroke-width="1"/>' +
-          '<path d="M160 172 C214 140, 268 114, 326 98" stroke="#D8FFF4" stroke-opacity="0.6" stroke-width="0.85"/>' +
-        '</g>' +
-        '<g class="em-wing-1" style="transform-origin:152px 156px">' +
-          '<path d="M134 156 C188 96, 254 48, 340 22 C292 70, 238 116, 178 164 Z" fill="url(#ffBlade1)" stroke="#9CF9E1" stroke-opacity="0.82" stroke-width="1.05"/>' +
-          '<path d="M144 152 C196 102, 254 62, 320 34" stroke="#FFFFFF" stroke-opacity="0.72" stroke-width="0.9"/>' +
-          '<path d="M172 136 L246 82 L226 112 Z" fill="#FFFFFF" fill-opacity="0.16"/>' +
-        '</g>' +
+      /* 內圈青玉光學折射弧（逆向微旋） */
+      '<g class="em-spin-rev" style="transform-origin:196px 142px">' +
+        '<circle cx="196" cy="142" r="74" stroke="url(#ffJadeArc)" stroke-width="1.35" stroke-dasharray="64 48 18 48"/>' +
+        '<circle cx="196" cy="142" r="64" stroke="#DFB371" stroke-opacity="0.30" stroke-width="0.75" stroke-dasharray="1 6"/>' +
       '</g>' +
-      /* 薩姆立體瓷白裝甲 V 形面甲護盾（左右受光面＋暗面切角） */
-      '<g class="em-float" filter="url(#ffShadow)">' +
-        '<path d="M88 96 L156 138 L128 224 L98 166 Z" fill="url(#ffArmorDark)" stroke="#66E6C4" stroke-opacity="0.45" stroke-width="0.9"/>' +
-        '<path d="M88 96 L156 138 L126 164 L98 166 Z" fill="url(#ffCeramic)" stroke="#FFFFFF" stroke-opacity="0.75" stroke-width="0.9"/>' +
-        '<path d="M98 166 L126 164 L128 224 Z" fill="#1D2A2D" stroke="#DFB371" stroke-opacity="0.52" stroke-width="0.85"/>' +
-        /* 面甲光刃裂縫 */
-        '<path d="M104 120 L144 146 L126 196" stroke="#66E6C4" stroke-width="1.6" stroke-linecap="round" filter="url(#ffGlow)"/>' +
-        /* 裝甲外沿鍛金包邊 */
-        '<path d="M74 114 L118 148 L106 218" stroke="url(#ffGold)" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/>' +
-      '</g>' +
-      /* 中心 3D 多切面流螢寶石核心（受光左面 / 深邃右面 / 內部熾金核） */
+      /* 對角纖細光學定位菱標（懸浮於雕塑核心上方，保持中央完全透明讓實物雕塑透出） */
       '<g class="em-float-alt" filter="url(#ffGlow)">' +
-        '<polygon points="156,118 176,152 156,186 136,152" fill="#0B221D" stroke="url(#ffGold)" stroke-width="1.5"/>' +
-        '<polygon points="156,118 156,186 136,152" fill="url(#ffGemL)"/>' +
-        '<polygon points="156,118 176,152 156,186" fill="url(#ffGemR)"/>' +
-        '<polygon points="156,118 166,142 156,152 146,142" fill="#FFFFFF" fill-opacity="0.55"/>' +
-        '<polygon points="156,141 164,152 156,163 148,152" fill="#FFF1C2" class="em-pulse"/>' +
+        '<polygon points="196,62 201,70 196,78 191,70" fill="#66E6C4" fill-opacity="0.85"/>' +
+        '<polygon points="196,206 200,213 196,220 192,213" fill="#DFB371" fill-opacity="0.80"/>' +
+        '<path d="M126 112 L138 112 L138 100" stroke="#DFB371" stroke-opacity="0.62" stroke-width="1.1"/>' +
+        '<path d="M266 172 L254 172 L254 184" stroke="#66E6C4" stroke-opacity="0.62" stroke-width="1.1"/>' +
       '</g>' +
     '</svg>';
 

@@ -344,7 +344,76 @@
   // 錯誤欄位輕微提示震動
   function shake(els){ els.forEach(el => { const t = el.closest('.cs') || el; t.classList.remove('shake'); void t.offsetWidth; t.classList.add('shake'); }); }
 
-  /* ================= 頁首 3D 互動視差 × 角色專屬環境粒子 ================= */
+  /* ================= 流螢專屬：WebGL 體積焦散光學著色器 ================= */
+  function createFireflyWebGL(canvas){
+    const gl = canvas.getContext('webgl', {alpha:true, antialias:false, depth:false, stencil:false, premultipliedAlpha:true});
+    if(!gl) return null;
+    const vsSrc = 'attribute vec2 p;varying vec2 v;void main(){v=p*0.5+0.5;gl_Position=vec4(p,0.0,1.0);}';
+    const fsSrc = [
+      'precision mediump float;',
+      'varying vec2 v;',
+      'uniform float u_t;',
+      'uniform vec2 u_res;',
+      'uniform vec2 u_mouse;',
+      'float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453123);}',
+      'float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);',
+      '  return mix(mix(hash(i),hash(i+vec2(1.0,0.0)),f.x),mix(hash(i+vec2(0.0,1.0)),hash(i+vec2(1.0,1.0)),f.x),f.y);}',
+      'float fbm(vec2 p){float s=0.0,a=0.5;for(int i=0;i<4;i++){s+=a*noise(p);p=mat2(0.8,-0.6,0.6,0.8)*p*2.02;a*=0.5;}return s;}',
+      'void main(){',
+      '  vec2 uv=v;',
+      '  vec2 ar=vec2(u_res.x/max(u_res.y,1.0),1.0);',
+      '  vec2 p=(uv-0.5)*ar;',
+      '  float t=u_t*0.26;',
+      '  /* 雙層域變形流體焦散（模擬磨砂青玉玻璃與古銅稜鏡的緩慢光學折射） */',
+      '  vec2 q=vec2(fbm(p*2.1+vec2(t, -t*0.6)), fbm(p*2.1+vec2(4.2-t*0.5, 1.7+t*0.4)));',
+      '  float c=fbm(p*2.7+2.2*q+vec2(-t*0.35, t*0.25));',
+      '  float caustic=pow(smoothstep(0.46, 0.88, c), 2.4);',
+      '  /* 視口右側雕塑焦點遮罩（確保左側標題區絕對乾淨可讀） */',
+      '  float rightMask=smoothstep(0.24, 0.78, uv.x);',
+      '  /* 滑鼠追蹤棚拍聚光反射 */',
+      '  vec2 mp=(u_mouse-0.5)*ar;',
+      '  float spot=exp(-dot(p-mp, p-mp)*4.2);',
+      '  vec3 jade=vec3(0.32, 0.90, 0.76);',
+      '  vec3 gold=vec3(0.92, 0.72, 0.40);',
+      '  vec3 ember=vec3(0.90, 0.44, 0.25);',
+      '  vec3 col=mix(jade, gold, smoothstep(0.32, 0.76, q.x));',
+      '  col=mix(col, ember, smoothstep(0.68, 0.95, q.y)*0.35);',
+      '  float intensity=caustic*(0.42*rightMask + 0.14) + spot*(0.20 + caustic*0.34);',
+      '  gl_FragColor=vec4(col*intensity, clamp(intensity*0.95, 0.0, 0.85));',
+      '}'
+    ].join('\n');
+    const compile = (type, src) => {
+      const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
+      return gl.getShaderParameter(s, gl.COMPILE_STATUS) ? s : null;
+    };
+    const vs = compile(gl.VERTEX_SHADER, vsSrc), fs = compile(gl.FRAGMENT_SHADER, fsSrc);
+    if(!vs || !fs) return null;
+    const prog = gl.createProgram(); gl.attachShader(prog, vs); gl.attachShader(prog, fs); gl.linkProgram(prog);
+    if(!gl.getProgramParameter(prog, gl.LINK_STATUS)) return null;
+    gl.useProgram(prog);
+    const buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 1,-1, -1,1, 1,1]), gl.STATIC_DRAW);
+    const loc = gl.getAttribLocation(prog, 'p'); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+    const uT = gl.getUniformLocation(prog, 'u_t'), uRes = gl.getUniformLocation(prog, 'u_res'), uMouse = gl.getUniformLocation(prog, 'u_mouse');
+    return {
+      resize(w, h){
+        const dpr = Math.min(1.5, devicePixelRatio || 1);
+        canvas.width = Math.max(1, Math.round(w * dpr * 0.65));
+        canvas.height = Math.max(1, Math.round(h * dpr * 0.65));
+        gl.viewport(0, 0, canvas.width, canvas.height);
+      },
+      render(t, mx, my){
+        gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
+        gl.uniform1f(uT, t);
+        gl.uniform2f(uRes, canvas.width, canvas.height);
+        gl.uniform2f(uMouse, mx, 1.0 - my);
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      },
+      destroy(){ try{ gl.getExtension('WEBGL_lose_context')?.loseContext(); }catch(e){} }
+    };
+  }
+
+  /* ================= 頁首 3D 互動視差 × 角色專屬環境粒子 × 流螢光學實體渲染 ================= */
   let heroCleanup = null;
   function initHeroStage(style){
     if(heroCleanup){ heroCleanup(); heroCleanup = null; }
@@ -353,22 +422,80 @@
     const cv = hero && hero.querySelector('.hero-ambient');
     if(!hero) return;
 
-    const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const isFF = (style || document.documentElement.getAttribute('data-style') || 'firefly') === 'firefly';
+    let plate = null, shaderCv = null, glShader = null, scrollRail = null, scrollBar = null;
+
+    if(isFF){
+      plate = document.createElement('div');
+      plate.className = 'hero-plate';
+      plate.setAttribute('aria-hidden', 'true');
+      hero.insertBefore(plate, hero.firstChild);
+
+      shaderCv = document.createElement('canvas');
+      shaderCv.className = 'hero-shader';
+      shaderCv.setAttribute('aria-hidden', 'true');
+      hero.insertBefore(shaderCv, plate.nextSibling);
+      glShader = createFireflyWebGL(shaderCv);
+
+      scrollRail = document.createElement('div');
+      scrollRail.className = 'ff-scroll-rail';
+      scrollRail.setAttribute('aria-hidden', 'true');
+      scrollBar = document.createElement('i');
+      scrollRail.appendChild(scrollBar);
+      document.body.appendChild(scrollRail);
+    }
+
     let raf = 0, alive = true, visible = true;
     let tx = 0, ty = 0, rx = 0, ry = 0, hover = false;
+    let mxNorm = 0.74, myNorm = 0.48, smx = 0.74, smy = 0.48;
 
     const onMove = e => {
-      if(e.pointerType !== 'mouse' || reduced) return;
+      if(e.pointerType !== 'mouse') return;
       const r = hero.getBoundingClientRect();
-      const nx = ((e.clientX - r.left) / r.width - 0.5) * 2;
-      const ny = ((e.clientY - r.top) / r.height - 0.5) * 2;
-      tx = nx; ty = ny; hover = true;
+      mxNorm = Math.max(0, Math.min(1, (e.clientX - r.left) / Math.max(1, r.width)));
+      myNorm = Math.max(0, Math.min(1, (e.clientY - r.top) / Math.max(1, r.height)));
+      tx = (mxNorm - 0.5) * 2;
+      ty = (myNorm - 0.5) * 2;
+      hover = true;
     };
-    const onLeave = () => { hover = false; tx = 0; ty = 0; };
+    const onLeave = () => { hover = false; tx = 0; ty = 0; mxNorm = 0.74; myNorm = 0.48; };
     hero.addEventListener('pointermove', onMove, {passive:true});
     hero.addEventListener('pointerleave', onLeave, {passive:true});
 
-    // 環境微光粒子設定（依角色切換色調與動態特徵）
+    /* 流螢專屬：卡片與步驟模組滑鼠追蹤光澤邊框（釉瓷／霧面玻璃反光） */
+    let cardRaf = 0, lastPtr = null;
+    const onDocMove = e => {
+      if(!isFF || e.pointerType !== 'mouse') return;
+      lastPtr = e;
+      if(cardRaf) return;
+      cardRaf = requestAnimationFrame(() => {
+        cardRaf = 0;
+        const ev = lastPtr; if(!ev) return;
+        const targets = document.querySelectorAll('.card, .steps li');
+        for(let i = 0; i < targets.length; i++){
+          const el = targets[i], r = el.getBoundingClientRect();
+          if(ev.clientY >= r.top - 160 && ev.clientY <= r.bottom + 160 && ev.clientX >= r.left - 160 && ev.clientX <= r.right + 160){
+            el.style.setProperty('--cx', (ev.clientX - r.left).toFixed(1) + 'px');
+            el.style.setProperty('--cy', (ev.clientY - r.top).toFixed(1) + 'px');
+            el.setAttribute('data-lit', '1');
+          } else if(el.hasAttribute('data-lit')){
+            el.removeAttribute('data-lit');
+          }
+        }
+      });
+    };
+    const onScroll = () => {
+      if(!scrollBar) return;
+      const max = Math.max(1, document.documentElement.scrollHeight - innerHeight);
+      scrollBar.style.transform = 'scaleX(' + Math.max(0, Math.min(1, scrollY / max)).toFixed(4) + ')';
+    };
+    if(isFF){
+      document.addEventListener('pointermove', onDocMove, {passive:true});
+      window.addEventListener('scroll', onScroll, {passive:true});
+      onScroll();
+    }
+
+    // 環境微光粒子設定（流螢採三層景深散景螢光，其餘風格維持原配置）
     const PAL = {
       firefly:  ['#66E6C4', '#9BF5DC', '#DFB371', '#E66D42', '#FFF1C2'],
       sage:     ['#F2B44A', '#EB5C44', '#D4DCE6', '#FFD98A', '#C93B27'],
@@ -378,25 +505,32 @@
     let g = null, W = 0, H = 0, ps = [];
 
     function resize(){
-      if(!cv) return;
       const r = hero.getBoundingClientRect();
-      const dpr = Math.min(2, devicePixelRatio || 1);
       W = Math.max(1, r.width); H = Math.max(1, r.height);
-      cv.width = W * dpr; cv.height = H * dpr;
-      g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0);
+      if(cv){
+        const dpr = Math.min(2, devicePixelRatio || 1);
+        cv.width = W * dpr; cv.height = H * dpr;
+        g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+      if(glShader) glShader.resize(W, H);
     }
-    if(cv && !reduced){
+    if(cv || glShader){
       resize();
-      ps = Array.from({length: 26}, () => ({
-        x: W * (0.42 + Math.random() * 0.58),
-        y: Math.random() * H,
-        vx: (Math.random() - 0.5) * 0.28,
-        vy: -(0.18 + Math.random() * 0.42),
-        r: 1.1 + Math.random() * 2.1,
-        c: cols[Math.random() * cols.length | 0],
-        ph: Math.random() * Math.PI * 2,
-        sp: 0.7 + Math.random() * 1.4
-      }));
+      const count = isFF ? 38 : 26;
+      ps = Array.from({length: count}, (_, idx) => {
+        const z = isFF ? (idx < 6 ? 1.15 : idx < 22 ? 0.72 : 0.36) : 0.65;
+        return {
+          x: W * (0.36 + Math.random() * 0.64),
+          y: Math.random() * H,
+          z: z,
+          vx: (Math.random() - 0.5) * (0.24 * z),
+          vy: -(0.14 + Math.random() * 0.36) * z,
+          r: isFF ? (z > 1 ? 3.2 + Math.random() * 3.0 : z > 0.5 ? 1.3 + Math.random() * 1.8 : 0.8 + Math.random() * 1.0) : (1.1 + Math.random() * 2.1),
+          c: cols[Math.random() * cols.length | 0],
+          ph: Math.random() * Math.PI * 2,
+          sp: 0.65 + Math.random() * 1.35
+        };
+      });
     }
     window.addEventListener('resize', resize, {passive:true});
 
@@ -409,18 +543,25 @@
     function tick(now){
       if(!alive) return;
       raf = requestAnimationFrame(tick);
-      if(!visible || document.hidden || reduced) return;
+      if(!visible || document.hidden) return;
 
       const t = now * 0.001;
-      // 平滑 3D 阻尼視差（無滑鼠時維持極輕微立體漂浮感）
-      const goalX = hover ? tx : Math.sin(t * 0.55) * 0.24;
-      const goalY = hover ? ty : Math.cos(t * 0.42) * 0.18;
+      const goalX = hover ? tx : Math.sin(t * 0.52) * 0.24;
+      const goalY = hover ? ty : Math.cos(t * 0.40) * 0.18;
       rx += (goalX - rx) * 0.07;
       ry += (goalY - ry) * 0.07;
+      smx += ((hover ? mxNorm : 0.74 + Math.sin(t * 0.45) * 0.06) - smx) * 0.06;
+      smy += ((hover ? myNorm : 0.48 + Math.cos(t * 0.38) * 0.05) - smy) * 0.06;
+
       if(card3d){
         card3d.style.transform =
-          'perspective(900px) rotateY(' + (rx * 11).toFixed(2) + 'deg) rotateX(' + (-ry * 8).toFixed(2) + 'deg) translate3d(' + (rx * 6).toFixed(1) + 'px,' + (ry * 4).toFixed(1) + 'px,0)';
+          'perspective(960px) rotateY(' + (rx * 12).toFixed(2) + 'deg) rotateX(' + (-ry * 9).toFixed(2) + 'deg) translate3d(' + (rx * 8).toFixed(1) + 'px,' + (ry * 5).toFixed(1) + 'px,0)';
       }
+      if(plate){
+        plate.style.transform =
+          'scale(1.045) translate3d(' + (-rx * 10).toFixed(1) + 'px,' + (-ry * 6).toFixed(1) + 'px,0)';
+      }
+      if(glShader) glShader.render(t, smx, smy);
 
       if(g && ps.length){
         g.clearRect(0, 0, W, H);
@@ -428,27 +569,48 @@
           const p = ps[i];
           p.x += p.vx + Math.sin(t * p.sp + p.ph) * 0.24;
           p.y += p.vy;
-          if(p.y < -12){ p.y = H + 10; p.x = W * (0.42 + Math.random() * 0.58); }
-          if(p.x < W * 0.25 || p.x > W + 12){ p.x = W * (0.45 + Math.random() * 0.54); }
-          const tw = 0.32 + 0.68 * (0.5 + 0.5 * Math.sin(t * (1.8 * p.sp) + p.ph));
+          if(p.y < -18){ p.y = H + 14; p.x = W * (0.36 + Math.random() * 0.64); }
+          if(p.x < W * 0.22 || p.x > W + 18){ p.x = W * (0.42 + Math.random() * 0.56); }
+          const px = p.x + (isFF ? rx * p.z * 16 : 0);
+          const py = p.y + (isFF ? ry * p.z * 10 : 0);
+          const tw = 0.28 + 0.72 * (0.5 + 0.5 * Math.sin(t * (1.7 * p.sp) + p.ph));
           g.save();
-          g.globalAlpha = tw * 0.26;
-          g.fillStyle = p.c;
-          g.beginPath(); g.arc(p.x, p.y, p.r * 3.1, 0, Math.PI * 2); g.fill();
-          g.globalAlpha = tw * 0.88;
-          g.beginPath(); g.arc(p.x, p.y, p.r, 0, Math.PI * 2); g.fill();
+          if(isFF && p.z > 1){
+            /* 前景柔焦大散景光斑 */
+            const gr = g.createRadialGradient(px, py, 0, px, py, p.r * 4.2);
+            gr.addColorStop(0, p.c);
+            gr.addColorStop(1, 'rgba(0,0,0,0)');
+            g.globalAlpha = tw * 0.24;
+            g.fillStyle = gr;
+            g.beginPath(); g.arc(px, py, p.r * 4.2, 0, Math.PI * 2); g.fill();
+          } else {
+            g.globalAlpha = tw * 0.26;
+            g.fillStyle = p.c;
+            g.beginPath(); g.arc(px, py, p.r * 3.1, 0, Math.PI * 2); g.fill();
+            g.globalAlpha = tw * 0.90;
+            g.beginPath(); g.arc(px, py, p.r, 0, Math.PI * 2); g.fill();
+          }
           g.restore();
         }
       }
     }
-    if(!reduced) raf = requestAnimationFrame(tick);
+    raf = requestAnimationFrame(tick);
 
     heroCleanup = () => {
       alive = false; cancelAnimationFrame(raf);
+      if(cardRaf) cancelAnimationFrame(cardRaf);
       hero.removeEventListener('pointermove', onMove);
       hero.removeEventListener('pointerleave', onLeave);
       window.removeEventListener('resize', resize);
+      if(isFF){
+        document.removeEventListener('pointermove', onDocMove);
+        window.removeEventListener('scroll', onScroll);
+      }
       if(heroIO) heroIO.disconnect();
+      if(glShader) glShader.destroy();
+      if(plate) plate.remove();
+      if(shaderCv) shaderCv.remove();
+      if(scrollRail) scrollRail.remove();
     };
   }
 

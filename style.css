@@ -2592,6 +2592,251 @@ footer.site a { font-weight: 500; }
 }
 
 /* ==========================================================================
+   流螢專屬：極致實體渲染升級（僅作用於 data-style="firefly"）
+   實體雕塑攝影底板 × WebGL 焦散光學 × 游標追蹤釉瓷反光邊框 × 液態鍛金掃光
+   ========================================================================== */
+:root[data-style="firefly"] .ff-scroll-rail {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  z-index: 95;
+  pointer-events: none;
+  background: rgba(26, 122, 101, 0.08);
+}
+:root[data-style="firefly"] .ff-scroll-rail i {
+  display: block;
+  width: 100%;
+  height: 100%;
+  transform-origin: left center;
+  transform: scaleX(0);
+  background: linear-gradient(90deg, #DFB371 0%, #4BD6B3 65%, #9CF9E1 100%);
+  box-shadow: 0 0 10px rgba(102, 230, 196, 0.55);
+}
+
+/* 頁首實體雕塑攝影底板＋WebGL 體積焦散混合層 */
+:root[data-style="firefly"] .hero {
+  background: #101618;
+}
+:root[data-style="firefly"] .hero-plate {
+  position: absolute;
+  inset: -12px;
+  background:
+    linear-gradient(90deg, rgba(16, 22, 24, 0.94) 0%, rgba(16, 22, 24, 0.72) 42%, rgba(16, 22, 24, 0.16) 70%, rgba(16, 22, 24, 0.04) 100%),
+    linear-gradient(180deg, rgba(16, 22, 24, 0.20) 0%, transparent 22%, transparent 78%, rgba(14, 20, 22, 0.52) 100%),
+    url("design/firefly-hero-plate.webp") right center / cover no-repeat;
+  will-change: transform;
+  pointer-events: none;
+  z-index: 0;
+}
+:root[data-style="firefly"] .hero-shader {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  mix-blend-mode: screen;
+  opacity: 0.78;
+  z-index: 1;
+}
+:root[data-style="firefly"] .hero .wrap {
+  padding-block: 52px 48px;
+}
+:root[data-style="firefly"] .hero-stage {
+  right: -12px;
+  top: 52%;
+  opacity: 0.92;
+}
+:root[data-style="firefly"] .theme-toggle {
+  background: rgba(12, 19, 21, 0.68);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border-color: rgba(223, 179, 113, 0.48);
+  box-shadow: 0 4px 14px -4px rgba(0, 0, 0, 0.45);
+}
+@media (max-width: 720px) {
+  :root[data-style="firefly"] .hero-plate {
+    background:
+      linear-gradient(180deg, rgba(16, 22, 24, 0.84) 0%, rgba(16, 22, 24, 0.62) 56%, rgba(16, 22, 24, 0.78) 100%),
+      url("design/firefly-hero-plate.webp") 76% center / cover no-repeat;
+  }
+  :root[data-style="firefly"] .hero-stage {
+    opacity: 0.36;
+  }
+}
+
+/* 淺色釉瓷光學背景微暈與深色薩姆玄鐵環境光場 */
+:root[data-style="firefly"] body {
+  background:
+    radial-gradient(62% 38% at 88% 12%, rgba(223, 179, 113, 0.10) 0%, transparent 72%),
+    radial-gradient(54% 34% at 10% 42%, rgba(26, 122, 101, 0.065) 0%, transparent 70%),
+    var(--bg);
+}
+:root[data-style="firefly"][data-theme="dark"] body {
+  background:
+    radial-gradient(56% 36% at 86% 18%, rgba(75, 214, 179, 0.095) 0%, transparent 70%),
+    radial-gradient(48% 32% at 14% 64%, rgba(223, 179, 113, 0.075) 0%, transparent 68%),
+    var(--bg);
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-style="firefly"]:not([data-theme="light"]) body {
+    background:
+      radial-gradient(56% 36% at 86% 18%, rgba(75, 214, 179, 0.095) 0%, transparent 70%),
+      radial-gradient(48% 32% at 14% 64%, rgba(223, 179, 113, 0.075) 0%, transparent 68%),
+      var(--bg);
+  }
+}
+
+/* 瓷白釉面卡片（淺色）／霧面玄鐵青玉玻璃卡片（深色）＋ 游標追蹤 1px 實體高光邊框 */
+:root[data-style="firefly"] .card {
+  position: relative;
+  background: linear-gradient(168deg, #FDFCFA 0%, #FAF7F1 100%);
+  border-color: rgba(198, 190, 176, 0.72);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.94),
+    0 1px 2px rgba(36, 29, 26, 0.04),
+    0 18px 44px -22px rgba(19, 27, 30, 0.16);
+  transition: border-color 0.25s ease, box-shadow 0.3s ease;
+}
+:root[data-style="firefly"] .card[data-lit="1"] {
+  background:
+    radial-gradient(420px circle at var(--cx, -200px) var(--cy, -200px), rgba(223, 179, 113, 0.065), rgba(26, 122, 101, 0.03) 44%, transparent 72%),
+    linear-gradient(168deg, #FDFCFA 0%, #FAF7F1 100%);
+}
+@supports (mask-composite: exclude) {
+  :root[data-style="firefly"] .card[data-lit="1"]::after {
+    content: "";
+    position: absolute;
+    inset: -1px;
+    border-radius: inherit;
+    padding: 1.25px;
+    background: radial-gradient(280px circle at var(--cx, -200px) var(--cy, -200px), rgba(26, 122, 101, 0.65), rgba(223, 179, 113, 0.45) 42%, transparent 76%);
+    mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask-composite: exclude;
+    pointer-events: none;
+    border: none;
+    width: auto;
+    height: auto;
+    top: -1px;
+    right: -1px;
+  }
+}
+
+/* 深色模式：薩姆霧面玄鐵光學玻璃質感 */
+:root[data-style="firefly"][data-theme="dark"] .card {
+  background: linear-gradient(168deg, rgba(22, 31, 35, 0.86) 0%, rgba(16, 23, 27, 0.82) 100%);
+  backdrop-filter: blur(16px) saturate(130%);
+  -webkit-backdrop-filter: blur(16px) saturate(130%);
+  border-color: rgba(102, 230, 196, 0.16);
+  box-shadow:
+    inset 0 1px 0 rgba(156, 249, 225, 0.12),
+    0 20px 52px -20px rgba(0, 0, 0, 0.72);
+}
+:root[data-style="firefly"][data-theme="dark"] .card[data-lit="1"] {
+  background:
+    radial-gradient(460px circle at var(--cx, -200px) var(--cy, -200px), rgba(102, 230, 196, 0.095), rgba(223, 179, 113, 0.04) 46%, transparent 74%),
+    linear-gradient(168deg, rgba(22, 31, 35, 0.88) 0%, rgba(16, 23, 27, 0.84) 100%);
+}
+@supports (mask-composite: exclude) {
+  :root[data-style="firefly"][data-theme="dark"] .card[data-lit="1"]::after {
+    background: radial-gradient(300px circle at var(--cx, -200px) var(--cy, -200px), rgba(102, 230, 196, 0.78), rgba(223, 179, 113, 0.48) 44%, transparent 78%);
+  }
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-style="firefly"]:not([data-theme="light"]) .card {
+    background: linear-gradient(168deg, rgba(22, 31, 35, 0.86) 0%, rgba(16, 23, 27, 0.82) 100%);
+    backdrop-filter: blur(16px) saturate(130%);
+    -webkit-backdrop-filter: blur(16px) saturate(130%);
+    border-color: rgba(102, 230, 196, 0.16);
+    box-shadow:
+      inset 0 1px 0 rgba(156, 249, 225, 0.12),
+      0 20px 52px -20px rgba(0, 0, 0, 0.72);
+  }
+  :root[data-style="firefly"]:not([data-theme="light"]) .card[data-lit="1"] {
+    background:
+      radial-gradient(460px circle at var(--cx, -200px) var(--cy, -200px), rgba(102, 230, 196, 0.095), rgba(223, 179, 113, 0.04) 46%, transparent 74%),
+      linear-gradient(168deg, rgba(22, 31, 35, 0.88) 0%, rgba(16, 23, 27, 0.84) 100%);
+  }
+  @supports (mask-composite: exclude) {
+    :root[data-style="firefly"]:not([data-theme="light"]) .card[data-lit="1"]::after {
+      background: radial-gradient(300px circle at var(--cx, -200px) var(--cy, -200px), rgba(102, 230, 196, 0.78), rgba(223, 179, 113, 0.48) 44%, transparent 78%);
+    }
+  }
+}
+
+/* 步驟模組：微光釉瓷浮雕塊＋游標追蹤高光 */
+:root[data-style="firefly"] .steps li {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.65);
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.24s, box-shadow 0.24s, background 0.24s;
+}
+:root[data-style="firefly"] .steps li[data-lit="1"] {
+  background:
+    radial-gradient(220px circle at var(--cx, -120px) var(--cy, -120px), rgba(26, 122, 101, 0.09), transparent 72%),
+    var(--surface-2);
+}
+:root[data-style="firefly"][data-theme="dark"] .steps li {
+  box-shadow: inset 0 1px 0 rgba(156, 249, 225, 0.08);
+}
+:root[data-style="firefly"][data-theme="dark"] .steps li[data-lit="1"] {
+  background:
+    radial-gradient(220px circle at var(--cx, -120px) var(--cy, -120px), rgba(102, 230, 196, 0.14), transparent 72%),
+    var(--surface-2);
+}
+
+/* 輸入框與選單：光學儀表內凹聚焦光暈 */
+:root[data-style="firefly"] input[type=text]:focus,
+:root[data-style="firefly"] textarea:focus,
+:root[data-style="firefly"] .cs-btn:focus-visible {
+  box-shadow:
+    inset 0 1px 3px rgba(19, 27, 30, 0.06),
+    0 0 0 3px var(--accent-ring),
+    0 8px 20px -12px rgba(26, 122, 101, 0.35);
+}
+
+/* 選項卡片：立體陶瓷按鍵手感 */
+:root[data-style="firefly"] .choice {
+  transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.2s, box-shadow 0.2s, background 0.2s;
+}
+:root[data-style="firefly"] .choice:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 6px 16px -10px rgba(19, 27, 30, 0.24);
+}
+:root[data-style="firefly"] .choice:has(input:checked) {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.55),
+    0 0 0 1px var(--accent),
+    0 10px 22px -14px rgba(26, 122, 101, 0.45);
+}
+
+/* 主按鈕：陽極青玉琺瑯＋液態鍛金掃光 */
+:root[data-style="firefly"] button.primary {
+  position: relative;
+  overflow: hidden;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    inset 0 -2px 0 rgba(223, 179, 113, 0.38),
+    0 12px 28px -12px rgba(20, 99, 82, 0.65);
+}
+:root[data-style="firefly"] button.primary::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -65%;
+  width: 48%;
+  background: linear-gradient(108deg, transparent 0%, rgba(255, 241, 194, 0.34) 48%, transparent 100%);
+  transform: skewX(-18deg);
+  transition: left 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+}
+:root[data-style="firefly"] button.primary:hover:not(:disabled)::after {
+  left: 125%;
+}
+
+/* ==========================================================================
    列印：僅列印正式 A4 紙本申請單
    ========================================================================== */
 #sheet { display: none; }
@@ -2599,7 +2844,7 @@ footer.site a { font-weight: 500; }
   @page { size: A4; margin: 13mm; }
   body { background: #fff !important; color: #000; }
   body::before { display: none !important; }
-  .hero, main, footer, .toast, .fx-canvas { display: none !important; }
+  .hero, main, footer, .toast, .fx-canvas, .ff-scroll-rail { display: none !important; }
   #sheet {
     display: block;
     font-family: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif;
