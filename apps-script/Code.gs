@@ -30,6 +30,7 @@ function doPost(e) {
     if (req.action === 'submit') return out(submit(req));
     if (req.action === 'track') return out(track(req));
     if (req.action === 'schedule') return out(schedule());
+    if (req.action === 'attach') return out(attach(req));
     if (['whoami', 'bindLine', 'unbindLine', 'staffLogin', 'staffLogout', 'lineAct'].indexOf(req.action) >= 0 && typeof webBind === 'function') return out(webBind(req));
     const me = auth(req.pin);
     if (req.action === 'login') return out({ ok: true, name: me.name, role: me.role });
@@ -92,6 +93,7 @@ function submit(req) {
       summary: clip(s), fields: (d.fields || []).slice(0, 80).map(f => ({ id: String(f.id).slice(0, 40), label: String(f.label).slice(0, 120), value: clipVal(f.value), long: !!f.long })),
       review: null, plan: null, log: [{ at: now.toISOString(), by: s.name, action: '送出申請' }]
     };
+    if (+d.upload > 0) rec.upload = { key: Utilities.getUuid(), until: now.getTime() + 2 * 3600e3 };   // 有附件：給這次送出用的上傳金鑰（2 小時內有效）
     sh.appendRow(row(rec));
   } finally { lock.releaseLock(); }
   if (rec.status === '已核准') mail(NOTIFY.executor, '【待排程】' + rec.id + ' ' + s.title, s.dept + ' ' + s.name + ' 提出需求：' + s.title + '\n不用審核，請排程。');
@@ -101,8 +103,50 @@ function submit(req) {
     try { const who = nameOf(uid); if (!who) { bindPerson(uid, s.name, lineDisplayName(uid)); bound = true; } else bound = who === s.name; } catch (e) { }
   }
   if (typeof lineNotify === 'function') lineNotify(rec, 'submit', s.name);
-  return { ok: true, id: rec.id, bound: bound };
+  return { ok: true, id: rec.id, bound: bound, upKey: rec.upload ? rec.upload.key : undefined };
 }
+
+/* ---------- 附件：送出後一個一個傳上來，存到 BKE 帳號雲端硬碟「數位發展部需求附件／單號」，只有數位發展部（帳號本人）打得開 ---------- */
+const MAX_FILE = 10 * 1024 * 1024, MAX_FILES = 5;
+const FILE_EXT = /\.(png|jpe?g|gif|webp|heic|heif|bmp|pdf|docx?|xlsx?|csv|pptx?|txt|zip)$/i;
+function attach(req) {
+  const name = String(req.name || '').replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_').trim().slice(0, 120);
+  if (!FILE_EXT.test(name)) throw new Error('不支援這種檔案：' + name);
+  const bytes = Utilities.base64Decode(String(req.data || ''));
+  if (!bytes.length) throw new Error('檔案是空的：' + name);
+  if (bytes.length > MAX_FILE) throw new Error('檔案超過 10MB：' + name);
+  const sh = sheet(), keyOk = rec => { const u = rec.upload || {}; return !!u.key && u.key === String(req.key || '') && Date.now() < u.until; };
+  let r = findRow(sh, req.id);
+  if (!r) throw new Error('找不到這張單');
+  let rec = JSON.parse(sh.getRange(r, COLS.length).getValue());
+  if (!keyOk(rec)) throw new Error('上傳時間已過，附件請直接交給數位發展部');
+  if ((rec.files || []).length >= MAX_FILES) throw new Error('附件最多 ' + MAX_FILES + ' 個');
+  const folder = filesFolder(rec.id);
+  const file = folder.createFile(Utilities.newBlob(bytes, String(req.type || 'application/octet-stream').slice(0, 100), name));
+  const lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try {
+    r = findRow(sh, req.id);
+    rec = JSON.parse(sh.getRange(r, COLS.length).getValue());
+    if ((rec.files || []).length >= MAX_FILES) { file.setTrashed(true); throw new Error('附件最多 ' + MAX_FILES + ' 個'); }
+    const now = new Date().toISOString();
+    rec.files = (rec.files || []).concat([{ id: file.getId(), name: name, size: bytes.length, url: file.getUrl() }]);
+    rec.filesUrl = folder.getUrl();
+    rec.log.push({ at: now, by: (rec.summary || {}).name || '', action: '上傳附件 ' + name });
+    rec.updated = now;
+    sh.getRange(r, 1, 1, COLS.length).setValues([row(rec)]);
+  } finally { lock.releaseLock(); }
+  return { ok: true, name: name, size: bytes.length, count: rec.files.length };
+}
+function filesRoot() {
+  const p = PropertiesService.getScriptProperties(), id = p.getProperty('FILES_ROOT');
+  if (id) { try { return DriveApp.getFolderById(id); } catch (e) { } }
+  const root = DriveApp.createFolder('數位發展部需求附件');
+  p.setProperty('FILES_ROOT', root.getId());
+  return root;
+}
+function filesFolder(id) { const root = filesRoot(), it = root.getFoldersByName(id); return it.hasNext() ? it.next() : root.createFolder(id); }
+/* 在編輯器執行一次：授權存取雲端硬碟、建立附件資料夾 */
+function driveSetup() { console.log('附件資料夾：' + filesRoot().getUrl()); }
 
 /* ---------- 查進度（任何人：單號＋申請人姓名；從 LINE 打開時，綁定這張單的人或主管／數位發展部免填姓名） ---------- */
 function track(req) {
@@ -152,6 +196,7 @@ function publicView(rec) {
     review: rv ? { result: rv.result, at: rv.at, note: rv.result === '退回' ? rv.note : '' } : null,
     plan: p ? { owner: p.owner, start: p.start, end: p.end } : null,
     meet: rec.meet && rec.meet.at ? { at: rec.meet.at, ok: !!rec.meet.ok, ask: !!rec.meet.ask } : null,
+    files: (rec.files || []).length,                     // 附件只給數量，檔案只有數位發展部打得開
     log: log
   };
 }

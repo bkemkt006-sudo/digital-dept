@@ -70,7 +70,8 @@ function lineValidate() {
   const samples = {
     選單: helpMsg({ who: ex.name, me: ex }),
     待審核卡: withSender(cardFor(rec, { who: '高苗琳', me: null }), SENDER.approver),
-    進行中卡: cardFor(Object.assign({}, rec, { status: '進行中', stage: 2, plan: { owner: ex.name, start: '2026-12-04', end: '2026-12-09' } }), { who: ex.name, me: ex }),
+    進行中卡: cardFor(Object.assign({}, rec, { status: '進行中', stage: 2, plan: { owner: ex.name, start: '2026-12-04', end: '2026-12-09' },
+      files: [{ name: 'a.png' }, { name: 'b.xlsx' }], filesUrl: 'https://drive.google.com/drive/folders/example' }), { who: ex.name, me: ex }),
     退回卡: withSender(cardFor(Object.assign({}, rec, { status: '退回', rejectAt: 0, review: { note: '資料不足' } }), null, id + '\n已退回'), SENDER.alert),
     清單: cards([rec, rec], { who: '高苗琳', me: null }, '待你審核 2 張'),
     排程卡: planCard(id, '1/2', '請選擇開始日期', '最快空檔', '12/05（五）', picker('選擇開始日', 'a=pstart&id=' + id)),
@@ -185,12 +186,16 @@ function bubble(rec, v) {
   if (p && p.start) { rows.push(kv('排程', md(p.start) + '～' + md(p.end))); rows.push(kv('負責', callName(p.owner))); }
   if (back && rv && rv.note) rows.push(kv('退回原因', rv.note));
   rows.push(kv('申請', ((s.dept || '') + ' ' + callName(s.name)).trim()));
+  const nf = (rec.files || []).length;
+  if (nf) rows.push(kv('附件', nf + ' 個'));
   const acts = actionsFor(rec, v), foot = [];
   if (acts.length >= 2) {                               // 前兩顆並排，第三顆（約面談）另起一行
     const red = acts[1].label === '退回';
     foot.push({ type: 'box', layout: 'horizontal', spacing: 'sm', contents: [softBtn(acts[0], '#1A7A65', '#FAF7F0'), softBtn(acts[1], red ? '#F9EAE7' : '#EFECE5', red ? '#8E2E24' : INK)] });
     acts.slice(2).forEach(a => foot.push(softBtn(a, '#F6EFE2', '#7A5318')));
   } else if (acts.length === 1) foot.push(softBtn(acts[0], '#1A7A65', '#FAF7F0'));
+  if (nf && rec.filesUrl && v && v.me && v.me.role === 'executor')   // 附件只有數位發展部打得開（雲端硬碟資料夾沒有分享）
+    foot.push({ type: 'button', style: 'link', color: '#1A7A65', height: 'sm', action: { type: 'uri', label: '看附件（' + nf + '）', uri: rec.filesUrl } });
   foot.push({ type: 'button', style: 'link', color: '#1A7A65', height: 'sm', action: { type: 'uri', label: '看詳細', uri: 'https://liff.line.me/' + LIFF_ID + '/track.html?id=' + encodeURIComponent(rec.id) } });
   return {
     type: 'bubble', size: 'kilo',

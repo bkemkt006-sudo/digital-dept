@@ -16,7 +16,7 @@
   "flow": [
     {
       "title": "填寫申請單",
-      "desc": "一張單寫一件需求，越具體越好（目前怎麼做、希望變成怎樣）。相關檔案、截圖請另外交給數位發展部。"
+      "desc": "一張單寫一件需求，越具體越好（目前怎麼做、希望變成怎樣）。相關檔案、截圖可以直接附在申請單上。"
     },
     {
       "title": "部門主管審核",
@@ -381,6 +381,14 @@
           "required": false,
           "hint": "例：ERP、品牌官網、某某工程公司；沒有可不填",
           "width": "full"
+        },
+        {
+          "id": "files",
+          "label": "附件",
+          "type": "files",
+          "required": false,
+          "hint": "截圖、照片、PDF、Word、Excel、PPT、文字檔、ZIP；只有數位發展部看得到",
+          "width": "full"
         }
       ]
     },
@@ -408,7 +416,7 @@
           "label": "備註",
           "type": "textarea",
           "required": false,
-          "hint": "附件、範例或其他補充（檔案另外交給數位發展部）",
+          "hint": "範例或其他補充",
           "width": "full"
         },
         {

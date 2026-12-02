@@ -25,6 +25,7 @@
   const fmt = iso => { if(!iso) return ''; const d = new Date(iso); return d.getFullYear() + '/' + pad(d.getMonth()+1) + '/' + pad(d.getDate()) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes()); };
   const fmtD = s => s ? String(s).replace(/-/g,'/') : '';
   const meetT = at => at ? at.slice(5,7) + '/' + at.slice(8,10) + '（' + '日一二三四五六'.charAt(new Date(at.slice(0,10) + 'T00:00:00').getDay()) + '）' + at.slice(11,16) : '';   // 面談：12/04（四）14:00
+  const fsz = n => !n ? '' : n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
   const meetS = m => m && m.at ? meetT(m.at) + (m.ok ? ' ✓' : m.ask ? '（要換時間）' : '（待回覆）') : '';
   let CFG = null, ME = null, ITEMS = [], filter = '全部', q = '', dept = '', openId = null, timer = null, loading = false;
   const root = () => $('viewReq');
@@ -188,6 +189,10 @@
       (i.review ? '<div class="d-review ' + (i.review.result === '退回' ? 'bad' : '') + '"><b>' + esc(i.review.by) + ' ' + esc(i.review.result) + '</b>　' + esc(fmt(i.review.at)) + (i.review.note ? '<p>' + esc(i.review.note) + '</p>' : '') + '</div>' : '') +
       (i.meet && i.meet.at ? '<div class="d-plan"><div><span>面談</span><b>' + esc(meetS(i.meet)) + '</b></div></div>' : '') +
       (p.start || p.owner ? '<div class="d-plan"><div><span>負責人</span><b>' + esc(p.owner) + '</b></div><div><span>評估工時</span><b>' + esc(p.hours || '—') + '</b></div><div><span>排程</span><b>' + esc(fmtD(p.start) || '?') + '～' + esc(fmtD(p.end) || '?') + '</b></div></div>' : '') +
+      ((i.files || []).length ? '<h4>附件 ' + i.files.length + ' 個</h4>' + (ME.role === 'executor'   // 檔案在數位發展部的雲端硬碟，沒有分享
+        ? '<ul class="d-files" style="margin:0 0 14px;padding-left:18px">' + i.files.map(f => '<li><a href="' + esc(f.url) + '" target="_blank" rel="noopener">' + esc(f.name) + '</a> <span class="note">' + esc(fsz(f.size)) + '</span></li>').join('') + '</ul>' +
+          (i.filesUrl ? '<p style="margin:-6px 0 14px"><a href="' + esc(i.filesUrl) + '" target="_blank" rel="noopener">打開附件資料夾</a></p>' : '')
+        : '<p class="note" style="margin:0 0 14px">只有數位發展部看得到附件。</p>') : '') +
       act +
       '<h4>申請內容</h4><dl class="d-fields">' + (i.fields || []).filter(f => f.value !== '' && f.value != null && !(Array.isArray(f.value) && !f.value.length)).map(f => '<div class="' + (f.long ? 'long' : '') + '"><dt>' + esc(f.label) + '</dt><dd>' + esc(Array.isArray(f.value) ? f.value.join('、') : f.value) + '</dd></div>').join('') + '</dl>' +
       '<h4>紀錄</h4><ol class="tl">' + (i.log || []).slice().reverse().map(l => '<li><b>' + esc(l.by) + '</b> ' + esc(l.action) + '<time>' + esc(fmt(l.at)) + '</time>' + (l.note ? '<p>' + esc(l.note) + '</p>' : '') + '</li>').join('') + '</ol>' +
