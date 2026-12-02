@@ -167,202 +167,178 @@
       '</g>' +
     '</svg>';
 
+  /* 仙人・赤金光學：3D CNC 精工鈦金光圈 × 雷射朱紅導槽 × 磨砂琥珀光學橫稜鏡 */
   const EMBLEM_SAGE =
     '<svg class="hero-emblem em-sg" viewBox="0 0 360 280" fill="none" aria-hidden="true">' +
       '<defs>' +
         '<filter id="sgShadow" x="-25%" y="-25%" width="150%" height="150%">' +
-          '<feDropShadow dx="0" dy="10" stdDeviation="9" flood-color="#090605" flood-opacity="0.68"/>' +
+          '<feDropShadow dx="0" dy="10" stdDeviation="9" flood-color="#06080B" flood-opacity="0.72"/>' +
         '</filter>' +
         '<filter id="sgGlow" x="-40%" y="-40%" width="180%" height="180%">' +
-          '<feGaussianBlur stdDeviation="5.5" result="b"/>' +
+          '<feGaussianBlur stdDeviation="5" result="b"/>' +
           '<feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>' +
         '</filter>' +
-        '<radialGradient id="sgAura" cx="192" cy="144" r="115" gradientUnits="userSpaceOnUse">' +
-          '<stop offset="0%" stop-color="#F0AE3C" stop-opacity="0.30"/>' +
-          '<stop offset="48%" stop-color="#E6593E" stop-opacity="0.16"/>' +
-          '<stop offset="100%" stop-color="#171412" stop-opacity="0"/>' +
+        '<radialGradient id="sgAura" cx="192" cy="144" r="114" gradientUnits="userSpaceOnUse">' +
+          '<stop offset="0%" stop-color="#F2B44A" stop-opacity="0.26"/>' +
+          '<stop offset="46%" stop-color="#D63E28" stop-opacity="0.12"/>' +
+          '<stop offset="100%" stop-color="#101419" stop-opacity="0"/>' +
         '</radialGradient>' +
-        /* 3D 圓柱通靈大卷軸立體漸層（朱紅漆面＋陰影腹面＋高光頂面） */
-        '<linearGradient id="sgCylRed" x1="175" y1="126" x2="195" y2="180" gradientUnits="userSpaceOnUse">' +
-          '<stop offset="0%" stop-color="#EA6E52"/>' +
-          '<stop offset="28%" stop-color="#B83324"/>' +
-          '<stop offset="76%" stop-color="#6B1810"/>' +
-          '<stop offset="100%" stop-color="#2E0A07"/>' +
+        '<linearGradient id="sgTiLight" x1="120" y1="68" x2="264" y2="220" gradientUnits="userSpaceOnUse">' +
+          '<stop offset="0%" stop-color="#D4DAE2"/>' +
+          '<stop offset="32%" stop-color="#8B94A0"/>' +
+          '<stop offset="68%" stop-color="#3E454F"/>' +
+          '<stop offset="100%" stop-color="#A6B0BC"/>' +
         '</linearGradient>' +
-        '<linearGradient id="sgCylDark" x1="175" y1="126" x2="195" y2="180" gradientUnits="userSpaceOnUse">' +
-          '<stop offset="0%" stop-color="#58524A"/>' +
-          '<stop offset="30%" stop-color="#2D2823"/>' +
-          '<stop offset="80%" stop-color="#161310"/>' +
-          '<stop offset="100%" stop-color="#0B0908"/>' +
+        '<linearGradient id="sgTiDark" x1="130" y1="78" x2="256" y2="210" gradientUnits="userSpaceOnUse">' +
+          '<stop offset="0%" stop-color="#4A525D"/>' +
+          '<stop offset="48%" stop-color="#22272F"/>' +
+          '<stop offset="100%" stop-color="#11151A"/>' +
         '</linearGradient>' +
-        /* 帆布土黃斜背帶立體材質 */
-        '<linearGradient id="sgStrap" x1="134" y1="40" x2="256" y2="246" gradientUnits="userSpaceOnUse">' +
-          '<stop offset="0%" stop-color="#D9BC86"/>' +
-          '<stop offset="45%" stop-color="#B59461"/>' +
-          '<stop offset="100%" stop-color="#6E542E"/>' +
+        '<linearGradient id="sgVerm" x1="112" y1="90" x2="272" y2="198" gradientUnits="userSpaceOnUse">' +
+          '<stop offset="0%" stop-color="#F26A52"/>' +
+          '<stop offset="50%" stop-color="#C93B27"/>' +
+          '<stop offset="100%" stop-color="#7D1E12"/>' +
         '</linearGradient>' +
-        /* 護額拉絲銀鋼圓框 */
-        '<linearGradient id="sgSteel" x1="142" y1="92" x2="242" y2="196" gradientUnits="userSpaceOnUse">' +
-          '<stop offset="0%" stop-color="#F2ECE1"/>' +
-          '<stop offset="35%" stop-color="#B6ADA0"/>' +
-          '<stop offset="72%" stop-color="#5B544C"/>' +
-          '<stop offset="100%" stop-color="#D4C7B2"/>' +
+        '<linearGradient id="sgPrism" x1="146" y1="126" x2="238" y2="162" gradientUnits="userSpaceOnUse">' +
+          '<stop offset="0%" stop-color="#FFE7A6"/>' +
+          '<stop offset="42%" stop-color="#F2B44A"/>' +
+          '<stop offset="78%" stop-color="#C67814"/>' +
+          '<stop offset="100%" stop-color="#FFD478"/>' +
         '</linearGradient>' +
-        /* 仙人模式金眸立體虹膜 */
-        '<radialGradient id="sgIris" cx="192" cy="144" r="24" gradientUnits="userSpaceOnUse">' +
-          '<stop offset="0%" stop-color="#FFF0A8"/>' +
-          '<stop offset="52%" stop-color="#F0AE3C"/>' +
-          '<stop offset="88%" stop-color="#C96418"/>' +
-          '<stop offset="100%" stop-color="#6E280A"/>' +
-        '</radialGradient>' +
       '</defs>' +
-      /* 底層仙術暖金朱紅光暈 */
-      '<circle cx="192" cy="144" r="115" fill="url(#sgAura)" class="em-pulse"/>' +
-      /* 外圈和風圓相墨金環（緩慢旋轉） */
+      '<circle cx="192" cy="144" r="114" fill="url(#sgAura)" class="em-pulse"/>' +
+      /* 外圈精密光學刻度環（緩慢旋轉） */
       '<g class="em-spin" style="transform-origin:192px 144px">' +
-        '<circle cx="192" cy="144" r="102" stroke="#F0AE3C" stroke-opacity="0.30" stroke-width="1.2" stroke-dasharray="36 10 4 10"/>' +
-        '<circle cx="192" cy="144" r="90" stroke="#E6593E" stroke-opacity="0.35" stroke-width="0.9" stroke-dasharray="3 6"/>' +
+        '<circle cx="192" cy="144" r="102" stroke="#9AA5B4" stroke-opacity="0.24" stroke-width="1" stroke-dasharray="28 10 3 10"/>' +
+        '<circle cx="192" cy="144" r="91" stroke="#EB5C44" stroke-opacity="0.34" stroke-width="1" stroke-dasharray="2 8"/>' +
+        '<line x1="192" y1="36" x2="192" y2="47" stroke="#F2B44A" stroke-opacity="0.72" stroke-width="1.5"/>' +
+        '<line x1="192" y1="241" x2="192" y2="252" stroke="#F2B44A" stroke-opacity="0.72" stroke-width="1.5"/>' +
+        '<line x1="84" y1="144" x2="95" y2="144" stroke="#EB5C44" stroke-opacity="0.78" stroke-width="1.5"/>' +
+        '<line x1="289" y1="144" x2="300" y2="144" stroke="#EB5C44" stroke-opacity="0.78" stroke-width="1.5"/>' +
       '</g>' +
-      /* 3D 浮空斜背通靈大卷軸＋帆布背帶 */
+      /* 中層 CNC 切削鈦金光圈葉片＋雷射朱紅陽極槽 */
       '<g class="em-float" filter="url(#sgShadow)">' +
-        /* 土黃帆布斜背帶（底層） */
-        '<path d="M136 32 L152 24 L256 244 L240 252 Z" fill="url(#sgStrap)" fill-opacity="0.72" stroke="#F0D8A8" stroke-opacity="0.35" stroke-width="0.8"/>' +
-        /* 圓柱卷軸本體（旋轉 -21deg 呈斜背姿態） */
-        '<g transform="rotate(-21 192 148)">' +
-          /* 兩端玄木軸心與朱紅漆身 */
-          '<rect x="66" y="128" width="252" height="40" rx="18" fill="url(#sgCylDark)" stroke="#70665B" stroke-opacity="0.45" stroke-width="0.9"/>' +
-          '<rect x="96" y="128" width="192" height="40" fill="url(#sgCylRed)"/>' +
-          /* 卷軸漆面高光絲條 */
-          '<line x1="98" y1="135" x2="286" y2="135" stroke="#FFC4B0" stroke-opacity="0.48" stroke-width="1.6" stroke-linecap="round"/>' +
-          /* 卷軸金飾束環 */
-          '<rect x="95" y="127" width="7" height="42" fill="#2A2420" stroke="#F0AE3C" stroke-opacity="0.72" stroke-width="0.85"/>' +
-          '<rect x="282" y="127" width="7" height="42" fill="#2A2420" stroke="#F0AE3C" stroke-opacity="0.72" stroke-width="0.85"/>' +
-          /* 右端立體圓柱剖面 */
-          '<ellipse cx="308" cy="148" rx="9" ry="20" fill="#1C1815" stroke="#B59461" stroke-opacity="0.55" stroke-width="1"/>' +
-          '<ellipse cx="308" cy="148" rx="4" ry="9" fill="#3B332C"/>' +
-        '</g>' +
-      '</g>' +
-      /* 中心 3D 鍛鋼忍紋圓章 × 呼吸感仙人金眸 */
-      '<g class="em-float-alt" filter="url(#sgShadow)">' +
-        /* 外拉絲鋼斜邊框 */
-        '<circle cx="192" cy="144" r="52" fill="url(#sgSteel)"/>' +
-        '<circle cx="192" cy="144" r="46.5" fill="#181412" stroke="#F0AE3C" stroke-opacity="0.58" stroke-width="1"/>' +
-        /* 浮雕同心旋渦紋（緩慢逆轉） */
+        /* 外切角裝甲光圈外殼 */
+        '<path d="M192 66 L248 89 L270 144 L248 199 L192 222 L136 199 L114 144 L136 89 Z" fill="url(#sgTiDark)" stroke="url(#sgTiLight)" stroke-width="2.2"/>' +
+        /* 對角朱紅雷射導槽 */
+        '<path d="M138 92 L162 116 M246 92 L222 116 M138 196 L162 172 M246 196 L222 172" stroke="url(#sgVerm)" stroke-width="3" stroke-linecap="square"/>' +
+        /* 左右精密鈦金定子翼片 */
+        '<path d="M98 134 L126 122 L132 144 L126 166 L98 154 Z" fill="url(#sgTiLight)" fill-opacity="0.88" stroke="#101419" stroke-width="1"/>' +
+        '<path d="M286 134 L258 122 L252 144 L258 166 L286 154 Z" fill="url(#sgTiLight)" fill-opacity="0.88" stroke="#101419" stroke-width="1"/>' +
+        /* 內光圈精密環（逆向微旋） */
         '<g class="em-spin-rev" style="transform-origin:192px 144px">' +
-          '<path d="M192 144 m-26 0 a26 26 0 1 1 52 0 a30 30 0 0 1 -30 30 a34 34 0 0 1 -34 -34 a38 38 0 0 1 38 -38" stroke="#E0D6C5" stroke-opacity="0.42" stroke-width="1.25" stroke-linecap="round"/>' +
-        '</g>' +
-        /* 仙人赤橘眼影與 3D 立體金眸橫瞳 */
-        '<g class="em-pulse" filter="url(#sgGlow)">' +
-          '<path d="M154 144 Q192 117 230 144 Q192 171 154 144 Z" fill="#C74424" fill-opacity="0.34" stroke="#E6593E" stroke-width="1.6"/>' +
-          '<path d="M161 144 Q192 123 223 144 Q192 165 161 144 Z" fill="url(#sgIris)" stroke="#FFF0B8" stroke-opacity="0.65" stroke-width="0.9"/>' +
-          /* 仙人橫瞳條＋高光點 */
-          '<rect x="174" y="140.5" width="36" height="7" rx="2.2" fill="#1C150F" stroke="#FFE48F" stroke-opacity="0.6" stroke-width="0.8"/>' +
-          '<ellipse cx="182" cy="136" rx="4.5" ry="2.2" fill="#FFFFFF" fill-opacity="0.72"/>' +
+          '<circle cx="192" cy="144" r="58" stroke="url(#sgTiLight)" stroke-opacity="0.75" stroke-width="4.5" stroke-dasharray="68 23"/>' +
+          '<circle cx="192" cy="144" r="51" stroke="#EB5C44" stroke-opacity="0.62" stroke-width="1.2"/>' +
         '</g>' +
       '</g>' +
-      /* 羽織下襬火紋金紅折線 */
-      '<path d="M106 234 L126 212 L144 228 L166 206 L184 226 L206 208 L222 224" stroke="#E6593E" stroke-opacity="0.58" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="miter"/>' +
+      /* 核心：磨砂琥珀光學橫稜鏡（抽象光學感測核心，無具象眼球） */
+      '<g class="em-float-alt" filter="url(#sgShadow)">' +
+        '<circle cx="192" cy="144" r="44" fill="#13171D" stroke="#6E7886" stroke-width="1.4"/>' +
+        '<g class="em-pulse" filter="url(#sgGlow)">' +
+          '<polygon points="158,132 226,132 234,144 226,156 158,156 150,144" fill="url(#sgPrism)" stroke="#FFF2CC" stroke-opacity="0.75" stroke-width="1"/>' +
+          '<line x1="158" y1="144" x2="226" y2="144" stroke="#181C21" stroke-opacity="0.85" stroke-width="3.2" stroke-linecap="square"/>' +
+          '<line x1="164" y1="137" x2="218" y2="137" stroke="#FFFFFF" stroke-opacity="0.65" stroke-width="1.2" stroke-linecap="round"/>' +
+        '</g>' +
+        /* 上下精密微鎖孔裝飾 */
+        '<circle cx="192" cy="109" r="2.2" fill="#9AA5B4"/>' +
+        '<circle cx="192" cy="179" r="2.2" fill="#9AA5B4"/>' +
+      '</g>' +
     '</svg>';
 
+  /* 六道・曜金量子：3D 航太黑鈦陀螺環 × 拉絲太陽金多面體核心 × 六枚黑曜陶瓷軌道球 */
   const EMBLEM_SIXPATHS =
     '<svg class="hero-emblem em-sp" viewBox="0 0 360 280" fill="none" aria-hidden="true">' +
       '<defs>' +
         '<filter id="spShadow" x="-25%" y="-25%" width="150%" height="150%">' +
-          '<feDropShadow dx="0" dy="9" stdDeviation="8" flood-color="#050402" flood-opacity="0.75"/>' +
+          '<feDropShadow dx="0" dy="10" stdDeviation="9" flood-color="#04060A" flood-opacity="0.78"/>' +
         '</filter>' +
-        '<filter id="spGlow" x="-45%" y="-45%" width="190%" height="190%">' +
-          '<feGaussianBlur stdDeviation="6" result="b"/>' +
+        '<filter id="spGlow" x="-40%" y="-40%" width="180%" height="180%">' +
+          '<feGaussianBlur stdDeviation="5" result="b"/>' +
           '<feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>' +
         '</filter>' +
-        /* 陽之力太陽聖光暈 */
-        '<radialGradient id="spAura" cx="192" cy="144" r="118" gradientUnits="userSpaceOnUse">' +
-          '<stop offset="0%" stop-color="#FFF2B2" stop-opacity="0.38"/>' +
-          '<stop offset="38%" stop-color="#F7CA48" stop-opacity="0.18"/>' +
-          '<stop offset="72%" stop-color="#F29F24" stop-opacity="0.06"/>' +
-          '<stop offset="100%" stop-color="#14120B" stop-opacity="0"/>' +
+        '<radialGradient id="spAura" cx="192" cy="144" r="116" gradientUnits="userSpaceOnUse">' +
+          '<stop offset="0%" stop-color="#F5CA58" stop-opacity="0.28"/>' +
+          '<stop offset="44%" stop-color="#7CE0D3" stop-opacity="0.09"/>' +
+          '<stop offset="100%" stop-color="#0C1016" stop-opacity="0"/>' +
         '</radialGradient>' +
-        /* 3D 求道玉球體高光漸層（深邃曜石球＋金屬感太陽金反光） */
-        '<radialGradient id="spOrb" cx="35%" cy="30%" r="68%">' +
-          '<stop offset="0%" stop-color="#6B5E3F"/>' +
-          '<stop offset="28%" stop-color="#272216"/>' +
-          '<stop offset="72%" stop-color="#110E08"/>' +
-          '<stop offset="100%" stop-color="#060503"/>' +
+        '<radialGradient id="spOrb" cx="32%" cy="28%" r="70%">' +
+          '<stop offset="0%" stop-color="#9CA6B4"/>' +
+          '<stop offset="22%" stop-color="#353B46"/>' +
+          '<stop offset="68%" stop-color="#11151B"/>' +
+          '<stop offset="100%" stop-color="#05070A"/>' +
         '</radialGradient>' +
-        /* 3D 求道黑棒金屬圓桿漸層 */
-        '<linearGradient id="spRod" x1="0%" y1="0%" x2="0%" y2="100%">' +
-          '<stop offset="0%" stop-color="#9A885D"/>' +
-          '<stop offset="30%" stop-color="#2A2417"/>' +
-          '<stop offset="75%" stop-color="#0F0D08"/>' +
-          '<stop offset="100%" stop-color="#5E4D28"/>' +
+        '<linearGradient id="spRing" x1="112" y1="68" x2="272" y2="220" gradientUnits="userSpaceOnUse">' +
+          '<stop offset="0%" stop-color="#737D8B"/>' +
+          '<stop offset="34%" stop-color="#262C36"/>' +
+          '<stop offset="72%" stop-color="#12161D"/>' +
+          '<stop offset="100%" stop-color="#9AA4B2"/>' +
         '</linearGradient>' +
-        /* 六道黃金立體環 */
-        '<linearGradient id="spGold" x1="140" y1="92" x2="244" y2="196" gradientUnits="userSpaceOnUse">' +
-          '<stop offset="0%" stop-color="#FFF8D6"/>' +
-          '<stop offset="38%" stop-color="#F7CA48"/>' +
-          '<stop offset="74%" stop-color="#B8760B"/>' +
-          '<stop offset="100%" stop-color="#FFE787"/>' +
+        '<linearGradient id="spGoldTop" x1="164" y1="104" x2="220" y2="144" gradientUnits="userSpaceOnUse">' +
+          '<stop offset="0%" stop-color="#FFF5CC"/>' +
+          '<stop offset="55%" stop-color="#F3C754"/>' +
+          '<stop offset="100%" stop-color="#B88212"/>' +
         '</linearGradient>' +
-        '<radialGradient id="spCore" cx="192" cy="144" r="34" gradientUnits="userSpaceOnUse">' +
-          '<stop offset="0%" stop-color="#3A2F16"/>' +
-          '<stop offset="68%" stop-color="#14110A"/>' +
-          '<stop offset="100%" stop-color="#090805"/>' +
-        '</radialGradient>' +
+        '<linearGradient id="spGoldSide" x1="192" y1="108" x2="224" y2="180" gradientUnits="userSpaceOnUse">' +
+          '<stop offset="0%" stop-color="#D9A32A"/>' +
+          '<stop offset="100%" stop-color="#755008"/>' +
+        '</linearGradient>' +
+        '<linearGradient id="spGoldShade" x1="158" y1="144" x2="192" y2="184" gradientUnits="userSpaceOnUse">' +
+          '<stop offset="0%" stop-color="#9A6D12"/>' +
+          '<stop offset="100%" stop-color="#4A3306"/>' +
+        '</linearGradient>' +
       '</defs>' +
-      /* 底層陽之力太陽聖光 */
-      '<circle cx="192" cy="144" r="118" fill="url(#spAura)" class="em-pulse"/>' +
-      /* 外層六道星象光環（雙環反向旋轉） */
+      '<circle cx="192" cy="144" r="116" fill="url(#spAura)" class="em-pulse"/>' +
+      /* 外層航太精密軌道環與冷青微光刻度（緩慢旋轉） */
       '<g class="em-spin" style="transform-origin:192px 144px">' +
-        '<circle cx="192" cy="144" r="96" stroke="url(#spGold)" stroke-opacity="0.34" stroke-width="1"/>' +
-        '<circle cx="192" cy="144" r="82" stroke="#F7CA48" stroke-opacity="0.22" stroke-width="0.8" stroke-dasharray="4 7"/>' +
+        '<circle cx="192" cy="144" r="96" stroke="#9AA5B4" stroke-opacity="0.34" stroke-width="1.2"/>' +
+        '<circle cx="192" cy="144" r="84" stroke="#F3C754" stroke-opacity="0.28" stroke-width="0.9" stroke-dasharray="3 7"/>' +
+        '<circle cx="192" cy="144" r="106" stroke="#7CE0D3" stroke-opacity="0.22" stroke-width="0.8" stroke-dasharray="18 48"/>' +
       '</g>' +
-      /* 兩根 3D 求道黑棒斜向交錯（帶投射陰影與金屬邊緣高光） */
+      /* 中層 CNC 切削黑鈦定子環＋精密十字瞄準刻度 */
       '<g class="em-float" filter="url(#spShadow)">' +
-        '<g transform="rotate(-35 192 144)">' +
-          '<rect x="64" y="140.5" width="256" height="7" rx="3.5" fill="url(#spRod)" stroke="#F7CA48" stroke-opacity="0.45" stroke-width="0.75"/>' +
-        '</g>' +
-        '<g transform="rotate(-35 210 184)">' +
-          '<rect x="112" y="181" width="184" height="6" rx="3" fill="url(#spRod)" stroke="#F29F24" stroke-opacity="0.38" stroke-width="0.7"/>' +
-        '</g>' +
+        '<circle cx="192" cy="144" r="64" fill="none" stroke="url(#spRing)" stroke-width="14"/>' +
+        '<circle cx="192" cy="144" r="71" fill="none" stroke="#8C96A4" stroke-opacity="0.42" stroke-width="1"/>' +
+        '<circle cx="192" cy="144" r="57" fill="none" stroke="#F3C754" stroke-opacity="0.45" stroke-width="1"/>' +
+        /* 上下分割精工缺口 */
+        '<rect x="190" y="72" width="4" height="16" fill="#0C1016"/>' +
+        '<rect x="190" y="200" width="4" height="16" fill="#0C1016"/>' +
+        '<line x1="110" y1="144" x2="128" y2="144" stroke="#7CE0D3" stroke-opacity="0.58" stroke-width="1.4"/>' +
+        '<line x1="256" y1="144" x2="274" y2="144" stroke="#7CE0D3" stroke-opacity="0.58" stroke-width="1.4"/>' +
       '</g>' +
-      /* 中心 3D 六道聖環 × 精雕三勾玉 × 發光十字瞳 */
+      /* 核心：3D 幾何切削拉絲太陽金多面體核心 */
       '<g class="em-float-alt" filter="url(#spShadow)">' +
-        '<circle cx="192" cy="144" r="42" fill="url(#spGold)"/>' +
-        '<circle cx="192" cy="144" r="36.5" fill="url(#spCore)" stroke="#FFF1B8" stroke-opacity="0.45" stroke-width="0.8"/>' +
-        '<circle cx="192" cy="144" r="26" stroke="#F7CA48" stroke-opacity="0.35" stroke-width="0.8" stroke-dasharray="2 4"/>' +
-        /* 六道十字瞳（仙人橫瞳 × 九尾豎瞳，帶聖光暈染） */
         '<g class="em-pulse" filter="url(#spGlow)">' +
-          '<rect x="174" y="141.5" width="36" height="5" rx="2" fill="url(#spGold)"/>' +
-          '<rect x="189.5" y="126" width="5" height="36" rx="2" fill="url(#spGold)"/>' +
-          '<circle cx="192" cy="144" r="4.5" fill="#FFFDF0"/>' +
-        '</g>' +
-        /* 胸前三枚立體勾玉弧陣（真正水滴勾玉曲線） */
-        '<g fill="url(#spGold)" filter="url(#spGlow)">' +
-          '<path d="M170 92 C173 88, 178 90, 177 95 C176 99, 171 100, 169 97 C171 97, 173 95, 170 92 Z"/>' +
-          '<path d="M190 86 C194 82, 199 85, 197 90 C196 95, 190 95, 188 92 C191 92, 193 90, 190 86 Z"/>' +
-          '<path d="M210 92 C214 89, 218 93, 215 97 C213 100, 208 99, 207 96 C210 96, 212 95, 210 92 Z"/>' +
+          /* 多面體上左亮面 */
+          '<polygon points="192,104 162,144 192,138" fill="url(#spGoldTop)" stroke="#FFF5CC" stroke-opacity="0.55" stroke-width="0.7"/>' +
+          /* 多面體上右中面 */
+          '<polygon points="192,104 222,144 192,138" fill="url(#spGoldSide)" stroke="#F3C754" stroke-opacity="0.45" stroke-width="0.7"/>' +
+          /* 多面體下左暗面 */
+          '<polygon points="162,144 192,184 192,138" fill="url(#spGoldShade)" stroke="#B88212" stroke-opacity="0.40" stroke-width="0.7"/>' +
+          /* 多面體下右反光面 */
+          '<polygon points="222,144 192,184 192,138" fill="url(#spGoldTop)" fill-opacity="0.82" stroke="#FFE89E" stroke-opacity="0.45" stroke-width="0.7"/>' +
+          /* 核心精密校準微點 */
+          '<circle cx="192" cy="138" r="3" fill="#FFFDF2"/>' +
         '</g>' +
       '</g>' +
-      /* 七枚 3D 球體求道玉（分三組異步浮動，具真實球面高光與金色背光邊緣） */
+      /* 六枚精密陶瓷黑曜球（對稱分佈於 r=96 軌道環上，三組異步懸浮） */
       '<g filter="url(#spShadow)">' +
         '<g class="em-orb-a">' +
-          '<circle cx="192" cy="48" r="11.5" fill="url(#spOrb)" stroke="#F7CA48" stroke-opacity="0.82" stroke-width="1.25"/>' +
-          '<circle cx="188.5" cy="44.5" r="2.8" fill="#FFF2B2" fill-opacity="0.52"/>' +
+          '<circle cx="192" cy="48" r="10.5" fill="url(#spOrb)" stroke="#F3C754" stroke-opacity="0.78" stroke-width="1.1"/>' +
+          '<circle cx="188.5" cy="44.5" r="2.6" fill="#FFFFFF" fill-opacity="0.62"/>' +
+          '<circle cx="192" cy="240" r="10.5" fill="url(#spOrb)" stroke="#F3C754" stroke-opacity="0.68" stroke-width="1.1"/>' +
+          '<circle cx="188.5" cy="236.5" r="2.5" fill="#FFFFFF" fill-opacity="0.52"/>' +
         '</g>' +
         '<g class="em-orb-b">' +
-          '<circle cx="258" cy="76" r="10.5" fill="url(#spOrb)" stroke="#F7CA48" stroke-opacity="0.72" stroke-width="1.15"/>' +
-          '<circle cx="255" cy="73" r="2.4" fill="#FFF2B2" fill-opacity="0.45"/>' +
-          '<circle cx="126" cy="76" r="10.5" fill="url(#spOrb)" stroke="#F7CA48" stroke-opacity="0.72" stroke-width="1.15"/>' +
-          '<circle cx="123" cy="73" r="2.4" fill="#FFF2B2" fill-opacity="0.45"/>' +
+          '<circle cx="275" cy="96" r="10" fill="url(#spOrb)" stroke="#9AA5B4" stroke-opacity="0.72" stroke-width="1.1"/>' +
+          '<circle cx="272" cy="93" r="2.4" fill="#FFFFFF" fill-opacity="0.55"/>' +
+          '<circle cx="109" cy="192" r="10" fill="url(#spOrb)" stroke="#9AA5B4" stroke-opacity="0.72" stroke-width="1.1"/>' +
+          '<circle cx="106" cy="189" r="2.4" fill="#FFFFFF" fill-opacity="0.55"/>' +
         '</g>' +
         '<g class="em-orb-c">' +
-          '<circle cx="286" cy="144" r="10.5" fill="url(#spOrb)" stroke="#F29F24" stroke-opacity="0.68" stroke-width="1.15"/>' +
-          '<circle cx="283" cy="141" r="2.3" fill="#FFE787" fill-opacity="0.42"/>' +
-          '<circle cx="98" cy="144" r="10.5" fill="url(#spOrb)" stroke="#F29F24" stroke-opacity="0.68" stroke-width="1.15"/>' +
-          '<circle cx="95" cy="141" r="2.3" fill="#FFE787" fill-opacity="0.42"/>' +
-        '</g>' +
-        '<g class="em-orb-a">' +
-          '<circle cx="258" cy="212" r="9.5" fill="url(#spOrb)" stroke="#F29F24" stroke-opacity="0.62" stroke-width="1.1"/>' +
-          '<circle cx="126" cy="212" r="9.5" fill="url(#spOrb)" stroke="#F29F24" stroke-opacity="0.62" stroke-width="1.1"/>' +
+          '<circle cx="109" cy="96" r="10" fill="url(#spOrb)" stroke="#7CE0D3" stroke-opacity="0.68" stroke-width="1.1"/>' +
+          '<circle cx="106" cy="93" r="2.4" fill="#FFFFFF" fill-opacity="0.55"/>' +
+          '<circle cx="275" cy="192" r="10" fill="url(#spOrb)" stroke="#7CE0D3" stroke-opacity="0.68" stroke-width="1.1"/>' +
+          '<circle cx="272" cy="189" r="2.4" fill="#FFFFFF" fill-opacity="0.55"/>' +
         '</g>' +
       '</g>' +
     '</svg>';

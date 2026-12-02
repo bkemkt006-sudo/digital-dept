@@ -282,9 +282,9 @@
     const g = cv.getContext('2d'); g.scale(dpr, dpr);
     const st = document.documentElement.getAttribute('data-style');
     const cols = st === 'sage'
-      ? ['#F0AE3C', '#E6593E', '#D97D22', '#F6E5C0', '#B59461']
+      ? ['#F2B44A', '#EB5C44', '#D4DCE6', '#FFD98A', '#C93B27']
       : st === 'sixpaths'
-      ? ['#F7CA48', '#FFE787', '#F29F24', '#FFFDF5', '#C9840E']
+      ? ['#F3C754', '#7CE0D3', '#E8EEF5', '#D9A32A', '#FFF6D6']
       : ['#66E6C4', '#DFB371', '#F4DFB0', '#E66D42', '#34A88D'];
     const count = Math.min(54, Math.max(22, Math.round((n || 50) * 0.6)));
     const ps = Array.from({length: count}, () => {
@@ -371,8 +371,8 @@
     // 環境微光粒子設定（依角色切換色調與動態特徵）
     const PAL = {
       firefly:  ['#66E6C4', '#9BF5DC', '#DFB371', '#E66D42', '#FFF1C2'],
-      sage:     ['#F0AE3C', '#E6593E', '#F6E5C0', '#D97D22', '#B59461'],
-      sixpaths: ['#F7CA48', '#FFE787', '#F29F24', '#FFFDF0', '#E08E1B']
+      sage:     ['#F2B44A', '#EB5C44', '#D4DCE6', '#FFD98A', '#C93B27'],
+      sixpaths: ['#F3C754', '#7CE0D3', '#E8EEF5', '#D9A32A', '#FFF6D6']
     };
     const cols = PAL[style] || PAL.firefly;
     let g = null, W = 0, H = 0, ps = [];

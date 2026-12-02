@@ -1929,279 +1929,276 @@ footer.site a { font-weight: 500; }
 }
 
 /* ==========================================================================
-   風格二：仙人模式（妙木山和紙卷軸 × 屏風豎線排版 × 朱紅漆印）
+   風格二：仙人・赤金光學（冷鈦精工面板 × 光學刻度導軌 × 雷射朱紅與琥珀光稜）
    由後台 form.json meta.style = "sage" 切換
    ========================================================================== */
 :root[data-style="sage"] {
-  --bg: #EFE9DC;
-  --bg-soft: #E6DECC;
-  --surface: #FAF6EE;
-  --surface-2: #F1EBDD;
-  --surface-hover: #E8DFCD;
-  --line: #DBD0BC;
-  --line-strong: #BFAE92;
+  --bg: #EEF1F4;
+  --bg-soft: #E5E9EE;
+  --surface: #FAFBFC;
+  --surface-2: #F1F4F7;
+  --surface-hover: #E7ECF1;
+  --line: #D6DCE3;
+  --line-strong: #B6C0CC;
 
-  --fg: #1E1A18;
-  --fg-soft: #3F3731;
-  --muted: #6E6153;
+  --fg: #14181E;
+  --fg-soft: #363F4A;
+  --muted: #64707E;
 
-  --accent: #B63526;
-  --accent-hover: #98291C;
-  --accent-2: #D97D22;
-  --accent-soft: rgba(182, 53, 38, 0.08);
-  --accent-ring: rgba(182, 53, 38, 0.16);
-  --accent-fg: #FAF6EE;
+  --accent: #C93B27;
+  --accent-hover: #AD301E;
+  --accent-2: #D48C1C;
+  --accent-soft: rgba(201, 59, 39, 0.08);
+  --accent-ring: rgba(201, 59, 39, 0.16);
+  --accent-fg: #FAFBFD;
 
-  --gold: #C6791A;
-  --gold-soft: rgba(198, 121, 26, 0.11);
-  --gold-line: rgba(181, 148, 97, 0.48);
+  --gold: #D48C1C;
+  --gold-soft: rgba(212, 140, 28, 0.11);
+  --gold-line: rgba(212, 140, 28, 0.36);
 
-  --danger: #9B2216;
-  --danger-soft: rgba(155, 34, 22, 0.09);
-  --ok: #2D6F4E;
+  --danger: #B8291A;
+  --danger-soft: rgba(184, 41, 26, 0.09);
+  --ok: #237A57;
 
-  /* 頁首：墨黑忍服 × 朱紅羽織 × 卷軸棕褐 × 仙人金眸 */
-  --hero-1: #171412;
-  --hero-2: #301714;
-  --hero-umber: #2B2218;
-  --hero-fg: #F9F5EB;
-  --hero-muted: #C4B9A8;
-  --hero-jade: #E6593E;
-  --hero-gold: #F0AE3C;
-  --hero-ember: #D87A24;
-  --hero-line: rgba(240, 174, 60, 0.28);
+  /* 頁首：深石墨鈦金 × 雷射朱紅光學掃描 × 磨砂琥珀折射 */
+  --hero-1: #0F1318;
+  --hero-2: #1B2028;
+  --hero-umber: #241918;
+  --hero-fg: #F5F7FA;
+  --hero-muted: #A9B3C0;
+  --hero-jade: #EB5C44;
+  --hero-gold: #F2B44A;
+  --hero-ember: #D48C1C;
+  --hero-line: rgba(235, 92, 68, 0.28);
 
-  --shadow: 0 1px 2px rgba(30, 26, 24, 0.05), 0 12px 28px -14px rgba(30, 26, 24, 0.14);
-  --shadow-pop: 0 4px 12px -2px rgba(30, 26, 24, 0.09), 0 22px 48px -16px rgba(23, 20, 18, 0.26);
+  --shadow: 0 1px 2px rgba(15, 19, 24, 0.04), 0 12px 28px -14px rgba(15, 19, 24, 0.12);
+  --shadow-pop: 0 4px 12px -2px rgba(15, 19, 24, 0.08), 0 22px 48px -16px rgba(15, 19, 24, 0.24);
 
-  /* 和風卷軸方正切邊，取消機甲斜切 */
-  --r: 2px;
-  --r-sm: 2px;
+  /* 精工微圓角與精密儀表切角 */
+  --r: 4px;
+  --r-sm: 3px;
   --chamfer: none;
   --chamfer-sm: none;
 }
 
 @media (prefers-color-scheme: dark) {
   :root[data-style="sage"]:not([data-theme="light"]) {
-    --bg: #12100E;
-    --bg-soft: #181512;
-    --surface: #1C1815;
-    --surface-2: #241F1B;
-    --surface-hover: #2D2621;
-    --line: #342C26;
-    --line-strong: #4D4136;
+    --bg: #0D1015;
+    --bg-soft: #13181F;
+    --surface: #161C24;
+    --surface-2: #1E2530;
+    --surface-hover: #262F3D;
+    --line: #2B3442;
+    --line-strong: #404D60;
 
-    --fg: #F3EDE1;
-    --fg-soft: #D4CBB9;
-    --muted: #9D9180;
+    --fg: #F2F5F8;
+    --fg-soft: #CBD3DE;
+    --muted: #8C98A8;
 
-    --accent: #E05940;
-    --accent-hover: #EC715A;
-    --accent-2: #F0AE3C;
-    --accent-soft: rgba(224, 89, 64, 0.13);
-    --accent-ring: rgba(224, 89, 64, 0.22);
-    --accent-fg: #16100E;
+    --accent: #EB5C44;
+    --accent-hover: #F4725B;
+    --accent-2: #F2B44A;
+    --accent-soft: rgba(235, 92, 68, 0.13);
+    --accent-ring: rgba(235, 92, 68, 0.24);
+    --accent-fg: #0F1318;
 
-    --gold: #F0AE3C;
-    --gold-soft: rgba(240, 174, 60, 0.13);
-    --gold-line: rgba(240, 174, 60, 0.34);
+    --gold: #F2B44A;
+    --gold-soft: rgba(242, 180, 74, 0.13);
+    --gold-line: rgba(242, 180, 74, 0.34);
 
     --danger: #F26D52;
-    --danger-soft: rgba(242, 109, 82, 0.13);
-    --ok: #5EB886;
+    --danger-soft: rgba(242, 109, 82, 0.14);
+    --ok: #55BF8D;
 
-    --hero-1: #0F0D0B;
-    --hero-2: #241210;
-    --hero-umber: #1F1912;
-    --shadow: 0 1px 2px rgba(0, 0, 0, 0.40), 0 14px 34px -16px rgba(0, 0, 0, 0.65);
-    --shadow-pop: 0 8px 24px -4px rgba(0, 0, 0, 0.55), 0 24px 52px -12px rgba(0, 0, 0, 0.70);
+    --hero-1: #0B0E13;
+    --hero-2: #151A22;
+    --hero-umber: #211716;
+    --shadow: 0 1px 2px rgba(0, 0, 0, 0.42), 0 14px 34px -16px rgba(0, 0, 0, 0.68);
+    --shadow-pop: 0 8px 24px -4px rgba(0, 0, 0, 0.56), 0 24px 52px -12px rgba(0, 0, 0, 0.72);
     color-scheme: dark;
   }
 }
 
 :root[data-style="sage"][data-theme="dark"] {
-  --bg: #12100E;
-  --bg-soft: #181512;
-  --surface: #1C1815;
-  --surface-2: #241F1B;
-  --surface-hover: #2D2621;
-  --line: #342C26;
-  --line-strong: #4D4136;
+  --bg: #0D1015;
+  --bg-soft: #13181F;
+  --surface: #161C24;
+  --surface-2: #1E2530;
+  --surface-hover: #262F3D;
+  --line: #2B3442;
+  --line-strong: #404D60;
 
-  --fg: #F3EDE1;
-  --fg-soft: #D4CBB9;
-  --muted: #9D9180;
+  --fg: #F2F5F8;
+  --fg-soft: #CBD3DE;
+  --muted: #8C98A8;
 
-  --accent: #E05940;
-  --accent-hover: #EC715A;
-  --accent-2: #F0AE3C;
-  --accent-soft: rgba(224, 89, 64, 0.13);
-  --accent-ring: rgba(224, 89, 64, 0.22);
-  --accent-fg: #16100E;
+  --accent: #EB5C44;
+  --accent-hover: #F4725B;
+  --accent-2: #F2B44A;
+  --accent-soft: rgba(235, 92, 68, 0.13);
+  --accent-ring: rgba(235, 92, 68, 0.24);
+  --accent-fg: #0F1318;
 
-  --gold: #F0AE3C;
-  --gold-soft: rgba(240, 174, 60, 0.13);
-  --gold-line: rgba(240, 174, 60, 0.34);
+  --gold: #F2B44A;
+  --gold-soft: rgba(242, 180, 74, 0.13);
+  --gold-line: rgba(242, 180, 74, 0.34);
 
   --danger: #F26D52;
-  --danger-soft: rgba(242, 109, 82, 0.13);
-  --ok: #5EB886;
+  --danger-soft: rgba(242, 109, 82, 0.14);
+  --ok: #55BF8D;
 
-  --hero-1: #0F0D0B;
-  --hero-2: #241210;
-  --hero-umber: #1F1912;
-  --shadow: 0 1px 2px rgba(0, 0, 0, 0.40), 0 14px 34px -16px rgba(0, 0, 0, 0.65);
-  --shadow-pop: 0 8px 24px -4px rgba(0, 0, 0, 0.55), 0 24px 52px -12px rgba(0, 0, 0, 0.70);
+  --hero-1: #0B0E13;
+  --hero-2: #151A22;
+  --hero-umber: #211716;
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.42), 0 14px 34px -16px rgba(0, 0, 0, 0.68);
+  --shadow-pop: 0 8px 24px -4px rgba(0, 0, 0, 0.56), 0 24px 52px -12px rgba(0, 0, 0, 0.72);
   color-scheme: dark;
 }
 
-/* 頁首朱紅羽織光暈 × 仙人金眸橫紋 */
+/* 頁首：石墨精密光學底板＋極淡工程微格＋琥珀朱紅光束 */
 :root[data-style="sage"] .hero {
   background:
-    radial-gradient(82% 115% at 94% 8%, rgba(230, 89, 62, 0.24) 0%, rgba(48, 23, 20, 0.42) 42%, transparent 74%),
-    radial-gradient(60% 90% at 82% 106%, rgba(240, 174, 60, 0.16) 0%, transparent 62%),
-    radial-gradient(58% 85% at 6% 100%, rgba(181, 148, 97, 0.13) 0%, transparent 56%),
-    linear-gradient(126deg, var(--hero-1) 0%, var(--hero-2) 56%, var(--hero-umber) 100%);
+    linear-gradient(rgba(255, 255, 255, 0.028) 1px, transparent 1px) 0 0 / 32px 32px,
+    linear-gradient(90deg, rgba(255, 255, 255, 0.028) 1px, transparent 1px) 0 0 / 32px 32px,
+    radial-gradient(74% 110% at 92% 16%, rgba(242, 180, 74, 0.20) 0%, rgba(201, 59, 39, 0.12) 42%, transparent 72%),
+    radial-gradient(56% 84% at 10% 96%, rgba(235, 92, 68, 0.10) 0%, transparent 56%),
+    linear-gradient(128deg, var(--hero-1) 0%, var(--hero-2) 64%, var(--hero-umber) 100%);
 }
 :root[data-style="sage"] .hero::before {
-  height: 3px;
-  background: linear-gradient(90deg, var(--hero-jade) 0%, var(--hero-gold) 52%, var(--hero-jade) 100%);
-  opacity: 0.9;
+  height: 2.5px;
+  background: linear-gradient(90deg, var(--hero-jade) 0%, var(--hero-gold) 52%, transparent 100%);
+  opacity: 0.92;
 }
 :root[data-style="sage"] .hero::after {
-  background: linear-gradient(90deg, transparent 0%, rgba(240, 174, 60, 0.42) 35%, rgba(230, 89, 62, 0.36) 68%, transparent 100%);
+  background: linear-gradient(90deg, transparent 0%, rgba(235, 92, 68, 0.36) 35%, rgba(242, 180, 74, 0.32) 68%, transparent 100%);
 }
-/* 仙人模式橫瞳意象標記 */
+/* 精密光學橫槽標記 */
 :root[data-style="sage"] .eyebrow::before {
   width: 14px;
-  height: 3.5px;
+  height: 3px;
   border-radius: 1px;
   transform: none;
   background: var(--hero-gold);
-  box-shadow: 0 0 0 2px rgba(230, 89, 62, 0.35);
+  box-shadow: 0 0 8px rgba(242, 180, 74, 0.45);
 }
-:root[data-style="sage"] .hero .sub { color: #EADBC4; }
+:root[data-style="sage"] .hero .sub { color: #CFD7E2; }
 :root[data-style="sage"] .chip {
-  color: #F4EAD8;
-  border-color: rgba(240, 174, 60, 0.30);
+  color: #EDF1F6;
+  border-color: rgba(169, 179, 192, 0.26);
   border-left: 2.5px solid var(--hero-jade);
 }
 :root[data-style="sage"] .theme-toggle:hover {
-  background: rgba(230, 89, 62, 0.16);
+  background: rgba(235, 92, 68, 0.14);
   border-color: var(--hero-gold);
 }
 
-/* 和風卷軸表裝結構（上下捲軸邊條 + 內緣錦緞細線） */
+/* 精密鈦金儀表卡片（左上雷射朱紅校準條，俐落無多餘花紋） */
 :root[data-style="sage"] .card {
-  border-top: 3px solid var(--accent);
-  border-bottom: 3px solid var(--line-strong);
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
   box-shadow: var(--shadow);
 }
 :root[data-style="sage"] .card::before {
-  top: 5px;
-  left: 16px;
-  right: 16px;
-  width: auto;
-  height: 1px;
-  background: var(--gold-line);
+  top: -1px;
+  left: 24px;
+  right: auto;
+  width: 68px;
+  height: 2.5px;
+  background: linear-gradient(90deg, var(--accent) 0%, var(--gold) 100%);
 }
 :root[data-style="sage"] .card::after {
-  top: auto;
-  bottom: 5px;
-  left: 16px;
-  right: 16px;
-  width: auto;
-  height: 1px;
-  border: none;
-  background: var(--gold-line);
+  display: none;
 }
 
-/* 卷軸標題橫線 + 手蓋微傾雙框朱印落款 */
+/* 章節標題：平直冷鈦儀表編號膠囊（無歪斜朱印） */
 :root[data-style="sage"] .sec-h {
   padding-bottom: 12px;
   border-bottom: 1px solid var(--line);
 }
 :root[data-style="sage"] .sec-h .idx {
-  color: var(--accent);
-  background: var(--accent-soft);
-  border: 1.5px solid color-mix(in srgb, var(--accent) 78%, transparent);
-  outline: 1px solid color-mix(in srgb, var(--accent) 28%, transparent);
-  outline-offset: -3px;
-  padding: 2px 8px;
+  color: var(--fg);
+  background: var(--surface-2);
+  border: 1px solid var(--line-strong);
+  border-left: 3px solid var(--accent);
+  outline: none;
+  padding: 2px 9px;
   border-radius: 2px;
-  transform: rotate(-2.5deg);
+  transform: none;
+  letter-spacing: 0.08em;
 }
 
-/* 流程步驟：屏風豎線捲軸分欄（與流螢的切角卡片完全不同結構） */
+/* 流程步驟：冷鈦軌道導槽＋雷射朱紅動態進度軸 */
 :root[data-style="sage"] .steps {
-  gap: 24px 20px;
+  gap: 20px 18px;
 }
 :root[data-style="sage"] .steps li {
-  background: transparent;
-  border: none;
-  border-left: 2px solid var(--line);
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-left: 2.5px solid var(--line-strong);
+  border-radius: 3px;
   clip-path: none;
-  padding: 2px 6px 4px 16px;
+  padding: 12px 14px 12px 16px;
   transform: none;
 }
 :root[data-style="sage"] .steps li:hover {
-  background: transparent;
-  transform: none;
-  border-left-color: color-mix(in srgb, var(--accent) 42%, var(--line));
+  background: var(--surface);
+  transform: translateY(-1px);
+  border-color: var(--line-strong);
+  border-left-color: var(--accent);
 }
 :root[data-style="sage"] .steps li::after {
-  top: 2px;
-  left: -2px;
-  width: 2px;
+  top: 0;
+  left: -2.5px;
+  width: 2.5px;
   height: 22px;
   background: var(--accent);
-  transition: height 0.28s cubic-bezier(0.22, 1, 0.36, 1), background 0.22s;
+  transition: height 0.26s cubic-bezier(0.22, 1, 0.36, 1), background 0.22s;
 }
 :root[data-style="sage"] .steps li:hover::after {
-  width: 2px;
+  width: 2.5px;
   height: 100%;
   background: linear-gradient(180deg, var(--accent), var(--gold));
 }
 
-/* 墨線底緣輸入框質感 */
+/* 精工輸入框質感 */
 :root[data-style="sage"] input[type=text],
 :root[data-style="sage"] input[type=password],
 :root[data-style="sage"] input[type=number],
 :root[data-style="sage"] textarea,
 :root[data-style="sage"] .cs-btn {
-  border-bottom-width: 1.5px;
+  border-bottom-width: 1px;
   border-bottom-color: var(--line-strong);
 }
 
-/* 選項卡片：選中時右上角呈現方正仙人琥珀落款方印 */
+/* 選項卡片：選中時右上角呈現精工光學琥珀指標點 */
 :root[data-style="sage"] .choice:has(input:checked)::after {
-  top: 6px;
-  right: 6px;
-  width: 7px;
-  height: 7px;
+  top: 7px;
+  right: 7px;
+  width: 6px;
+  height: 6px;
   border: none;
-  background: var(--gold);
+  background: var(--accent);
   border-radius: 1px;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--gold) 35%, transparent);
 }
 :root[data-style="sage"] .choice:has(input[value="緊急"]:checked)::after {
   background: var(--danger);
 }
 
-/* 主按鈕：立體朱紅漆器質感＋卷軸琥珀金底緣 */
+/* 主按鈕：陽極雷射朱紅精工按鈕 */
 :root[data-style="sage"]:not([data-theme="dark"]) button.primary {
-  background: linear-gradient(180deg, #C73E2D 0%, #9D291C 100%);
-  border-color: #8E2216;
-  box-shadow: inset 0 1px 0 rgba(255, 224, 194, 0.35), inset 0 -2px 0 rgba(240, 174, 60, 0.55), 0 8px 18px -10px rgba(157, 41, 28, 0.62);
+  background: linear-gradient(180deg, #D4422D 0%, #B3311E 100%);
+  border-color: #9E2918;
+  box-shadow: inset 0 1px 0 rgba(255, 224, 214, 0.30), 0 8px 18px -10px rgba(179, 49, 30, 0.56);
 }
 :root[data-style="sage"]:not([data-theme="dark"]) button.primary:hover:not(:disabled) {
-  background: linear-gradient(180deg, #D24735 0%, #A92E20 100%);
-  box-shadow: inset 0 1px 0 rgba(255, 232, 206, 0.45), inset 0 -2px 0 rgba(240, 174, 60, 0.80), 0 10px 24px -10px rgba(157, 41, 28, 0.70);
+  background: linear-gradient(180deg, #DF4B35 0%, #BD3622 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 234, 226, 0.38), 0 10px 24px -10px rgba(179, 49, 30, 0.66);
 }
 :root[data-style="sage"][data-theme="dark"] button.primary {
-  box-shadow: inset 0 1px 0 rgba(255, 230, 210, 0.28), inset 0 -2px 0 rgba(240, 174, 60, 0.55), 0 8px 20px -10px rgba(224, 89, 64, 0.50);
+  box-shadow: inset 0 1px 0 rgba(255, 232, 224, 0.28), 0 8px 20px -10px rgba(235, 92, 68, 0.48);
 }
 
-/* 配合事項方印項目符號 */
 :root[data-style="sage"] .info ul li::before {
   transform: none;
   border-radius: 1px;
@@ -2212,50 +2209,50 @@ footer.site a { font-weight: 500; }
 }
 
 /* ==========================================================================
-   風格三：六道仙人模式（求道黑金聖殿 × 雙層金線碑板 × 求道玉軌道軸）
+   風格三：六道・曜金量子（航太碳黑鈦銀 × 拉絲太陽金核心 × 冷青軌道微光）
    由後台 form.json meta.style = "sixpaths" 切換
    ========================================================================== */
 :root[data-style="sixpaths"] {
-  --bg: #F4EFE2;
-  --bg-soft: #ECE4CF;
-  --surface: #FFFDF8;
-  --surface-2: #F6F1E3;
-  --surface-hover: #EDE5D1;
-  --line: #E2D8BF;
-  --line-strong: #C7B790;
+  --bg: #EFF1F5;
+  --bg-soft: #E5E8EF;
+  --surface: #FAFBFD;
+  --surface-2: #F1F3F7;
+  --surface-hover: #E7EBF2;
+  --line: #D5DAE3;
+  --line-strong: #B4BCC9;
 
-  --fg: #1E1A11;
-  --fg-soft: #3F3826;
-  --muted: #72684F;
+  --fg: #12161E;
+  --fg-soft: #333B48;
+  --muted: #626C7C;
 
-  --accent: #9E6608;
-  --accent-hover: #7E5005;
-  --accent-2: #E08E1B;
-  --accent-soft: rgba(196, 134, 18, 0.10);
-  --accent-ring: rgba(196, 134, 18, 0.22);
-  --accent-fg: #FFFDF8;
+  --accent: #A9770E;
+  --accent-hover: #8C610A;
+  --accent-2: #2A6B6E;
+  --accent-soft: rgba(169, 119, 14, 0.09);
+  --accent-ring: rgba(169, 119, 14, 0.20);
+  --accent-fg: #FAFBFD;
 
-  --gold: #C9840E;
-  --gold-soft: rgba(218, 152, 24, 0.13);
-  --gold-line: rgba(201, 132, 14, 0.40);
+  --gold: #C28C16;
+  --gold-soft: rgba(194, 140, 22, 0.11);
+  --gold-line: rgba(194, 140, 22, 0.34);
 
-  --danger: #C6431D;
-  --danger-soft: rgba(198, 67, 29, 0.09);
-  --ok: #2E7D5A;
+  --danger: #C24026;
+  --danger-soft: rgba(194, 64, 38, 0.09);
+  --ok: #257A60;
 
-  /* 頁首：求道玉曜石黑 × 陽之力聖光金暈 */
-  --hero-1: #14120B;
-  --hero-2: #241E0F;
-  --hero-umber: #2D1F0B;
-  --hero-fg: #FFFBE8;
-  --hero-muted: #C8BFA2;
-  --hero-jade: #F7CA48;
-  --hero-gold: #F29F24;
-  --hero-ember: #FFE787;
-  --hero-line: rgba(247, 202, 72, 0.34);
+  /* 頁首：航太曜石碳黑 × 拉絲太陽金微光 × 冷青電漿細線 */
+  --hero-1: #0B0E14;
+  --hero-2: #151B24;
+  --hero-umber: #1B1810;
+  --hero-fg: #F5F7FA;
+  --hero-muted: #A6B0BF;
+  --hero-jade: #F3C754;
+  --hero-gold: #7CE0D3;
+  --hero-ember: #D9A32A;
+  --hero-line: rgba(243, 199, 84, 0.30);
 
-  --shadow: 0 1px 2px rgba(30, 26, 17, 0.05), 0 12px 32px -14px rgba(30, 26, 17, 0.14);
-  --shadow-pop: 0 4px 12px -2px rgba(30, 26, 17, 0.10), 0 22px 48px -16px rgba(20, 18, 11, 0.28);
+  --shadow: 0 1px 2px rgba(11, 14, 20, 0.04), 0 12px 30px -14px rgba(11, 14, 20, 0.13);
+  --shadow-pop: 0 4px 12px -2px rgba(11, 14, 20, 0.09), 0 22px 48px -16px rgba(11, 14, 20, 0.26);
 
   --r: 4px;
   --r-sm: 3px;
@@ -2265,119 +2262,120 @@ footer.site a { font-weight: 500; }
 
 @media (prefers-color-scheme: dark) {
   :root[data-style="sixpaths"]:not([data-theme="light"]) {
-    --bg: #0E0D08;
-    --bg-soft: #15130C;
-    --surface: #19160E;
-    --surface-2: #221E13;
-    --surface-hover: #2C2719;
-    --line: #332C1C;
-    --line-strong: #4F4329;
+    --bg: #0A0D12;
+    --bg-soft: #10141C;
+    --surface: #131821;
+    --surface-2: #1A202C;
+    --surface-hover: #222A39;
+    --line: #283140;
+    --line-strong: #3E4B60;
 
-    --fg: #FAF4E1;
-    --fg-soft: #D9CFAF;
-    --muted: #A09574;
+    --fg: #F3F5F9;
+    --fg-soft: #CCD4DF;
+    --muted: #8B96A8;
 
-    --accent: #F2BE38;
-    --accent-hover: #FAD05A;
-    --accent-2: #EE8D1F;
-    --accent-soft: rgba(242, 190, 56, 0.13);
-    --accent-ring: rgba(242, 190, 56, 0.24);
-    --accent-fg: #16130A;
+    --accent: #F3C754;
+    --accent-hover: #FAD670;
+    --accent-2: #7CE0D3;
+    --accent-soft: rgba(243, 199, 84, 0.13);
+    --accent-ring: rgba(243, 199, 84, 0.24);
+    --accent-fg: #0D1117;
 
-    --gold: #F2BE38;
-    --gold-soft: rgba(242, 190, 56, 0.13);
-    --gold-line: rgba(242, 190, 56, 0.34);
+    --gold: #F3C754;
+    --gold-soft: rgba(243, 199, 84, 0.13);
+    --gold-line: rgba(243, 199, 84, 0.32);
 
-    --danger: #EE6A38;
-    --danger-soft: rgba(238, 106, 56, 0.14);
-    --ok: #56C28E;
+    --danger: #ED6847;
+    --danger-soft: rgba(237, 104, 71, 0.14);
+    --ok: #55C496;
 
-    --hero-1: #0B0A06;
-    --hero-2: #1D180B;
-    --hero-umber: #261A09;
-    --shadow: 0 1px 2px rgba(0, 0, 0, 0.45), 0 16px 38px -16px rgba(0, 0, 0, 0.72);
+    --hero-1: #080A0F;
+    --hero-2: #121721;
+    --hero-umber: #19160E;
+    --shadow: 0 1px 2px rgba(0, 0, 0, 0.46), 0 16px 38px -16px rgba(0, 0, 0, 0.72);
     --shadow-pop: 0 8px 24px -4px rgba(0, 0, 0, 0.58), 0 24px 52px -12px rgba(0, 0, 0, 0.74);
     color-scheme: dark;
   }
 }
 
 :root[data-style="sixpaths"][data-theme="dark"] {
-  --bg: #0E0D08;
-  --bg-soft: #15130C;
-  --surface: #19160E;
-  --surface-2: #221E13;
-  --surface-hover: #2C2719;
-  --line: #332C1C;
-  --line-strong: #4F4329;
+  --bg: #0A0D12;
+  --bg-soft: #10141C;
+  --surface: #131821;
+  --surface-2: #1A202C;
+  --surface-hover: #222A39;
+  --line: #283140;
+  --line-strong: #3E4B60;
 
-  --fg: #FAF4E1;
-  --fg-soft: #D9CFAF;
-  --muted: #A09574;
+  --fg: #F3F5F9;
+  --fg-soft: #CCD4DF;
+  --muted: #8B96A8;
 
-  --accent: #F2BE38;
-  --accent-hover: #FAD05A;
-  --accent-2: #EE8D1F;
-  --accent-soft: rgba(242, 190, 56, 0.13);
-  --accent-ring: rgba(242, 190, 56, 0.24);
-  --accent-fg: #16130A;
+  --accent: #F3C754;
+  --accent-hover: #FAD670;
+  --accent-2: #7CE0D3;
+  --accent-soft: rgba(243, 199, 84, 0.13);
+  --accent-ring: rgba(243, 199, 84, 0.24);
+  --accent-fg: #0D1117;
 
-  --gold: #F2BE38;
-  --gold-soft: rgba(242, 190, 56, 0.13);
-  --gold-line: rgba(242, 190, 56, 0.34);
+  --gold: #F3C754;
+  --gold-soft: rgba(243, 199, 84, 0.13);
+  --gold-line: rgba(243, 199, 84, 0.32);
 
-  --danger: #EE6A38;
-  --danger-soft: rgba(238, 106, 56, 0.14);
-  --ok: #56C28E;
+  --danger: #ED6847;
+  --danger-soft: rgba(237, 104, 71, 0.14);
+  --ok: #55C496;
 
-  --hero-1: #0B0A06;
-  --hero-2: #1D180B;
-  --hero-umber: #261A09;
-  --shadow: 0 1px 2px rgba(0, 0, 0, 0.45), 0 16px 38px -16px rgba(0, 0, 0, 0.72);
+  --hero-1: #080A0F;
+  --hero-2: #121721;
+  --hero-umber: #19160E;
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.46), 0 16px 38px -16px rgba(0, 0, 0, 0.72);
   --shadow-pop: 0 8px 24px -4px rgba(0, 0, 0, 0.58), 0 24px 52px -12px rgba(0, 0, 0, 0.74);
   color-scheme: dark;
 }
 
-/* 頁首：曜石黑底 × 陽之力太陽金光暈 */
+/* 頁首：碳黑航太微格 × 拉絲太陽金與冷青軌道微光 */
 :root[data-style="sixpaths"] .hero {
   background:
-    radial-gradient(76% 112% at 92% 16%, rgba(247, 202, 72, 0.24) 0%, rgba(242, 159, 36, 0.10) 40%, transparent 72%),
-    radial-gradient(56% 88% at 74% 108%, rgba(255, 231, 135, 0.12) 0%, transparent 60%),
-    radial-gradient(52% 80% at 8% 96%, rgba(242, 159, 36, 0.10) 0%, transparent 56%),
-    linear-gradient(126deg, var(--hero-1) 0%, var(--hero-2) 58%, var(--hero-umber) 100%);
+    linear-gradient(rgba(255, 255, 255, 0.026) 1px, transparent 1px) 0 0 / 32px 32px,
+    linear-gradient(90deg, rgba(255, 255, 255, 0.026) 1px, transparent 1px) 0 0 / 32px 32px,
+    radial-gradient(74% 110% at 92% 16%, rgba(243, 199, 84, 0.20) 0%, rgba(124, 224, 211, 0.07) 44%, transparent 72%),
+    radial-gradient(50% 80% at 8% 96%, rgba(124, 224, 211, 0.08) 0%, transparent 56%),
+    linear-gradient(128deg, var(--hero-1) 0%, var(--hero-2) 64%, var(--hero-umber) 100%);
 }
 :root[data-style="sixpaths"] .hero::before {
-  height: 2.5px;
-  background: linear-gradient(90deg, #F29F24 0%, #FFE787 48%, #F7CA48 76%, #F29F24 100%);
-  opacity: 0.92;
+  height: 2px;
+  background: linear-gradient(90deg, #F3C754 0%, #7CE0D3 52%, transparent 100%);
+  opacity: 0.9;
 }
 :root[data-style="sixpaths"] .hero::after {
-  background: linear-gradient(90deg, transparent 0%, rgba(247, 202, 72, 0.48) 38%, rgba(255, 231, 135, 0.36) 66%, transparent 100%);
+  background: linear-gradient(90deg, transparent 0%, rgba(243, 199, 84, 0.42) 38%, rgba(124, 224, 211, 0.30) 68%, transparent 100%);
 }
-/* 求道玉黑金圓印標記 */
+/* 精密軌道節點標記 */
 :root[data-style="sixpaths"] .eyebrow::before {
-  width: 9px;
-  height: 9px;
+  width: 8px;
+  height: 8px;
   border-radius: 50%;
   transform: none;
-  background: #14120B;
-  border: 1.5px solid #F7CA48;
-  box-shadow: 0 0 0 2px rgba(242, 159, 36, 0.28);
+  background: #0C1016;
+  border: 1.5px solid #F3C754;
+  box-shadow: 0 0 0 2px rgba(124, 224, 211, 0.24);
 }
-:root[data-style="sixpaths"] .hero .sub { color: #F2E6BE; }
+:root[data-style="sixpaths"] .hero .sub { color: #CDD6E2; }
 :root[data-style="sixpaths"] .chip {
-  color: #FFF7DA;
-  border-color: rgba(247, 202, 72, 0.32);
+  color: #EEF2F7;
+  border-color: rgba(166, 176, 191, 0.28);
   border-left: 2px solid var(--hero-jade);
 }
 :root[data-style="sixpaths"] .theme-toggle:hover {
-  background: rgba(247, 202, 72, 0.14);
+  background: rgba(243, 199, 84, 0.14);
   border-color: var(--hero-jade);
 }
 
-/* 黑金聖殿雙層內嵌金線碑板 */
+/* 精密曜石鈦銀卡片（移除古風雙金框，改為極簡頂部太陽金感測條） */
 :root[data-style="sixpaths"] .card {
-  padding: 34px 36px;
-  box-shadow: inset 0 0 0 6px var(--surface), inset 0 0 0 7px color-mix(in srgb, var(--gold) 30%, transparent), var(--shadow);
+  padding: 32px 34px;
+  box-shadow: var(--shadow);
 }
 @media (max-width: 640px) {
   :root[data-style="sixpaths"] .card { padding: 24px 20px; }
@@ -2386,39 +2384,39 @@ footer.site a { font-weight: 500; }
   top: -1px;
   left: 50%;
   transform: translateX(-50%);
-  width: 128px;
-  height: 3px;
-  background: linear-gradient(90deg, transparent 0%, var(--gold) 22%, #FFE787 50%, var(--gold) 78%, transparent 100%);
+  width: 88px;
+  height: 2.5px;
+  background: linear-gradient(90deg, transparent 0%, var(--gold) 24%, #FCE596 50%, var(--gold) 76%, transparent 100%);
 }
 :root[data-style="sixpaths"] .card::after {
   display: none;
 }
 
-/* 章節標題：3D 曜石金環圓印 + 延伸神聖金線 */
+/* 章節標題：碳黑鈦金精密膠囊＋延伸髮絲線 */
 :root[data-style="sixpaths"] .sec-h::after {
   content: "";
   flex: 1;
   height: 1px;
-  background: linear-gradient(90deg, var(--gold-line) 0%, transparent 92%);
+  background: linear-gradient(90deg, var(--line-strong) 0%, transparent 92%);
 }
 :root[data-style="sixpaths"] .sec-h .idx {
-  background: radial-gradient(circle at 32% 28%, #3B331F, #16130B 72%);
-  color: #F7CA48;
-  border: 1px solid rgba(247, 202, 72, 0.62);
+  background: #141922;
+  color: #F3C754;
+  border: 1px solid rgba(243, 199, 84, 0.45);
   border-radius: 999px;
-  padding: 2px 11px;
-  box-shadow: 0 3px 10px -4px rgba(20, 18, 11, 0.45);
+  padding: 2px 10px;
+  box-shadow: 0 2px 8px -4px rgba(11, 14, 20, 0.45);
 }
 
-/* 流程步驟：求道玉軌道軸（每步上方坐落 3D 立體求道玉球體節點＋金線軌道） */
+/* 流程步驟：航太軌道節點軸（陶瓷黑曜球體坐落於鈦銀髮絲軌道上） */
 :root[data-style="sixpaths"] .steps {
-  gap: 28px 22px;
+  gap: 26px 22px;
   padding-top: 6px;
 }
 :root[data-style="sixpaths"] .steps li {
   background: transparent;
   border: none;
-  border-top: 1px solid var(--gold-line);
+  border-top: 1px solid var(--line-strong);
   clip-path: none;
   padding: 18px 8px 2px 0;
   transform: none;
@@ -2431,81 +2429,80 @@ footer.site a { font-weight: 500; }
 :root[data-style="sixpaths"] .steps li::before {
   content: "";
   position: absolute;
-  top: -7px;
+  top: -6.5px;
   left: 0;
-  width: 13px;
-  height: 13px;
+  width: 12px;
+  height: 12px;
   border-radius: 50%;
-  background: radial-gradient(circle at 34% 28%, #756744, #1B170E 65%, #080704 100%);
+  background: radial-gradient(circle at 34% 28%, #828E9E, #161B24 62%, #07090D 100%);
   border: 1.5px solid var(--gold);
-  box-shadow: 0 0 0 3px var(--surface), 0 3px 8px -2px rgba(20, 18, 11, 0.45);
+  box-shadow: 0 0 0 3px var(--surface), 0 2px 6px -2px rgba(11, 14, 20, 0.42);
   transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.24s;
 }
 :root[data-style="sixpaths"] .steps li:hover::before {
   transform: scale(1.22);
-  box-shadow: 0 0 0 3px var(--surface), 0 0 12px rgba(247, 202, 72, 0.55);
+  box-shadow: 0 0 0 3px var(--surface), 0 0 10px rgba(243, 199, 84, 0.52);
 }
 :root[data-style="sixpaths"] .steps li::after {
   display: none;
 }
 
-/* 淺色主按鈕：立體雕塑求道曜石黑金碑（高訂黑金質感） */
+/* 淺色主按鈕：碳黑鈦金精密按鈕 */
 :root[data-style="sixpaths"]:not([data-theme="dark"]) button.primary {
-  background: linear-gradient(180deg, #2B2518 0%, #14110A 100%);
-  border-color: #C48A18;
-  color: #F9D766;
-  box-shadow: inset 0 1px 0 rgba(255, 236, 158, 0.26), 0 10px 24px -10px rgba(20, 18, 11, 0.65);
+  background: linear-gradient(180deg, #1E242E 0%, #11151C 100%);
+  border-color: #B88618;
+  color: #F5CA58;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 10px 24px -10px rgba(11, 14, 20, 0.60);
 }
 :root[data-style="sixpaths"]:not([data-theme="dark"]) button.primary:hover:not(:disabled) {
-  background: linear-gradient(180deg, #362F1E 0%, #1C180E 100%);
-  border-color: #E5A724;
-  color: #FFEC9E;
-  box-shadow: inset 0 1px 0 rgba(255, 240, 178, 0.38), 0 12px 26px -10px rgba(196, 138, 24, 0.52);
+  background: linear-gradient(180deg, #272F3C 0%, #161B24 100%);
+  border-color: #DFA726;
+  color: #FFE48A;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.20), 0 12px 26px -10px rgba(184, 134, 24, 0.45);
 }
 :root[data-style="sixpaths"][data-theme="dark"] button.primary {
-  background: linear-gradient(180deg, #FCE078 0%, #DF9F18 100%);
-  border-color: #FFE999;
-  color: #16130A;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.52), 0 10px 24px -10px rgba(242, 190, 56, 0.55);
+  background: linear-gradient(180deg, #FAD870 0%, #D99C18 100%);
+  border-color: #FFE696;
+  color: #10141B;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.48), 0 10px 24px -10px rgba(243, 199, 84, 0.50);
 }
 @media (prefers-color-scheme: dark) {
   :root[data-style="sixpaths"]:not([data-theme="light"]) button.primary {
-    background: linear-gradient(180deg, #FCE078 0%, #DF9F18 100%);
-    border-color: #FFE999;
-    color: #16130A;
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.52), 0 10px 24px -10px rgba(242, 190, 56, 0.55);
+    background: linear-gradient(180deg, #FAD870 0%, #D99C18 100%);
+    border-color: #FFE696;
+    color: #10141B;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.48), 0 10px 24px -10px rgba(243, 199, 84, 0.50);
   }
   :root[data-style="sixpaths"]:not([data-theme="light"]) button.primary:hover:not(:disabled) {
-    background: linear-gradient(180deg, #FFEA98 0%, #EAA91E 100%);
-    color: #16130A;
+    background: linear-gradient(180deg, #FFE48A 0%, #E5A71E 100%);
+    color: #10141B;
   }
 }
 
-/* 選項卡片：選中時雙層金線 + 右上角 3D 迷你求道玉球體 */
+/* 選項卡片：選中時精準太陽金外框＋迷你陶瓷黑曜節點 */
 :root[data-style="sixpaths"] .choice:has(input:checked) {
-  box-shadow: inset 0 0 0 2px var(--surface), inset 0 0 0 3px color-mix(in srgb, var(--gold) 42%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gold) 45%, transparent);
 }
 :root[data-style="sixpaths"] .choice:has(input:checked)::after {
   top: 7px;
   right: 7px;
-  width: 10px;
-  height: 10px;
+  width: 9px;
+  height: 9px;
   border-radius: 50%;
   border: 1.4px solid var(--gold);
-  background: radial-gradient(circle at 34% 28%, #756744, #18140C 68%, #070604);
+  background: radial-gradient(circle at 34% 28%, #7B8797, #141922 68%, #07090D);
 }
 :root[data-style="sixpaths"] .choice:has(input[value="緊急"]:checked)::after {
   border-color: var(--danger);
   background: var(--danger);
 }
 
-/* 配合事項求道圓點 */
 :root[data-style="sixpaths"] .info ul li::before {
-  width: 7px;
-  height: 7px;
+  width: 6.5px;
+  height: 6.5px;
   border-radius: 50%;
   transform: none;
-  background: radial-gradient(circle at 34% 28%, #6B5E3F, #18140C 70%);
+  background: #141922;
   border: 1.4px solid var(--gold);
 }
 :root[data-style="sixpaths"] .ticket {
