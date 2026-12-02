@@ -73,6 +73,8 @@
   const lstate = new URLSearchParams(location.search).get('liff.state');
   const routing = !!lstate && /^\/?(track|bind)\.html/.test(lstate);
   const manualRoute = () => location.replace(lstate.replace(/^\//, ''));
+  const EDIT = (new URLSearchParams(location.search).get('edit') || (lstate && !routing ? new URLSearchParams(lstate.split('?')[1] || '').get('edit') : '') || '').trim().toUpperCase();
+  let EDITING = !!EDIT, KEEP = [];                      // 修改後重送：不讀、不存草稿；KEEP＝原本已經上傳的附件（保留）
   const $ = id => document.getElementById(id);
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const pad = n => String(n).padStart(2,'0');
@@ -394,7 +396,7 @@
     if(['radio','cards','priority'].includes(f.type)) return (document.querySelector('input[name="' + CSS.escape(f.id) + '"]:checked')||{}).value || '';
     if(f.type === 'checkbox') return [...document.querySelectorAll('input[name="' + CSS.escape(f.id) + '"]:checked')].map(x => x.value);
     if(f.type === 'applicant' && depts().length){ const s = $(f.id).value; return s === OTHER ? $(f.id + '-other').value.trim() : s; }
-    if(f.type === 'files') return PICK.map(x => x.name);
+    if(f.type === 'files') return KEEP.map(x => x.name).concat(PICK.map(x => x.name));
     return $(f.id).value.trim();
   }
 
@@ -407,7 +409,7 @@
     const errs = [];
     [...list].forEach(x => {
       if(PICK.some(p => p.name === x.name && p.size === x.size)) return;
-      if(PICK.length >= MAXF) errs.push('最多 ' + MAXF + ' 個，「' + x.name + '」沒加入');
+      if(KEEP.length + PICK.length >= MAXF) errs.push('最多 ' + MAXF + ' 個，「' + x.name + '」沒加入');
       else if(!FEXT.test(x.name)) errs.push('「' + x.name + '」不是支援的檔案類型');
       else if(x.size > MAXB) errs.push('「' + x.name + '」超過 10MB');
       else PICK.push(x);
@@ -416,8 +418,8 @@
   }
   function drawFiles(errs){
     const f = fieldByType('files'); if(!f || !$(f.id + '-list')) return;
-    $(f.id + '-list').innerHTML = PICK.map((x, i) => '<li><span class="nm">' + esc(x.name) + '</span><span class="sz">' + fsize(x.size) + '</span><button type="button" class="ghost sm rm" data-i="' + i + '" aria-label="移除 ' + esc(x.name) + '">✕</button></li>').join('');
-    $(f.id + '-cnt').textContent = PICK.length ? PICK.length + '／' + MAXF : '';
+    $(f.id + '-list').innerHTML = KEEP.map(x => '<li><span class="nm">' + esc(x.name) + '</span><span class="sz">已附（保留）</span></li>').join('') + PICK.map((x, i) => '<li><span class="nm">' + esc(x.name) + '</span><span class="sz">' + fsize(x.size) + '</span><button type="button" class="ghost sm rm" data-i="' + i + '" aria-label="移除 ' + esc(x.name) + '">✕</button></li>').join('');
+    $(f.id + '-cnt').textContent = KEEP.length + PICK.length ? (KEEP.length + PICK.length) + '／' + MAXF : '';
     const e = $(f.id + '-err'); e.hidden = !(errs && errs.length); e.textContent = (errs || []).join('；');
   }
   function bindFiles(){
@@ -487,10 +489,18 @@
   }
 
   /* ---------- 草稿 ---------- */
-  function save(){ try{ localStorage.setItem(DRAFT, JSON.stringify(collect())); }catch(e){} }
+  function save(){ if(EDITING){ try{ localStorage.setItem('dd-edit-' + EDIT, JSON.stringify(collect())); }catch(e){} return; } try{ localStorage.setItem(DRAFT, JSON.stringify(collect())); }catch(e){} }
   function load(){
     let o; try{ o = JSON.parse(localStorage.getItem(DRAFT) || 'null') || JSON.parse(localStorage.getItem('dd-me') || 'null'); }catch(e){}   // 沒草稿就帶上次送出的部門、姓名、主管
-    if(!o) return;
+    if(o && !EDITING) fill(o);
+  }
+  function quitEdit(html){                            // 不能修改（不在 LINE、不是本人、不是退回…）：回到一般申請單，草稿照常
+    EDITING = false; editBox(html, true); $('submitBtn').textContent = '送出申請';
+    let o; try{ o = JSON.parse(localStorage.getItem(DRAFT) || 'null') || JSON.parse(localStorage.getItem('dd-me') || 'null'); }catch(e){}
+    if(o) fill(o);
+    if(meLock){ applyMe(); drawMe(); }
+  }
+  function fill(o){
     FIELDS.forEach(f => {
       const v = o[f.id]; if(v == null || f.type === 'files') return;   // 附件不存草稿
       if(f.type === 'confirm') $(f.id).checked = !!v;
@@ -557,6 +567,7 @@
     const body = { action:'submit', prefix:(C.meta||{}).numberPrefix || 'DD', data:{ summary: summary(o),
       fields: FIELDS.map(f => ({ id:f.id, label:f.label, value: f.type === 'confirm' ? (o[f.id] ? '已確認' : '') : o[f.id], long: f.type === 'textarea' })), upload: PICK.length } };
     const tok = liffToken(); if(tok) body.idToken = tok;
+    if(EDITING) body.editId = EDIT;                   // 修改後重送：同一個單號
     const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 25000);
     try{
       const r = await fetch(api(), { method:'POST', body: JSON.stringify(body), signal: ctl.signal });
@@ -579,13 +590,16 @@
       if(!api()){ toast('系統尚未接上，請聯絡數位發展部'); return; }
       sb.disabled = true; sb.classList.add('loading'); sb.textContent = '送出中…';
       let bound = false, upKey = '';
-      try{ const j = await send(o); lastNo = j.id; lastName = summary(o).name; bound = !!j.bound; upKey = j.upKey || ''; }
-      catch(err){ toast('送出失敗：' + (err.name === 'AbortError' ? '連線逾時' : err.message) + '，請再按一次送出'); return; }
-      finally{ sb.disabled = false; sb.classList.remove('loading'); sb.textContent = '送出申請'; }
-      try{ localStorage.removeItem(DRAFT); localStorage.setItem('dd-name', summary(o).name); localStorage.setItem('dd-last-id', lastNo);
+      let again = false;
+      try{ const j = await send(o); lastNo = j.id; lastName = summary(o).name; bound = !!j.bound; upKey = j.upKey || ''; again = !!j.resubmit; }
+      catch(err){ toast(EDITING && /請從 LINE/.test(err.message) ? 'LINE 登入逾時，請重新整理頁面再送一次（剛剛改的會保留）' : '送出失敗：' + (err.name === 'AbortError' ? '連線逾時' : err.message) + '，請再按一次送出'); return; }
+      finally{ sb.disabled = false; sb.classList.remove('loading'); sb.textContent = EDITING ? '修改後重送' : '送出申請'; }
+      try{ if(again) localStorage.removeItem('dd-edit-' + EDIT); else localStorage.removeItem(DRAFT); localStorage.setItem('dd-name', summary(o).name); localStorage.setItem('dd-last-id', lastNo);
         const me = {}; ['department', 'applicant', 'manager'].forEach(t => { const f = fieldByType(t); if(f) me[f.id] = o[f.id]; }); localStorage.setItem('dd-me', JSON.stringify(me)); }catch(_){}
       const lb = $('lineBind'); if(lb){ lb.disabled = bound; lb.textContent = bound ? '已開啟 LINE 通知' : '綁定 LINE'; }
       $('tdate').textContent = today();
+      $('result').querySelector('.sec-h').innerHTML = '<span class="idx">OK</span>' + (again ? '已重新送出' : '申請完成');
+      if(again){ EDITING = false; KEEP = []; if($('editBox')) $('editBox').remove(); history.replaceState(null, '', location.pathname); $('submitBtn').textContent = '送出申請'; }
       buildSheet(o);
       form.hidden = true; $('result').hidden = false;
       $('result').scrollIntoView({behavior:'smooth', block:'start'});
@@ -624,10 +638,33 @@
     const id = ((C.backend || {}).liffId || '').trim();
     if(!id || !/\bLine\//i.test(navigator.userAgent)) return false;
     const fail = () => { if(onFail) onFail(); };
-    const go = () => { try{ liff.init({ liffId: id }).then(() => { if(routing) setTimeout(manualRoute, 1500); else prefillMe(); }).catch(fail); }catch(e){ fail(); } };
+    const go = () => { try{ liff.init({ liffId: id }).then(() => { if(routing) setTimeout(manualRoute, 1500); else prefillMe().then(() => { if(EDIT) loadEdit(); }); }).catch(fail); }catch(e){ fail(); } };
     if(window.liff) go();
     else { const s = document.createElement('script'); s.src = 'https://static.line-scdn.net/liff/edge/2/sdk.js'; s.onload = go; s.onerror = fail; document.head.appendChild(s); }
     return true;
+  }
+  /* 修改後重送：帶入原本的內容（部門、申請人、主管照原本的單、不能改；附件保留，可以再加） */
+  function editBox(html, bad){
+    let b = $('editBox');
+    if(!b){ b = document.createElement('div'); b.id = 'editBox'; $('form').insertBefore(b, $('form').firstChild); }
+    b.style.cssText = 'display:grid;gap:4px;padding:12px 14px;margin-bottom:18px;border-radius:var(--r);border:1px solid ' + (bad ? 'var(--danger)' : 'var(--accent)') + ';background:' + (bad ? 'var(--danger-soft)' : 'var(--accent-soft)');
+    b.innerHTML = html;
+  }
+  async function loadEdit(){
+    const tok = liffToken();
+    let j; try{ j = await (await fetch(api(), { method:'POST', body: JSON.stringify({ action:'draft', id: EDIT, idToken: tok }) })).json(); }catch(e){ j = { error: '連線失敗，請重新整理' }; }
+    if(!j || !j.ok){ quitEdit('<b>' + esc(EDIT) + ' 現在不能修改</b><span>' + esc((j && j.error) || '請稍後再試') + '</span>'); return; }
+    const it = j.item, o = {};
+    (it.fields || []).forEach(f => { o[f.id] = f.value; });
+    try{ const mine = JSON.parse(localStorage.getItem('dd-edit-' + EDIT) || 'null'); if(mine) Object.keys(mine).forEach(k => { if(['dept', 'name', 'manager'].indexOf(k) < 0) o[k] = mine[k]; }); }catch(e){}   // 上次改到一半（重新整理過）
+    fill(o);
+    if(meLock){ if(meLock.depts.includes(it.summary.dept)) meLock.dept = it.summary.dept; applyMe(); drawMe(); }
+    KEEP = it.files || []; drawFiles(); FX.enhanceAll && FX.enhanceAll();
+    const rv = it.review || {};
+    editBox('<b>修改 ' + esc(it.id) + ' 後重送</b>' + (rv.note ? '<span>退回原因：' + esc(rv.note) + (rv.by ? '（' + esc(rv.by) + '）' : '') + '</span>' : '') +
+      '<span class="hint" style="margin:0">改好按最下面「修改後重送」，會回到退回的人那裡審；部門、申請人不能改。</span>');
+    $('submitBtn').textContent = '修改後重送';
+    $('editBox').scrollIntoView({ block: 'start' });
   }
   /* 排程空檔：期望完成日上方顯示最快可開始＋4 週（週一到週五） */
   async function loadSchedule(){
@@ -695,7 +732,7 @@
     fdBox.hidden = fpBox.hidden = !!meLock;
     if(!meLock){ if(box) box.remove(); return; }
     if(!box){ box = document.createElement('div'); box.id = 'meBox'; box.className = 'fld full me-box'; fdBox.parentNode.insertBefore(box, fdBox); }
-    const multi = meLock.depts.length > 1;
+    const multi = meLock.depts.length > 1 && !EDITING;
     box.innerHTML = '<span class="lbl">申請人</span><div class="me-who"><b>' + esc(meLock.who) + '</b>' + (multi ? '' : '<span>' + esc(meLock.dept) + '</span>') + '</div>' +
       (multi ? '<span class="lbl me-q">這次是哪個部門的案子？</span><div class="choices" id="meDepts">' +
         meLock.depts.map(n => '<button type="button" class="sm' + (n === meLock.dept ? ' primary' : '') + '" data-d="' + esc(n) + '">' + esc(n) + '</button>').join('') + '</div>' : '');
@@ -714,7 +751,9 @@
     renderHero();
     $('app').innerHTML = renderInfo() + renderForm();
     bind(); syncOrg(''); load(); buildSheet(null); FX.enhanceAll(); FX.reveal(); FX.initFormCraft && FX.initFormCraft();
-    initLiff(); loadSchedule();
+    const notLine = '<b>要修改 ' + esc(EDIT) + '，請從 LINE 打開</b><span>在 LINE 的退回通知按「修改後重送」，申請單會帶好原本的內容。</span>';
+    if(!initLiff(() => { if(EDITING) quitEdit(notLine); }) && EDIT) quitEdit(notLine);
+    loadSchedule();
   }).catch(err => {
     $('app').innerHTML = '<div class="card">表單載入失敗，請重新整理頁面；仍無法開啟請聯絡數位發展部。<div class="hint">' + esc(err.message) + '</div></div>';
   });

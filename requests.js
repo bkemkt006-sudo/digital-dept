@@ -122,7 +122,7 @@
   function kpis(){
     const n = s => ITEMS.filter(i => s.includes(i.status)).length;
     const now = new Date(), ym = now.getFullYear() + '-' + pad(now.getMonth()+1);
-    const doneM = ITEMS.filter(i => i.status === '已結案' && String(i.updated).slice(0,7) === ym).length;
+    const doneM = ITEMS.filter(i => { if(i.status !== '已結案' || !i.updated) return false; const d = new Date(i.updated); return d.getFullYear() + '-' + pad(d.getMonth()+1) === ym; }).length;   // 用台灣時間的月份
     const mine = ITEMS.filter(i => reviewerOf(i) === ME.name).length;
     const K = [
       ['待主管審核', n(['待主管審核']), 'wait', ME.role === 'approver' ? '輪到你審 ' + mine + ' 張' : '等主管審核'],

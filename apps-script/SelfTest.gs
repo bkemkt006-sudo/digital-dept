@@ -46,6 +46,13 @@ function selfTest() {
     expectErr('退回要原因', () => update(approver, { id: b.id, op: 'reject', payload: {} }));
     ok('退回', update(approver, { id: b.id, op: 'reject', payload: { note: '自測' } }).item.status === '退回');
     expectErr('退回後不能執行', () => update(executor, { id: b.id, op: 'status', payload: { status: '進行中' } }));
+    const again = { editId: b.id, data: { summary: { dept: '別的部門', name: '別人', title: '【自測】退回後重送' }, fields: [{ id: 'now', label: '現況與問題', value: '補上資料' }] } };
+    expectErr('別人不能修改重送', () => resubmitAs('自測別人', again));
+    ok('申請人取回原本內容', draftAs('自測', b.id).item.id === b.id);
+    const rs = resubmitAs('自測', again), rb = track({ id: b.id, name: '自測' }).item;
+    ok('修改後重送：同單號、回到退回那一關、部門申請人不變', rs.ok && rs.id === b.id && rb.status === '待主管審核' && rb.title === '【自測】退回後重送' && rb.dept === '自測' && rb.name === '自測');
+    expectErr('不是退回狀態不能再重送', () => resubmitAs('自測', again));
+    ok('再退回一次', update(approver, { id: b.id, op: 'reject', payload: { note: '自測' } }).item.status === '退回');
     ok('留言', update(approver, { id: b.id, op: 'comment', payload: { note: '自測留言' } }).ok);
     ok('清單有這兩張', readAll().filter(x => made.indexOf(x.id) >= 0).length === 2);
     // 多關審核：找一個部門主管不是黃淑芬的部門（例：財務部 → 劉怡伶 → 黃淑芬）

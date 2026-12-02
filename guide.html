@@ -236,7 +236,8 @@
       { n: '數位主管', p: 2, cap: '再給數位發展部主管核准，才會開始排程。', run: () => sReview(2, '已轉給數位發展部排程') },
       { n: '排程', p: 0, cap: '排好會在 LINE 通知你排程期間，同時請你選面談時間（每張單都會面談）。', run: sDone },
       { n: '面談', p: 0, cap: '在排程期間內點一天、再點時段就約好；這幾天都不行就按「這幾天都不行」。', run: sMeet },
-      { n: '查進度', p: 0, cap: '點「查進度」看你的單走到哪一關；被退回也會通知你原因。', run: sTrack }
+      { n: '查進度', p: 0, cap: '點「查進度」看你的單走到哪一關；被退回也會通知你原因。', run: sTrack },
+      { n: '退回重送', p: 0, cap: '被退回時按「修改後重送」，原本的內容都帶好，改好再送，回到退回的人那裡審。', run: sResend }
     ],
     mgr: [
       { n: '綁定', p: 1, cap: '第一次用先點「綁定通知」，系統認出你是部門主管，會顯示「審核權限」。', run: () => sBind(1, ME.mgr) },
@@ -429,6 +430,18 @@
     await sleep(1300); await press(t.querySelectorAll('.cd-cal span')[3]);
     add(0, '<div class="bub">面談 12/08（二）14:00</div>', true); await sleep(450);
     await botSays(0, notice(ID + ' 已約面談', '12/08（二）14:00，已通知數位發展部')); await sleep(900);
+  }
+  async function sResend(){
+    const c = await botSays(0, card(null, '退回', 'warn', '<div class="cd-b"><div class="cd-t">' + TITLE + '</div><div class="cd-s">退回原因：資料不足</div></div><div class="cd-f one"><span>修改後重送</span></div>'));
+    await sleep(1300); await press(c.querySelector('.cd-f span'));
+    const f = form(0);
+    f.innerHTML = '<h3>修改後重送</h3><div class="fm-me"><small>退回原因</small><b>資料不足</b></div>' +
+      '<label>需求標題</label><div class="fm-in">' + TITLE + '</div><label>現況與問題</label><div class="fm-in"></div><div class="fm-go">修改後重送</div>';
+    f.classList.add('in'); await sleep(800);
+    await type(f.querySelectorAll('.fm-in')[1], '補上現有表單和範例'); await sleep(350);
+    const go = f.querySelector('.fm-go'); await press(go); go.textContent = ''; go.classList.add('spin'); await sleep(1100);
+    go.classList.add('ok'); await sleep(600); hideForm(0);
+    await botSays(0, notice(ID + ' 已重新送出', '回到 ' + PEOPLE[1] + ' 審核')); await sleep(900);
   }
   async function sTrack(){
     tapMenu(0, 1); add(0, '<div class="bub">查進度</div>', true); await sleep(300);

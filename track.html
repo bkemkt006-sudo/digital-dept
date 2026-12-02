@@ -85,6 +85,9 @@
       '<h3 class="d-title">' + esc(i.title) + '</h3><div class="d-sub">' + esc(i.dept) + '・' + esc(nick(i.name)) + (i.pri ? '・' + esc(i.pri) : '') + '・送出 ' + esc(fmt(i.created)) + '</div>' +
       '<ol class="prog' + (back ? ' back' : '') + '">' + sp.labels.map((x, k) => '<li class="' + (k < sp.at ? 'done' : k === sp.at ? 'cur' : '') + '"><span></span>' + esc(k === sp.back ? '退回' : x) + '</li>').join('') + '</ol>' +
       (back && i.review && i.review.note ? '<div class="d-review bad"><b>退回原因</b><p>' + esc(i.review.note) + '</p></div>' : '') +
+      (i.lastReject ? '<div class="d-review"><b>上次退回' + (i.lastReject.by ? '（' + esc(nick(i.lastReject.by)) + '）' : '') + '</b><p>' + esc(i.lastReject.note) + '（已修改重送）</p></div>' : '') +
+      (i.canEdit ? '<div class="actions" style="margin:12px 0 16px"><button type="button" class="primary" id="reEdit">修改後重送</button></div>'
+        : back && !i.fields ? '<p class="note" style="margin:0 0 16px">要修改後重送：在 LINE 的退回通知按「修改後重送」。</p>' : '') +
       (p.start || mt ? '<div class="d-plan">' + (mt ? '<div><span>面談</span><b>' + esc(mt) + '</b></div>' : '') +
         (p.start ? '<div><span>負責人</span><b>' + esc(nick(p.owner)) + '</b></div><div><span>排程</span><b>' + esc(fmtD(p.start)) + '～' + esc(fmtD(p.end)) + '</b></div>' : '') + '</div>' : '') +
       (i.fields ? detailHTML(i) : '') +
@@ -94,6 +97,7 @@
     if($('lineBind')) $('lineBind').onclick = () => window.open('https://line.me/R/oaMessage/' + encodeURIComponent(line) + '/?' + encodeURIComponent('綁定 ' + i.name), '_blank', 'noopener');
     $('q').hidden = !!i.fields;                       // 從 LINE 打開的詳細頁：不用再顯示查詢框
     if(i.canReview) bindReview(i);
+    if($('reEdit')) $('reEdit').onclick = () => { location.href = 'index.html?edit=' + encodeURIComponent(i.id); };
     $('res').querySelectorAll('[data-other]').forEach(b => b.onclick = () => { $('qid').value = b.dataset.other; $('q').requestSubmit(); });
     $('res').hidden = false; FX.reveal($('res'));
   }
@@ -154,6 +158,15 @@
 
   $('home').onclick = () => { location.href = './'; };
   let seq = 0;
+  const inLine = /\bLine\//i.test(navigator.userAgent);
+  /* 從 LINE 打開：查詢一律用 LINE 身分，不給人填單號、姓名；讀不到身分或還沒綁定就給說明和按鈕 */
+  function lineMsg(msg, bind){
+    $('q').hidden = true; $('res').hidden = false;
+    $('res').innerHTML = '<p style="margin:0 0 14px">' + esc(msg) + '</p><div class="actions" style="margin:0">' +
+      (bind ? '<button type="button" class="primary" id="goBind">綁定通知</button>' : '<button type="button" class="primary" id="goAgain">重新整理</button>') + '</div>';
+    if($('goBind')) $('goBind').onclick = () => { location.href = 'bind.html'; };
+    if($('goAgain')) $('goAgain').onclick = () => { try{ sessionStorage.removeItem('dd-liff-at'); }catch(e){} location.reload(); };
+  }
   $('q').addEventListener('submit', async e => {
     e.preventDefault();
     const id = $('qid').value.trim(), name = $('qname').value.trim(), b = $('go'), url = ((C.backend || {}).url || '').trim();
@@ -169,7 +182,9 @@
       $('qid').value = j.item.id; if(!name || liffTok) $('qname').value = j.item.name || name;   // 自動帶回單號、姓名，下次打開直接查
       try{ localStorage.setItem('dd-last-id', j.item.id); if(!liffTok) localStorage.setItem('dd-name', $('qname').value); }catch(_){}
       view(j.item);
-    }catch(err){ if(my !== seq) return; $('res').hidden = true; $('err').textContent = err.name === 'AbortError' ? '連線逾時，請再試一次' : err.message; $('err').hidden = false; }
+    }catch(err){ if(my !== seq) return; const msg = err.name === 'AbortError' ? '連線逾時，請再試一次' : err.message;
+      if(inLine) return lineMsg(msg, /綁定/.test(msg));   // LINE 裡不露出單號、姓名兩格
+      $('res').hidden = true; $('err').textContent = msg; $('err').hidden = false; }
     finally{ clearTimeout(t); if(my === seq){ b.disabled = false; b.classList.remove('loading'); b.textContent = '查詢'; } }
   });
 
@@ -187,16 +202,19 @@
     // 從 LINE 打開：先等 LINE 身分，用身分查（不用姓名）；拿不到身分才用記住的姓名查
     // 8 秒內又被導回這頁就不再初始化 LINE，避免來回跳
     const lid = ((C.backend || {}).liffId || '').trim(), k = 'dd-liff-at', last = +(sessionStorage.getItem(k) || 0);
-    if(lid && /\bLine\//i.test(navigator.userAgent) && Date.now() - last > 8000){
+    if(lid && inLine){ $('q').hidden = true; $('res').hidden = false; $('res').innerHTML = '<p class="note" style="margin:0">讀取中…</p>'; }
+    const noLine = () => lineMsg('讀不到你的 LINE 身分，請關掉這頁，從 LINE 圖文選單「查進度」或卡片的「看詳細」再打開一次。', false);
+    if(lid && inLine && Date.now() - last <= 8000) noLine();
+    else if(lid && inLine){
       try{ sessionStorage.setItem(k, Date.now()); }catch(e){}
       const go = () => liff.init({ liffId: lid }).then(() => {
         liffTok = liff.isLoggedIn() ? (liff.getIDToken() || '') : '';
-        if(!liffTok) return byName();
+        if(!liffTok) return noLine();
         $('qname').required = false; $('qid').required = false;
         if(!qs.get('id')) $('qid').value = '';          // 從 LINE 打開沒帶單號：用 LINE 身分找最新一張
         $('q').requestSubmit();
-      }).catch(byName);
-      if(window.liff) go(); else { const s = document.createElement('script'); s.src = 'https://static.line-scdn.net/liff/edge/2/sdk.js'; s.onload = go; s.onerror = byName; document.head.appendChild(s); }
+      }).catch(noLine);
+      if(window.liff) go(); else { const s = document.createElement('script'); s.src = 'https://static.line-scdn.net/liff/edge/2/sdk.js'; s.onload = go; s.onerror = noLine; document.head.appendChild(s); }
     } else byName();
   })();
 })();

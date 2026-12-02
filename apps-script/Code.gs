@@ -31,10 +31,11 @@ function doPost(e) {
     if (req.action === 'track') return out(track(req));
     if (req.action === 'schedule') return out(schedule());
     if (req.action === 'attach') return out(attach(req));
+    if (req.action === 'draft') return out(draft(req));
     if (['whoami', 'bindLine', 'unbindLine', 'staffLogin', 'staffLogout', 'lineAct'].indexOf(req.action) >= 0 && typeof webBind === 'function') return out(webBind(req));
     const me = auth(req.pin);
     if (req.action === 'login') return out({ ok: true, name: me.name, role: me.role });
-    if (req.action === 'list') return out({ ok: true, items: readAll(), me: { name: me.name, role: me.role } });
+    if (req.action === 'list') return out({ ok: true, items: readAll().map(x => { delete x.upload; return x; }), me: { name: me.name, role: me.role } });
     if (req.action === 'update') return out(update(me, req));
     return out({ ok: false, error: '未知的動作' });
   } catch (err) {
@@ -68,6 +69,7 @@ function auth(pin) {
 
 /* ---------- 送出申請（任何人） ---------- */
 function submit(req) {
+  if (req.editId) return resubmit(req);                  // 退回後修改重送
   const d = req.data || {};
   const s = d.summary || {};
   if (!s.title || !s.name || !s.dept) throw new Error('缺少必填資料');
@@ -90,7 +92,7 @@ function submit(req) {
     const chain = chainFor(s);
     rec = {
       id: id, created: now.toISOString(), updated: now.toISOString(), status: chain.length ? '待主管審核' : '已核准', chain: chain, stage: 0,
-      summary: clip(s), fields: (d.fields || []).slice(0, 80).map(f => ({ id: String(f.id).slice(0, 40), label: String(f.label).slice(0, 120), value: clipVal(f.value), long: !!f.long })),
+      summary: clip(s), fields: clipFields(d.fields),
       review: null, plan: null, log: [{ at: now.toISOString(), by: s.name, action: '送出申請' }]
     };
     if (+d.upload > 0) rec.upload = { key: Utilities.getUuid(), until: now.getTime() + 2 * 3600e3 };   // 有附件：給這次送出用的上傳金鑰（2 小時內有效）
@@ -104,6 +106,52 @@ function submit(req) {
   }
   if (typeof lineNotify === 'function') lineNotify(rec, 'submit', s.name);
   return { ok: true, id: rec.id, bound: bound, upKey: rec.upload ? rec.upload.key : undefined };
+}
+
+function clipFields(list) { return (list || []).slice(0, 80).map(f => ({ id: String(f.id).slice(0, 40), label: String(f.label).slice(0, 120), value: clipVal(f.value), long: !!f.long })); }
+
+/* ---------- 退回後修改重送 ----------
+   申請人從 LINE 退回通知按「修改後重送」→ 申請單帶入原本的內容（draft）→ 改好送出（submit 帶 editId）。
+   同一個單號；部門、申請人、主管不能改；回到當初退回的那一關（前面核准過的不用再審），推 LINE 給那個人 */
+function lineWho(idToken) { const uid = idToken && typeof lineIdTokenUser === 'function' ? lineIdTokenUser(idToken) : ''; return uid ? nameOf(uid) : ''; }
+function editable(id, who) {
+  if (!who) throw new Error('請從 LINE 的退回通知按「修改後重送」');
+  const sh = sheet(), r = findRow(sh, normId(id));
+  if (!r) throw new Error('找不到這張單');
+  const rec = JSON.parse(sh.getRange(r, COLS.length).getValue());
+  if ((rec.summary || {}).name !== who) throw new Error('只有申請人本人可以修改');
+  if (rec.status !== '退回') throw new Error('這張單不是退回狀態，不能修改');
+  return { sh: sh, r: r, rec: rec };
+}
+function draft(req) { return draftAs(lineWho(req.idToken), req.id); }
+function draftAs(who, id) {
+  const rec = editable(id, who).rec, rv = rec.review || {};
+  return { ok: true, item: { id: rec.id, summary: rec.summary || {}, fields: (rec.fields || []).map(f => ({ id: f.id, value: f.value })),
+    files: (rec.files || []).map(x => ({ name: x.name, size: x.size })), review: { by: typeof callName === 'function' ? callName(rv.by || '') : rv.by || '', note: rv.note || '' } } };
+}
+function resubmit(req) { return resubmitAs(lineWho(req.idToken), req); }
+function resubmitAs(who, req) {
+  const d = req.data || {}, s = d.summary || {};
+  if (!s.title) throw new Error('缺少必填資料');
+  const lock = LockService.getScriptLock(); lock.waitLock(20000);
+  let rec;
+  try {
+    const e = editable(req.editId, who), now = new Date().toISOString();
+    rec = e.rec;
+    const old = rec.summary || {}, c = chainOf(rec), rv = rec.review || {};
+    rec.summary = Object.assign(clip(s), { dept: old.dept, name: old.name, manager: old.manager });   // 部門、申請人、主管不能改
+    const keep = { dept: old.dept, name: old.name, manager: old.manager };   // 申請單的部門、申請人、主管欄位也照原本的單
+    rec.fields = clipFields(d.fields).map(f => f.id in keep ? Object.assign(f, { value: keep[f.id] }) : f);
+    rec.lastReject = { by: rv.by || '', note: rv.note || '' };                                         // 給下一個審的人看上次為什麼退
+    rec.stage = Math.max(0, Math.min(+rec.rejectAt || 0, c.length - 1));                                // 回到退回的那一關
+    rec.status = c.length ? '待主管審核' : '已核准'; rec.review = null; rec.rejectAt = null;
+    rec.log.push({ at: now, by: old.name, action: '修改後重送' });
+    rec.updated = now;
+    if (+d.upload > 0) rec.upload = { key: Utilities.getUuid(), until: Date.now() + 2 * 3600e3 };
+    e.sh.getRange(e.r, 1, 1, COLS.length).setValues([row(rec)]);
+  } finally { lock.releaseLock(); }
+  if (typeof lineNotify === 'function') lineNotify(rec, 'resubmit', (rec.summary || {}).name);
+  return { ok: true, id: rec.id, bound: true, resubmit: true, next: reviewerOf(rec), upKey: rec.upload ? rec.upload.key : undefined };
 }
 
 /* ---------- 附件：送出後一個一個傳上來，存到 BKE 帳號雲端硬碟「數位發展部需求附件／單號」，只有數位發展部（帳號本人）打得開 ---------- */
@@ -131,7 +179,7 @@ function attach(req) {
     const now = new Date().toISOString();
     rec.files = (rec.files || []).concat([{ id: file.getId(), name: name, size: bytes.length, url: file.getUrl() }]);
     rec.filesUrl = folder.getUrl();
-    rec.log.push({ at: now, by: (rec.summary || {}).name || '', action: '上傳附件 ' + name });
+    rec.log.push({ at: now, by: (rec.summary || {}).name || '', action: '上傳附件' });
     rec.updated = now;
     sh.getRange(r, 1, 1, COLS.length).setValues([row(rec)]);
   } finally { lock.releaseLock(); }
@@ -177,6 +225,7 @@ function track(req) {
     item.type = (rec.summary || {}).type || '';
     item.fields = (rec.fields || []).filter(f => exec || f.id !== 'files').map(f => ({ id: f.id, label: f.label, value: f.value, long: !!f.long }));   // 附件檔名只給數位發展部
     item.canReview = !!who && reviewerOf(rec) === who;
+    item.canEdit = !!who && rec.status === '退回' && (rec.summary || {}).name === who;   // 申請人本人：修改後重送
     item.schedule = schedule();
     if (exec && rec.files) { item.fileList = rec.files.map(x => ({ name: x.name, size: x.size, url: x.url })); item.filesUrl = rec.filesUrl || ''; }
   }
@@ -218,13 +267,13 @@ function meetsByDay(exceptId) {
 function meetDays(rec) {
   const p = rec.plan || {}, out = [], now = nowLocal(), today = now.slice(0, 10), last = MEET_SLOTS[MEET_SLOTS.length - 1];
   if (!p.start || !p.end) return out;
-  for (let d = p.start, n = 0; d <= p.end && n < 42; d = addDays(d, 1), n++)
+  for (let d = p.start > today ? p.start : today, n = 0; d <= p.end && n < 42; d = addDays(d, 1), n++)
     if (workday(d) && (d > today || (d === today && now.slice(11) < last))) out.push(d);
   return out;
 }
 
 function publicView(rec) {
-  const s = rec.summary || {}, rv = rec.review, p = rec.plan, chain = chainOf(rec), log = (rec.log || []).map(l => ({ at: l.at, by: l.by, action: l.action }));
+  const s = rec.summary || {}, rv = rec.review, p = rec.plan, chain = chainOf(rec), log = (rec.log || []).map(l => ({ at: l.at, by: l.by, action: /^上傳附件 /.test(l.action) ? '上傳附件' : l.action }));   // 舊紀錄的附件檔名不給
   const call = {};                                       // 本名 → 外號（畫面上盡量寫外號）
   if (typeof callName === 'function') chain.concat([s.name, p && p.owner], log.map(l => l.by)).forEach(n => { if (n && !call[n]) call[n] = callName(n); });
   return {
@@ -235,6 +284,7 @@ function publicView(rec) {
     plan: p ? { owner: p.owner, start: p.start, end: p.end } : null,
     meet: rec.meet && (rec.meet.at || rec.meet.no) ? { at: rec.meet.at || '', no: !!rec.meet.no } : null,   // no＝申請人說排程期間都不行
     files: (rec.files || []).length,                     // 附件只給數量，檔案只有數位發展部打得開
+    lastReject: rec.status === '待主管審核' && rec.lastReject && rec.lastReject.note ? { by: rec.lastReject.by || '', note: rec.lastReject.note } : null,   // 修改後重送：上次為什麼退
     log: log
   };
 }
@@ -296,6 +346,7 @@ function update(me, req, dry) {
       case 'plan':
         if (me.role !== 'executor') throw new Error('只有數位發展部可以排程');
         if (['待主管審核', '退回'].indexOf(rec.status) >= 0) throw new Error('主管核准後才能排程');
+        if (rec.status === '已結案') throw new Error('已結案的單不能再排程');
         rec.plan = { owner: String(p.owner || me.name).slice(0, 40), hours: String(p.hours || '').slice(0, 20), start: String(p.start || '').slice(0, 10), end: String(p.end || '').slice(0, 10) };
         if (rec.status === '已核准') rec.status = '排程中';
         { const m = rec.meet, d = m && m.at ? m.at.slice(0, 10) : '';   // 重新排程：面談不在新期間內（或之前說都不行）就清掉，請申請人重選
