@@ -37,15 +37,28 @@
   const stepOf = s => ({'待主管審核':1,'已核准':2,'排程中':3,'進行中':3,'待驗收':4,'已結案':5,'退回':1})[s] ?? 0;
   let C = {}, liffTok = '';
 
+  /* 進度：送出 → 每一關審核（外號）→ 排程 → 進行中 → 待驗收 → 結案；每張單的關卡不同（舊後端沒給關卡就用固定的） */
+  function stepsOf(i){
+    const c = Array.isArray(i.chain) ? i.chain : null, nick = n => (i.call || {})[n] || n;
+    if(!c) return { labels: STEPS, at: stepOf(i.status), back: i.status === '退回' ? 1 : -1 };
+    const n = c.length, k = Math.min(+i.stage || 0, n), later = {'已核准':1,'排程中':2,'進行中':2,'待驗收':3,'已結案':4};
+    let at = 0, back = -1;
+    if(i.status === '待主管審核') at = 1 + k;
+    else if(i.status === '退回') at = back = 1 + Math.min(i.rejectAt != null ? +i.rejectAt : k, Math.max(n - 1, 0));
+    else if(later[i.status] != null) at = n + later[i.status];
+    return { labels: ['送出'].concat(c.map(nick), ['排程','進行中','待驗收','結案']), at, back };
+  }
+
   function view(i){
-    const st = stepOf(i.status), back = i.status === '退回', p = i.plan || {}, line = ((C.backend || {}).lineId || '').trim();
+    const sp = stepsOf(i), back = i.status === '退回', p = i.plan || {}, line = ((C.backend || {}).lineId || '').trim();
+    const nick = n => (i.call || {})[n] || n, who = i.status === '待主管審核' && Array.isArray(i.chain) ? i.chain[+i.stage || 0] : '';
     $('res').innerHTML =
-      '<div class="d-head"><span class="st ' + (SKEY[i.status] || '') + '">' + esc(i.status) + '</span><span class="mono">' + esc(i.id) + '</span></div>' +
-      '<h3 class="d-title">' + esc(i.title) + '</h3><div class="d-sub">' + esc(i.dept) + '・' + esc(i.name) + (i.pri ? '・' + esc(i.pri) : '') + '・送出 ' + esc(fmt(i.created)) + '</div>' +
-      '<ol class="prog' + (back ? ' back' : '') + '">' + STEPS.map((x, k) => '<li class="' + (k < st ? 'done' : k === st ? 'cur' : '') + '"><span></span>' + (back && k === 1 ? '退回' : x) + '</li>').join('') + '</ol>' +
+      '<div class="d-head"><span class="st ' + (SKEY[i.status] || '') + '">' + esc(who ? '待 ' + nick(who) + ' 審核' : i.status) + '</span><span class="mono">' + esc(i.id) + '</span></div>' +
+      '<h3 class="d-title">' + esc(i.title) + '</h3><div class="d-sub">' + esc(i.dept) + '・' + esc(nick(i.name)) + (i.pri ? '・' + esc(i.pri) : '') + '・送出 ' + esc(fmt(i.created)) + '</div>' +
+      '<ol class="prog' + (back ? ' back' : '') + '">' + sp.labels.map((x, k) => '<li class="' + (k < sp.at ? 'done' : k === sp.at ? 'cur' : '') + '"><span></span>' + esc(k === sp.back ? '退回' : x) + '</li>').join('') + '</ol>' +
       (back && i.review && i.review.note ? '<div class="d-review bad"><b>退回原因</b><p>' + esc(i.review.note) + '</p></div>' : '') +
-      (p.start ? '<div class="d-plan"><div><span>負責人</span><b>' + esc(p.owner) + '</b></div><div><span>排程</span><b>' + esc(fmtD(p.start)) + '～' + esc(fmtD(p.end)) + '</b></div></div>' : '') +
-      '<h4>紀錄</h4><ol class="tl">' + (i.log || []).slice().reverse().map(l => '<li><b>' + esc(l.by) + '</b> ' + esc(l.action) + '<time>' + esc(fmt(l.at)) + '</time></li>').join('') + '</ol>' +
+      (p.start ? '<div class="d-plan"><div><span>負責人</span><b>' + esc(nick(p.owner)) + '</b></div><div><span>排程</span><b>' + esc(fmtD(p.start)) + '～' + esc(fmtD(p.end)) + '</b></div></div>' : '') +
+      '<h4>紀錄</h4><ol class="tl">' + (i.log || []).slice().reverse().map(l => '<li><b>' + esc(nick(l.by)) + '</b> ' + esc(l.action) + '<time>' + esc(fmt(l.at)) + '</time></li>').join('') + '</ol>' +
       (line && i.name && !liffTok ? '<div class="actions"><button type="button" class="primary" id="lineBind">綁定 LINE</button></div>' : '');
     if($('lineBind')) $('lineBind').onclick = () => window.open('https://line.me/R/oaMessage/' + encodeURIComponent(line) + '/?' + encodeURIComponent('綁定 ' + i.name), '_blank', 'noopener');
     // 主管從 LINE 按「其他原因」進來：在網頁填退回原因

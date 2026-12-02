@@ -63,6 +63,30 @@ function lineCheck() {
   const r = UrlFetchApp.fetch(LINE_API + 'info', { headers: { Authorization: 'Bearer ' + lineToken() }, muteHttpExceptions: true });
   console.log('LINE 金鑰檢查：' + r.getResponseCode() + ' ' + r.getContentText().slice(0, 200));
 }
+/* 在編輯器選這個函式按「執行」：用 LINE 的格式檢查 API 驗證各種卡片（不會真的發送、不算額度） */
+function lineValidate() {
+  const ex = USERS.find(u => u.role === 'executor'), id = 'DD0000-000';
+  const rec = { id: id, status: '待主管審核', chain: ['高苗琳', approverName()], stage: 0, summary: { title: '格式檢查', dept: '影音設計部', name: '邱昱華', manager: '高苗琳' }, plan: null, review: null };
+  const samples = {
+    選單: helpMsg({ who: ex.name, me: ex }),
+    待審核卡: withSender(cardFor(rec, { who: '高苗琳', me: null }), SENDER.approver),
+    進行中卡: cardFor(Object.assign({}, rec, { status: '進行中', stage: 2, plan: { owner: ex.name, start: '2026-12-04', end: '2026-12-09' } }), { who: ex.name, me: ex }),
+    退回卡: withSender(cardFor(Object.assign({}, rec, { status: '退回', rejectAt: 0, review: { note: '資料不足' } }), null, id + '\n已退回'), SENDER.alert),
+    清單: cards([rec, rec], { who: '高苗琳', me: null }, '待你審核 2 張'),
+    排程卡: planCard(id, '1/2', '請選擇開始日期', '最快空檔', '12/05（五）', picker('選擇開始日', 'a=pstart&id=' + id)),
+    退回原因卡: rejectCard(id),
+    回覆小卡: noticeCard('ok', id + ' 已核准', '已轉給 Bobo 審核', [QR_PROGRESS()], SENDER.approver)
+  };
+  const bad = [];
+  Object.keys(samples).forEach(k => {
+    const r = UrlFetchApp.fetch(LINE_API + 'message/validate/push', { method: 'post', contentType: 'application/json', headers: { Authorization: 'Bearer ' + lineToken() },
+      payload: JSON.stringify({ messages: [samples[k]] }), muteHttpExceptions: true });
+    const ok = r.getResponseCode() === 200;
+    console.log((ok ? '✓ ' : '✗ ') + k + (ok ? '' : ' ' + r.getContentText().slice(0, 600)));
+    if (!ok) bad.push(k);
+  });
+  console.log(bad.length ? '格式不對：' + bad.join('、') : '全部格式正確');
+}
 function lineReply(token, msgs) { return lineCall('message/reply', { replyToken: token, messages: [].concat(msgs).slice(0, 5) }); }
 function linePush(to, msgs) { return lineCall('message/push', { to: to, messages: [].concat(msgs).slice(0, 5) }); }
 
@@ -72,92 +96,179 @@ function txt(t, quick) {
   if (quick) m.quickReply = { items: quick.map(q => ({ type: 'action', action: { type: 'message', label: q, text: q } })) };
   return m;
 }
-function buttons(text, actions) {
-  return { type: 'template', altText: String(text).slice(0, 400), template: { type: 'buttons', text: String(text).slice(0, 160), actions: actions } };
-}
 function pb(label, data, shown) { return { type: 'postback', label: label, data: data, displayText: shown || label }; }
 function picker(label, data, min, initial) {
   const d = min || Utilities.formatDate(new Date(), Session.getScriptTimeZone() || 'Asia/Taipei', 'yyyy-MM-dd');
   return { type: 'datetimepicker', label: label, data: data, mode: 'date', initial: initial && initial > d ? initial : d, min: d };
 }
 function md(s) { return s ? String(s).slice(5).replace('-', '/') : '?'; }
-function actionsFor(rec, me) {
-  if (!me) return [];
-  const id = rec.id, st = rec.status;
-  if (me.role === 'approver' && st === '待主管審核') return [pb('核准', 'a=approve&id=' + id, '核准 ' + id), pb('退回', 'a=reject&id=' + id, '退回 ' + id)];
-  if (me.role !== 'executor') return [];
+/* 卡片上的按鈕：v＝看卡片的人 { me: USERS 裡的身分, who: 綁定的名字 }。待審核只給輪到的那一關 */
+function actionsFor(rec, v) {
+  const me = v && v.me, who = v && v.who, id = rec.id, st = rec.status;
+  if (st === '待主管審核') return who && who === reviewerOf(rec) ? [pb('核准', 'a=approve&id=' + id, '核准 ' + id), pb('退回', 'a=reject&id=' + id, '退回 ' + id)] : [];
+  if (!me || me.role !== 'executor') return [];
   if (st === '已核准') return [pb('排程', 'a=plan&id=' + id, '排程 ' + id)];
   if (st === '排程中') return [pb('開始進行', 'a=status&s=進行中&id=' + id, id + ' 進行中'), pb('重新排程', 'a=plan&id=' + id, '排程 ' + id)];
   if (st === '進行中') return [pb('待驗收', 'a=status&s=待驗收&id=' + id, id + ' 待驗收')];
   if (st === '待驗收') return [pb('結案', 'a=status&s=已結案&id=' + id, id + ' 結案')];
   return [];
 }
-/* ---------- 進度卡片（Flex） ---------- */
+/* ---------- 卡片樣式（設計規格：design/LINE全套個性設計規格.md） ---------- */
 const SITE = 'https://bkemkt006-sudo.github.io/digital-dept/';
 const LIFF_ID = '2012887234-c3mLznzN';                 // 「看詳細」在 LINE 裡開查進度頁
-const STEPS = ['送出', '審核', '排程', '進行', '驗收', '結案'];
-const STEP_AT = { '待主管審核': 1, '已核准': 2, '排程中': 2, '進行中': 3, '待驗收': 4, '已結案': 5, '退回': 1 };
-const TONE = {                                           // [底色, 字色]
-  '待主管審核': ['#FAEEDA', '#633806'], '已核准': ['#E6F1FB', '#0C447C'], '排程中': ['#E1F5EE', '#085041'],
-  '進行中': ['#EEEDFE', '#3C3489'], '待驗收': ['#FAECE7', '#712B13'], '已結案': ['#F1EFE8', '#444441'], '退回': ['#FCEBEB', '#791F1F']
+const DESIGN = SITE + 'design/';
+const QR_ICON = {};                                      // 快速回覆小圖示
+['progress', 'bind', 'missing', 'manager', 'scope', 'edit', 'person', 'cancel'].forEach(k => { QR_ICON[k] = DESIGN + 'line-icons/qr-' + k + '.png'; });
+const SENDER = {                                         // 依情境換發送者名稱和頭像
+  approver: { name: 'BKE 審核提醒', iconUrl: DESIGN + 'line-icons/sender-approver.png' },
+  schedule: { name: 'BKE 排程進度', iconUrl: DESIGN + 'line-icons/sender-schedule.png' },
+  alert: { name: 'BKE 退回通知', iconUrl: DESIGN + 'line-icons/sender-alert.png' }
 };
+// [標題底, 標題字, 頂條, 進度條, 進度字]
+const TONE = {
+  '待主管審核': ['#F6EFE2', '#7A5318', '#B08040', '#B08040', '#7A5318'],
+  '已核准': ['#E6F2EE', '#125B4A', '#1A7A65', '#1A7A65', '#125B4A'],
+  '排程中': ['#E4F0EE', '#14504A', '#267B73', '#1A7A65', '#125B4A'],
+  '進行中': ['#1A2B29', '#F5F2EA', '#3EB89A', '#1A7A65', '#125B4A'],
+  '待驗收': ['#F7ECE5', '#874124', '#C26B3F', '#C26B3F', '#874124'],
+  '已結案': ['#EFECE5', '#57524A', '#6B655C', '#6B655C', '#57524A'],
+  '退回': ['#F9EAE7', '#8E2E24', '#B84233', '#B84233', '#8E2E24']
+};
+const PAPER = '#FBF9F4', INK = '#221D1A', MUTED = '#7C756B';
 function kv(k, v) {
   return { type: 'box', layout: 'baseline', spacing: 'sm', contents: [
-    { type: 'text', text: k, size: 'sm', color: '#888780', flex: 2 },
-    { type: 'text', text: String(v || '—'), size: 'sm', color: '#2C2C2A', wrap: true, flex: 5 }] };
+    { type: 'text', text: k, size: 'xs', color: MUTED, flex: 2 },
+    { type: 'text', text: String(v || '—'), size: 'xs', color: INK, weight: 'bold', wrap: true, flex: 5 }] };
 }
-function bubble(rec, me) {
+/* 自訂顏色的按鈕（Flex 內建按鈕只有幾種顏色） */
+function softBtn(action, bg, fg) {
+  return { type: 'box', layout: 'vertical', flex: 1, backgroundColor: bg || '#EFECE5', cornerRadius: '8px',
+    paddingTop: '9px', paddingBottom: '9px', paddingStart: '10px', paddingEnd: '10px', justifyContent: 'center', alignItems: 'center', action: action,
+    contents: [{ type: 'text', text: action.label, size: 'sm', weight: 'bold', color: fg || INK, align: 'center' }] };
+}
+function qrItem(action, icon) { const it = { type: 'action', action: action }; if (icon && QR_ICON[icon]) it.imageUrl = QR_ICON[icon]; return it; }
+function withSender(msg, s) { if (s) msg.sender = s; return msg; }
+function topBar(color) { return { type: 'box', layout: 'vertical', height: '4px', backgroundColor: color, contents: [] }; }
+function headRow(bg, fg, left, right) {
+  return { type: 'box', layout: 'horizontal', backgroundColor: bg, paddingTop: '11px', paddingBottom: '11px', paddingStart: '14px', paddingEnd: '14px', contents: [
+    { type: 'text', text: left, weight: 'bold', size: 'sm', color: fg, flex: 1 },
+    { type: 'text', text: right, size: 'xs', color: fg, align: 'end', gravity: 'center' }] };
+}
+
+/* 進度條：送出 → 每一關（外號）→ 排程 → 進行 → 驗收 → 結案；每張單的關卡不同 */
+function stepsOf(rec) {
+  const c = chainOf(rec), n = c.length, k = Math.min(+rec.stage || 0, n);
+  const labels = ['送出'].concat(c.map(callName), ['排程', '進行', '驗收', '結案']);
+  const later = { '已核准': 1, '排程中': 1, '進行中': 2, '待驗收': 3, '已結案': 4 };
+  let at = 0, back = -1;
+  if (rec.status === '待主管審核') at = 1 + k;
+  else if (rec.status === '退回') at = back = 1 + Math.min(rec.rejectAt != null ? +rec.rejectAt : k, Math.max(n - 1, 0));
+  else if (later[rec.status] != null) at = n + later[rec.status];
+  return { labels: labels, at: at, back: back };
+}
+function statusText(rec) { const r = reviewerOf(rec); return r ? '待 ' + callName(r) + ' 審核' : rec.status; }
+
+function bubble(rec, v) {
   const s = rec.summary || {}, p = rec.plan, rv = rec.review, back = rec.status === '退回';
-  const at = STEP_AT[rec.status] != null ? STEP_AT[rec.status] : 0, tone = TONE[rec.status] || TONE['已結案'];
-  const on = back ? '#E24B4A' : '#1D9E75', onText = back ? '#A32D2D' : '#0F6E56';
+  const st = stepsOf(rec), t = TONE[rec.status] || TONE['已結案'];
   const rows = [];
-  if (p && p.start) { rows.push(kv('排程', md(p.start) + '～' + md(p.end))); rows.push(kv('負責', p.owner)); }
+  if (p && p.start) { rows.push(kv('排程', md(p.start) + '～' + md(p.end))); rows.push(kv('負責', callName(p.owner))); }
   if (back && rv && rv.note) rows.push(kv('退回原因', rv.note));
-  rows.push(kv('申請', (s.dept || '') + ' ' + (s.name || '')));
-  const foot = actionsFor(rec, me).map((a, i) => ({ type: 'button', style: i ? 'secondary' : 'primary', color: i ? undefined : '#1D9E75', height: 'sm', action: a }));
-  foot.push({ type: 'button', style: 'link', height: 'sm', action: { type: 'uri', label: '看詳細', uri: 'https://liff.line.me/' + LIFF_ID + '/track.html?id=' + encodeURIComponent(rec.id) } });
+  rows.push(kv('申請', ((s.dept || '') + ' ' + callName(s.name)).trim()));
+  const acts = actionsFor(rec, v), foot = [];
+  if (acts.length === 2) {
+    const red = acts[1].label === '退回';
+    foot.push({ type: 'box', layout: 'horizontal', spacing: 'sm', contents: [softBtn(acts[0], '#1A7A65', '#FAF7F0'), softBtn(acts[1], red ? '#F9EAE7' : '#EFECE5', red ? '#8E2E24' : INK)] });
+  } else if (acts.length === 1) foot.push(softBtn(acts[0], '#1A7A65', '#FAF7F0'));
+  foot.push({ type: 'button', style: 'link', color: '#1A7A65', height: 'sm', action: { type: 'uri', label: '看詳細', uri: 'https://liff.line.me/' + LIFF_ID + '/track.html?id=' + encodeURIComponent(rec.id) } });
   return {
     type: 'bubble', size: 'kilo',
-    header: { type: 'box', layout: 'horizontal', backgroundColor: tone[0], paddingAll: '12px', contents: [
-      { type: 'text', text: rec.status, weight: 'bold', size: 'sm', color: tone[1], flex: 1 },
-      { type: 'text', text: rec.id, size: 'xs', color: tone[1], align: 'end', gravity: 'center' }] },
+    styles: { body: { backgroundColor: PAPER }, footer: { backgroundColor: PAPER, separator: true, separatorColor: '#EAE4D8' } },
+    header: { type: 'box', layout: 'vertical', paddingAll: '0px', contents: [topBar(t[2]), headRow(t[0], t[1], statusText(rec), rec.id)] },
     body: { type: 'box', layout: 'vertical', spacing: 'sm', paddingAll: '14px', contents: [
-      { type: 'text', text: s.title || '（無標題）', weight: 'bold', size: 'md', wrap: true, maxLines: 3 },
-      { type: 'box', layout: 'horizontal', spacing: 'xs', margin: 'md', contents: STEPS.map((_, i) =>
-        ({ type: 'box', layout: 'vertical', contents: [], height: '6px', cornerRadius: '3px', backgroundColor: i <= at ? on : '#D3D1C7', flex: 1 })) },
-      { type: 'box', layout: 'horizontal', spacing: 'xs', contents: STEPS.map((t, i) =>
-        ({ type: 'text', text: back && i === 1 ? '退回' : t, size: 'xxs', align: 'center', flex: 1, color: i === at ? onText : '#888780', weight: i === at ? 'bold' : 'regular' })) },
-      { type: 'box', layout: 'vertical', spacing: 'xs', margin: 'md', contents: rows }] },
-    footer: { type: 'box', layout: 'vertical', spacing: 'sm', paddingAll: '10px', contents: foot }
+      { type: 'text', text: s.title || '（無標題）', weight: 'bold', size: 'md', color: INK, wrap: true, maxLines: 3 },
+      { type: 'box', layout: 'horizontal', spacing: 'xs', margin: 'md', contents: st.labels.map((_, i) =>
+        ({ type: 'box', layout: 'vertical', contents: [], height: '5px', cornerRadius: '3px', backgroundColor: i <= st.at ? t[3] : '#DDD7CB', flex: 1 })) },
+      { type: 'box', layout: 'horizontal', spacing: 'xs', contents: st.labels.map((lbl, i) =>
+        ({ type: 'text', text: i === st.back ? '退回' : lbl, size: 'xxs', align: 'center', flex: 1, color: i === st.at ? t[4] : '#8A8378', weight: i === st.at ? 'bold' : 'regular' })) },
+      { type: 'box', layout: 'vertical', spacing: 'xs', margin: 'md', backgroundColor: '#F3EFE6', cornerRadius: '8px', paddingAll: '10px', contents: rows }] },
+    footer: { type: 'box', layout: 'vertical', spacing: 'xs', paddingAll: '10px', contents: foot }
   };
 }
-function cardFor(rec, me, alt) {
-  return { type: 'flex', altText: String(alt || (rec.id + ' ' + rec.status + '｜' + ((rec.summary || {}).title || ''))).slice(0, 400), contents: bubble(rec, me) };
+function cardFor(rec, v, alt) {
+  return { type: 'flex', altText: String(alt || (rec.id + ' ' + statusText(rec) + '｜' + ((rec.summary || {}).title || ''))).slice(0, 400), contents: bubble(rec, v) };
 }
-function cards(list, me, alt) {
-  return { type: 'flex', altText: String(alt).slice(0, 400), contents: { type: 'carousel', contents: list.slice(0, 10).map(r => bubble(r, me)) } };
+function cards(list, v, alt) {
+  return { type: 'flex', altText: String(alt).slice(0, 400), contents: { type: 'carousel', contents: list.slice(0, 10).map(r => bubble(r, v)) } };
 }
+
 /* 選單卡片：電腦版 LINE 沒有圖文選單，傳任何看不懂的字（或「選單」「說明」）、加好友都回這張（回覆不算額度） */
-function helpMsg(me) {
-  const btn = (label, action, main) => ({ type: 'button', style: main ? 'primary' : 'secondary', color: main ? '#1D9E75' : undefined, height: 'sm', flex: 1, action: Object.assign({ label: label }, action) });
-  const row = (a, b) => ({ type: 'box', layout: 'horizontal', spacing: 'sm', contents: [a, b] });
+function helpMsg(v) {
+  const me = v && v.me, who = v && v.who, row = (a, b) => ({ type: 'box', layout: 'horizontal', spacing: 'sm', contents: [a, b] });
+  const role = me ? (me.role === 'approver' ? '主管權限' : '數位發展部權限') : (who && isSupervisor(who) ? '審核權限' : '');
   const body = [];
-  if (me) body.push({ type: 'text', text: me.name + '・' + (me.role === 'approver' ? '主管權限' : '數位發展部權限'), size: 'sm', weight: 'bold', color: '#0F6E56' });
-  body.push(row(btn('填申請單', { type: 'uri', uri: 'https://liff.line.me/' + LIFF_ID }, true), btn('查進度', { type: 'message', text: '查進度' })));
-  body.push(row(btn('綁定通知', { type: 'uri', uri: 'https://liff.line.me/' + LIFF_ID + '/bind.html' }), btn('網頁查詢', { type: 'uri', uri: SITE + 'track.html' })));
-  body.push({ type: 'text', text: '傳單號可直接查；傳「綁定 姓名或外號」也能綁定', size: 'xs', color: '#888780', wrap: true, margin: 'md' });
-  return { type: 'flex', altText: '選單：填申請單、查進度、綁定通知、網頁查詢', contents: { type: 'bubble', size: 'kilo', body: { type: 'box', layout: 'vertical', spacing: 'sm', paddingAll: '14px', contents: body } } };
+  if (role) body.push({ type: 'box', layout: 'horizontal', backgroundColor: '#E6F2EE', cornerRadius: '4px', paddingTop: '4px', paddingBottom: '4px', paddingStart: '9px', paddingEnd: '9px',
+    contents: [{ type: 'text', text: role + '・' + callName(me ? me.name : who), size: 'xs', weight: 'bold', color: '#125B4A' }] });
+  body.push(row(softBtn({ type: 'uri', label: '填需求單', uri: 'https://liff.line.me/' + LIFF_ID }, '#1A7A65', '#FAF7F0'), softBtn({ type: 'message', label: '查進度', text: '查進度' })));
+  body.push(row(softBtn({ type: 'uri', label: '綁定通知', uri: 'https://liff.line.me/' + LIFF_ID + '/bind.html' }), softBtn({ type: 'uri', label: '網頁查詢', uri: SITE + 'track.html' })));
+  body.push({ type: 'text', text: '傳單號可直接查；傳「綁定 姓名或外號」也能綁定', size: 'xs', color: MUTED, wrap: true, margin: 'sm' });
+  return { type: 'flex', altText: '選單：填需求單、查進度、綁定通知、網頁查詢', contents: { type: 'bubble', size: 'kilo', styles: { body: { backgroundColor: PAPER } },
+    hero: { type: 'image', url: DESIGN + 'line-flex-welcome.png', size: 'full', aspectRatio: '8:3', aspectMode: 'cover' },
+    body: { type: 'box', layout: 'vertical', spacing: 'sm', paddingAll: '14px', contents: body } } };
 }
+
+/* 排程選日期卡：phase＝'1/2' 選開始日、'2/2' 選結束日 */
+function planCard(id, phase, title, hintLabel, hintValue, dateAction) {
+  return { type: 'flex', altText: id + ' ' + title + '（' + hintLabel + ' ' + hintValue + '）', sender: SENDER.schedule, contents: { type: 'bubble', size: 'kilo',
+    styles: { body: { backgroundColor: PAPER }, footer: { backgroundColor: PAPER, separator: true, separatorColor: '#EAE4D8' } },
+    header: { type: 'box', layout: 'vertical', paddingAll: '0px', contents: [topBar('#1A7A65'), headRow('#1E2424', '#F5F2EA', '排程設定・' + phase, id)] },
+    body: { type: 'box', layout: 'vertical', spacing: 'sm', paddingAll: '14px', contents: [
+      { type: 'text', text: title, weight: 'bold', size: 'md', color: INK },
+      { type: 'box', layout: 'baseline', spacing: 'sm', backgroundColor: '#F3EFE6', cornerRadius: '8px', paddingAll: '10px', contents: [
+        { type: 'text', text: hintLabel, size: 'xs', color: MUTED, flex: 2 },
+        { type: 'text', text: hintValue, size: 'sm', weight: 'bold', color: '#125B4A', flex: 4 }] }] },
+    footer: { type: 'box', layout: 'vertical', paddingAll: '10px', contents: [{ type: 'button', style: 'primary', color: '#1A7A65', height: 'sm', action: dateAction }] } } };
+}
+function weekday(s) { const p = String(s).split('-'); return '日一二三四五六'.charAt(new Date(Date.UTC(+p[0], +p[1] - 1, +p[2])).getUTCDay()); }
+
+/* 退回原因卡：卡片按鈕電腦版也能點，手機另外有快速回覆 */
+const REJECT_REASONS = [['資料不足', 'missing'], ['請先跟部門主管確認', 'manager'], ['不在處理範圍', 'scope']];
+function rejectCard(id) {
+  const web = 'https://liff.line.me/' + LIFF_ID + '/track.html?id=' + encodeURIComponent(id) + '&act=reject';
+  const btns = REJECT_REASONS.map(r => softBtn({ type: 'message', label: r[0], text: r[0] }));
+  btns.push(softBtn({ type: 'uri', label: '其他原因（開網頁填）', uri: web }, '#F9EAE7', '#8E2E24'));
+  btns.push({ type: 'button', style: 'link', color: MUTED, height: 'sm', action: { type: 'message', label: '取消', text: '取消' } });
+  return { type: 'flex', altText: '選擇 ' + id + ' 的退回原因', sender: SENDER.alert,
+    quickReply: { items: REJECT_REASONS.map(r => qrItem({ type: 'message', label: r[0], text: r[0] }, r[1]))
+      .concat([qrItem({ type: 'uri', label: '其他原因', uri: web }, 'edit'), qrItem({ type: 'message', label: '取消', text: '取消' }, 'cancel')]) },
+    contents: { type: 'bubble', size: 'kilo', styles: { body: { backgroundColor: PAPER } },
+      header: { type: 'box', layout: 'vertical', paddingAll: '0px', contents: [topBar('#B84233'), headRow('#F9EAE7', '#8E2E24', '選擇退回原因', id)] },
+      body: { type: 'box', layout: 'vertical', spacing: 'sm', paddingAll: '14px', contents: btns } } };
+}
+
+/* 操作回覆小卡（取代純文字）：kind＝ok／info／warn */
+function noticeCard(kind, title, detail, quick, sender) {
+  const pal = { ok: ['#1A7A65', '#125B4A'], info: ['#B08040', '#7A5318'], warn: ['#B84233', '#8E2E24'] }[kind] || ['#1A7A65', '#125B4A'];
+  const msg = { type: 'flex', altText: String(title + (detail ? '：' + detail : '')).slice(0, 400), contents: { type: 'bubble', size: 'kilo',
+    body: { type: 'box', layout: 'horizontal', paddingAll: '0px', backgroundColor: PAPER, contents: [
+      { type: 'box', layout: 'vertical', width: '5px', backgroundColor: pal[0], contents: [] },
+      { type: 'box', layout: 'vertical', flex: 1, paddingAll: '12px', spacing: 'xs', contents: [
+        { type: 'text', text: String(title), weight: 'bold', size: 'sm', color: pal[1], wrap: true }]
+        .concat(detail ? [{ type: 'text', text: String(detail), size: 'xs', color: '#5B554C', wrap: true }] : []) }] } } };
+  if (quick && quick.length) msg.quickReply = { items: quick };
+  return withSender(msg, sender);
+}
+const QR_PROGRESS = () => qrItem({ type: 'message', label: '查進度', text: '查進度' }, 'progress');
 
 /* ---------- 身分：不用 PIN，LINE 綁定的名字在主管名單（USERS）上就是主管／數位發展部 ---------- */
 function staffOf(uid) {
   const n = nameOf(uid);
   return n ? USERS.find(u => u.name === n) || null : null;
 }
-function staffIds(role) {
-  const names = USERS.filter(u => u.role === role).map(u => u.name);
-  return bindRows().filter(b => names.indexOf(b.name) >= 0).map(b => b.uid);
-}
+/* 看卡片／按按鈕的人：who＝綁定的名字；me＝USERS 裡的身分（黃淑芬、數位發展部） */
+function viewerOf(uid) { const who = nameOf(uid); return { who: who, me: who ? USERS.find(u => u.name === who) || null : null }; }
+/* 做動作的人：USERS 裡的人照原本身分；其他綁定的人是「審核者」，輪到他那一關才能核准、退回（Code.gs update 檢查） */
+function actorOf(v) { return v && (v.me || (v.who ? { name: v.who, role: 'reviewer' } : null)); }
 
 /* ---------- 個人綁定：試算表「LINE綁定」（姓名｜LINE ID｜LINE 名稱｜綁定時間），刪列＝解除 ---------- */
 const BIND_SHEET = 'LINE綁定', NICK_SHEET = '外號', MAX_DEVICES = 2;
@@ -176,17 +287,33 @@ function bindRows() {
 }
 function nameOf(uid) { const b = bindRows().find(x => x.uid === uid); return b ? b.name : ''; }
 /* 組織圖姓名（從網站的 form.json 讀，快取 10 分鐘） */
-function orgNames() {
-  const cache = CacheService.getScriptCache(), hit = cache.get('org');
+function orgData() {
+  const cache = CacheService.getScriptCache(), hit = cache.get('orgd');
   if (hit) return JSON.parse(hit);
-  const set = {};
+  let deps = [];
   try {
     const c = JSON.parse(UrlFetchApp.fetch(SITE + 'form.json', { muteHttpExceptions: true }).getContentText());
-    (c.departments || []).forEach(d => (d.members || []).concat([d.manager || '']).concat(Object.values(d.bosses || {})).forEach(n => { if (n) set[String(n).trim()] = 1; }));
+    deps = (c.departments || []).map(d => ({ name: String(d.name || '').trim(), manager: String(d.manager || '').trim(),
+      members: (d.members || []).map(x => String(x).trim()).filter(Boolean), bosses: d.bosses || {} })).filter(d => d.name);
   } catch (e) { console.error('讀組織圖 ' + (e.message || e)); }
-  const names = Object.keys(set);
-  if (names.length) cache.put('org', JSON.stringify(names), 600);
-  return names;
+  if (deps.length) cache.put('orgd', JSON.stringify(deps), 600);
+  return deps;
+}
+function orgDept(name) { return orgData().find(d => d.name === String(name || '').trim()) || null; }
+function orgNames() {
+  const set = {};
+  orgData().forEach(d => d.members.concat([d.manager]).concat(Object.values(d.bosses)).forEach(n => { if (n) set[String(n).trim()] = 1; }));
+  return Object.keys(set);
+}
+/* 組織圖上的主管（部門主管或例外第一關），綁定後就能審輪到自己的單 */
+function isSupervisor(n) { return !!n && orgData().some(d => d.manager === n || Object.values(d.bosses).indexOf(n) >= 0); }
+/* 本名 → 稱呼（LINE 上盡量寫外號）：外號分頁裡第一個兩個字以上、沒有空白的外號；沒有就用名字（不含姓） */
+let CALLS = null;
+function callName(n) {
+  n = String(n || '').trim();
+  if (!n) return '';
+  if (!CALLS) { CALLS = {}; try { nickRows().forEach(r => { const k = r[0]; if (!CALLS[r[1]] && k !== r[1] && k.length >= 2 && !/\s/.test(k)) CALLS[r[1]] = k; }); } catch (e) { } }
+  return CALLS[n] || (n.length === 3 ? n.slice(1) : n.length === 4 ? n.slice(2) : n);
 }
 /* 姓名、外號或名字（不含姓） → 姓名。順序：組織圖全名 → 「外號」分頁（外號｜姓名，英文不分大小寫） → 只打名字且組織圖上只有一個人叫這名字 */
 function resolveName(input) {
@@ -234,25 +361,27 @@ function webBind(req) {
   const id = req.action === 'whoami' ? lineIdentity(req.idToken) : { uid: lineIdTokenUser(req.idToken), display: null }, uid = id.uid;
   if (!uid) throw new Error('沒有取得 LINE 身分，請從 LINE 圖文選單的「綁定通知」打開');
   if (req.action === 'whoami') {
-    const name = nameOf(uid), me = name ? USERS.find(u => u.name === name) || null : null;
-    if (name) return { ok: true, name: name, guess: '', choices: [], role: me ? me.role : '' };   // 已綁定就不用猜
+    const name = nameOf(uid);
+    if (name) return { ok: true, name: name, guess: '', choices: [], role: roleOf(name) };   // 已綁定就不用猜
     const all = guessNames(id.display === null ? lineDisplayName(uid) : id.display);
     return { ok: true, name: '', guess: all.length === 1 ? all[0] : '', choices: all.length >= 2 && all.length <= 4 ? all : [], role: '' };
   }
   if (req.action === 'unbindLine') return { ok: true, removed: unbindPerson(uid) };
-  if (req.action === 'lineAct') {                      // 主管在網頁填退回原因（不用在聊天室打字）
-    const me = staffOf(uid);
-    if (!me) throw new Error('只有主管、數位發展部可以退回');
+  if (req.action === 'lineAct') {                      // 主管在網頁填退回原因（不用在聊天室打字）；輪到他那一關才能退回
+    const actor = actorOf(viewerOf(uid));
+    if (!actor) throw new Error('只有主管、數位發展部可以退回');
     if (req.op !== 'reject') throw new Error('不支援的操作');
     CacheService.getScriptCache().remove('st:' + uid);    // 不再等聊天室的退回原因
-    return update(me, { id: req.id, op: 'reject', payload: { note: req.note } });
+    return update(actor, { id: req.id, op: 'reject', payload: { note: req.note } });
   }
   if (req.action !== 'bindLine') throw new Error('不支援的操作');
   const name = String(req.name || '').trim();
   if (knownNames().indexOf(name) < 0) throw new Error('請從名單選擇姓名');
-  const r = bindPerson(uid, name, lineDisplayName(uid)), me = staffOf(uid);
-  return { ok: true, name: name, already: !!r.already, role: me ? me.role : '' };
+  const r = bindPerson(uid, name, lineDisplayName(uid));
+  return { ok: true, name: name, already: !!r.already, role: roleOf(name) };
 }
+/* 綁定頁顯示的權限：approver／executor（USERS）、reviewer（組織圖上的主管）、空字串 */
+function roleOf(name) { const me = USERS.find(u => u.name === name); return me ? me.role : isSupervisor(name) ? 'reviewer' : ''; }
 /* 「外號」分頁：[[外號, 姓名]]（外號已轉半形、去頭尾空白） */
 function nickRows() {
   const sh = tab(NICK_SHEET, ['外號', '姓名']), n = sh.getLastRow() - 1;
@@ -290,13 +419,13 @@ function guessNames(display) {
 function lineWebhook(body) {
   (body.events || []).forEach(ev => {
     try { lineEvent(ev); }
-    catch (err) { if (ev.replyToken) lineReply(ev.replyToken, txt(String(err.message || err))); }
+    catch (err) { if (ev.replyToken) lineReply(ev.replyToken, noticeCard('warn', String(err.message || err))); }
   });
 }
 function lineEvent(ev) {
   const src = ev.source || {}, uid = src.userId;
   if (!uid || src.type !== 'user') return;            // 只處理一對一聊天
-  if (ev.type === 'follow') return lineReply(ev.replyToken, helpMsg(staffOf(uid)));
+  if (ev.type === 'follow') return lineReply(ev.replyToken, helpMsg(viewerOf(uid)));
   if (ev.type === 'postback') return onPostback(ev, uid);
   if (ev.type === 'message' && ev.message && ev.message.type === 'text') return onText(ev, uid, ev.message.text);
 }
@@ -307,53 +436,50 @@ function onText(ev, uid, raw) {
   const st = JSON.parse(cache.get('st:' + uid) || 'null');
   if (st && st.op === 'bind') {                        // 按了「綁定通知」，正在等名字；傳的是其他指令就照指令處理
     cache.remove('st:' + uid);
-    if (t === '取消') return lineReply(ev.replyToken, txt('已取消。'));
+    if (t === '取消') return lineReply(ev.replyToken, noticeCard('info', '已取消'));
     if (!/^(查進度|進度|我的申請|待辦|解除綁定|登出|說明|選單)$/.test(t) && !/^(綁定|登入)/.test(t) && !/^[A-Z]{1,6}\d{4}-\d{3,}$/.test(T)) return bindByName(ev, uid, t, true);
   }
   if (st && st.op === 'reject') {                      // 正在等退回原因
     cache.remove('st:' + uid);
-    if (t === '取消') return lineReply(ev.replyToken, txt('已取消。'));
+    if (t === '取消') return lineReply(ev.replyToken, noticeCard('info', '已取消退回'));
     return act(ev, uid, st.id, 'reject', { note: t });
   }
   let m;
-  if (t === '解除綁定') return lineReply(ev.replyToken, txt(unbindPerson(uid) ? '已解除綁定。' : '這個 LINE 沒有綁定。'));
+  if (t === '解除綁定') return lineReply(ev.replyToken, unbindPerson(uid) ? noticeCard('info', '已解除綁定') : txt('這個 LINE 沒有綁定。'));
   if ((m = t.match(/^綁定\s*(.*)$/))) return bindByName(ev, uid, m[1]);
   if ((m = T.match(/^(?:查詢?)?\s*([A-Z]{1,6}\d{4}-\d{3,})$/))) return showOne(ev, uid, m[1]);
   if (/^(查進度|進度|我的申請|待辦)$/.test(t)) return showList(ev, uid);
-  return lineReply(ev.replyToken, helpMsg(staffOf(uid)));
+  return lineReply(ev.replyToken, helpMsg(viewerOf(uid)));
 }
 
 function onPostback(ev, uid) {
   const q = {};
   String(ev.postback.data || '').split('&').forEach(kv => { const i = kv.indexOf('='); if (i > 0) q[kv.slice(0, i)] = decodeURIComponent(kv.slice(i + 1)); });
-  const me = staffOf(uid);
-  if (!me) return lineReply(ev.replyToken, txt('只有主管、數位發展部可以操作。'));
+  const actor = actorOf(viewerOf(uid));
+  if (!actor) return lineReply(ev.replyToken, noticeCard('warn', '只有主管、數位發展部可以操作', '請先在圖文選單「綁定通知」綁定自己。'));
   const cache = CacheService.getScriptCache(), id = q.id, date = (ev.postback.params || {}).date;
+  const execOnly = () => { if (actor.role !== 'executor') throw new Error('只有數位發展部可以排程'); };
   switch (q.a) {
     case 'approve': return act(ev, uid, id, 'approve', {});
     case 'reject':
-      update(me, { id: id, op: 'reject', payload: { note: '檢查' } }, true);   // 先確認能退回
+      update(actor, { id: id, op: 'reject', payload: { note: '檢查' } }, true);   // 先確認能退回（輪到他那一關）
       cache.put('st:' + uid, JSON.stringify({ op: 'reject', id: id }), 600);
-      {                                                 // 常用原因點一下；其他原因開查進度頁在網頁上填，不用在聊天室打字
-        const m = txt('選擇 ' + id + ' 的退回原因');
-        m.quickReply = { items: ['資料不足', '請先跟部門主管確認', '不在處理範圍'].map(r => ({ type: 'action', action: { type: 'message', label: r, text: r } }))
-          .concat([{ type: 'action', action: { type: 'uri', label: '其他原因', uri: 'https://liff.line.me/' + LIFF_ID + '/track.html?id=' + encodeURIComponent(id) + '&act=reject' } },
-                   { type: 'action', action: { type: 'message', label: '取消', text: '取消' } }]) };
-        return lineReply(ev.replyToken, m);
-      }
+      return lineReply(ev.replyToken, rejectCard(id));  // 常用原因點一下；其他原因開查進度頁在網頁上填
     case 'plan': {
+      execOnly();
       const fr = schedule().earliest;                    // 日期選單預設跳到最快空檔
-      return lineReply(ev.replyToken, buttons(id + ' 排程：選開始日（最快空檔 ' + md(fr) + '）', [picker('開始日', 'a=pstart&id=' + id, null, fr)]));
+      return lineReply(ev.replyToken, planCard(id, '1/2', '請選擇開始日期', '最快空檔', md(fr) + '（' + weekday(fr) + '）', picker('選擇開始日', 'a=pstart&id=' + id, null, fr)));
     }
     case 'pstart':
+      execOnly();
       cache.put('pl:' + uid, JSON.stringify({ id: id, start: date }), 600);
-      return lineReply(ev.replyToken, buttons(id + ' 開始日 ' + md(date) + '，選結束日', [picker('結束日', 'a=pend&id=' + id, date)]));
+      return lineReply(ev.replyToken, planCard(id, '2/2', '請選擇結束日期', '開始日', md(date) + '（' + weekday(date) + '）', picker('選擇結束日', 'a=pend&id=' + id, date)));
     case 'pend': {
       const pl = JSON.parse(cache.get('pl:' + uid) || 'null');
-      if (!pl || pl.id !== id) return lineReply(ev.replyToken, txt('逾時了，請重新按「排程」。'));
-      if (date < pl.start) return lineReply(ev.replyToken, txt('結束日不能早於開始日，請重新按「排程」。'));
+      if (!pl || pl.id !== id) return lineReply(ev.replyToken, noticeCard('warn', '逾時了', '請重新按「排程」。'));
+      if (date < pl.start) return lineReply(ev.replyToken, noticeCard('warn', '結束日不能早於開始日', '請重新按「排程」。'));
       cache.remove('pl:' + uid);
-      return act(ev, uid, id, 'plan', { owner: me.name, start: pl.start, end: date });
+      return act(ev, uid, id, 'plan', { owner: actor.name, start: pl.start, end: date });
     }
     case 'status': return act(ev, uid, id, 'status', { status: q.s });
   }
@@ -361,13 +487,18 @@ function onPostback(ev, uid) {
 
 /* 先檢查、回覆成功才寫入：偽造的事件沒有有效的回覆權杖，回覆失敗就不執行 */
 function act(ev, uid, id, op, payload) {
-  const me = staffOf(uid);
-  if (!me) return lineReply(ev.replyToken, txt('只有主管、數位發展部可以操作。'));
+  const actor = actorOf(viewerOf(uid));
+  if (!actor) return lineReply(ev.replyToken, noticeCard('warn', '只有主管、數位發展部可以操作', '請先在圖文選單「綁定通知」綁定自己。'));
   const req = { id: id, op: op, payload: payload };
-  const pre = update(me, req, true).item;
-  const done = { approve: '已核准', reject: '已退回', plan: '已排程 ' + md(payload.start) + '～' + md(payload.end), status: '已改為「' + payload.status + '」' }[op];
-  if (!lineReply(ev.replyToken, txt(pre.id + ' ' + done))) return;
-  try { update(me, req); } catch (err) { linePush(uid, txt(id + ' 沒有完成：' + (err.message || err))); }
+  const pre = update(actor, req, true).item, nx = reviewerOf(pre);
+  const card = {
+    approve: () => noticeCard('ok', pre.id + ' 已核准', nx ? '已轉給 ' + callName(nx) + ' 審核' : '已轉給數位發展部排程', [QR_PROGRESS()], SENDER.approver),
+    reject: () => noticeCard('warn', pre.id + ' 已退回', '原因：' + payload.note, [QR_PROGRESS()], SENDER.alert),
+    plan: () => noticeCard('ok', pre.id + ' 已排程', md(payload.start) + '～' + md(payload.end), [QR_PROGRESS()], SENDER.schedule),
+    status: () => noticeCard('ok', pre.id + ' 已改為「' + payload.status + '」', '', [QR_PROGRESS()], SENDER.schedule)
+  }[op]();
+  if (!lineReply(ev.replyToken, card)) return;
+  try { update(actor, req); } catch (err) { linePush(uid, noticeCard('warn', id + ' 沒有完成', String(err.message || err))); }
 }
 
 /* asked＝這次的訊息是回答「請輸入名字」的；找不到就再問一次 */
@@ -375,7 +506,7 @@ function bindByName(ev, uid, input, asked) {
   const cache = CacheService.getScriptCache(), wait = () => cache.put('st:' + uid, JSON.stringify({ op: 'bind' }), 600);
   if (!String(input).trim()) {                          // 按「綁定通知」或只傳「綁定」
     const who = nameOf(uid);
-    if (who) return lineReply(ev.replyToken, txt('這個 LINE 已綁定「' + who + '」，要換人請先傳「解除綁定」。', ['查進度']));
+    if (who) return lineReply(ev.replyToken, noticeCard('info', '這個 LINE 已綁定「' + who + '」', '要換人請先傳「解除綁定」。', [QR_PROGRESS()]));
     wait();
     return lineReply(ev.replyToken, txt('請輸入名字'));
   }
@@ -384,61 +515,74 @@ function bindByName(ev, uid, input, asked) {
     const q = half(input).replace(/\s+/g, ''), many = sameGiven(q);
     if (many.length > 1) {                              // 撞名：問是哪位，附全名按鈕直接綁
       const m = txt('你是哪位' + q + '阿？');
-      m.quickReply = { items: many.slice(0, 13).map(n => ({ type: 'action', action: { type: 'message', label: n, text: '綁定 ' + n } })) };
+      m.quickReply = { items: many.slice(0, 13).map(n => qrItem({ type: 'message', label: n, text: '綁定 ' + n }, 'person')) };
       return lineReply(ev.replyToken, m);
     }
     if (asked) { wait(); return lineReply(ev.replyToken, txt('找不到「' + String(input).trim() + '」，請再輸入一次名字（傳「取消」放棄）')); }
     return lineReply(ev.replyToken, txt('找不到「' + String(input).trim() + '」，請傳組織圖上的姓名或登記過的外號。'));
   }
-  const r = bindPerson(uid, name, lineDisplayName(uid));
-  lineReply(ev.replyToken, txt((r.already ? '已經綁定過了：' : '已綁定：') + name + '。你的申請有進度會通知你。', ['查進度']));
+  const r = bindPerson(uid, name, lineDisplayName(uid));   // 確認身分用本名
+  lineReply(ev.replyToken, noticeCard('ok', (r.already ? '已經綁定過了：' : '已綁定：') + name, '之後申請的審核和進度會在這裡通知你。', [QR_PROGRESS()]));
 }
 
-/* 看得到這張單：主管／數位發展部，或綁定的人是申請人本人、申請人的部門主管 */
+/* 看得到這張單：主管／數位發展部，或綁定的人是申請人本人、申請人的部門主管、這張單的審核關卡之一 */
 function canSee(rec, me, who) {
   const s = rec.summary || {};
-  return !!(me || (who && (who === s.name || who === s.manager)));
+  return !!(me || (who && (who === s.name || who === s.manager || chainOf(rec).indexOf(who) >= 0)));
 }
 
 function showOne(ev, uid, id) {
   const sh = sheet(), r = findRow(sh, id);
   const rec = r ? JSON.parse(sh.getRange(r, COLS.length).getValue()) : null;
-  const me = staffOf(uid);
-  if (!rec || !canSee(rec, me, nameOf(uid))) return lineReply(ev.replyToken, txt('查不到，或這張不是你（或部屬）的申請。'));
-  lineReply(ev.replyToken, cardFor(rec, me));
+  const v = viewerOf(uid);
+  if (!rec || !canSee(rec, v.me, v.who)) return lineReply(ev.replyToken, txt('查不到，或這張不是你（或部屬）的申請。'));
+  lineReply(ev.replyToken, cardFor(rec, v));
 }
 
+/* 查進度／待辦：等你審核的單（附核准、退回）→ 數位發展部的待辦 → 你的申請 → 部屬的申請 */
 function showList(ev, uid) {
-  const me = staffOf(uid), who = nameOf(uid), items = readAll(), msgs = [];
-  if (me) {
-    const todo = items.filter(x => me.role === 'approver' ? x.status === '待主管審核' : ACTIVE.indexOf(x.status) >= 0).slice(0, 10);
-    msgs.push(todo.length ? cards(todo, me, '待辦 ' + todo.length + ' 張') : txt('目前沒有待辦。'));
-  }
-  if (who) {
-    const mine = items.filter(x => (x.summary || {}).name === who).slice(0, 10);
-    const team = items.filter(x => (x.summary || {}).manager === who && (x.summary || {}).name !== who).slice(0, 10);
-    if (mine.length) msgs.push(cards(mine, null, '你的申請 ' + mine.length + ' 張'));
+  const v = viewerOf(uid), me = v.me, who = v.who, items = readAll(), msgs = [];
+  if (!who) return lineReply(ev.replyToken, txt('還沒綁定。傳「綁定 你的姓名或外號」，例如：綁定 王小明'));
+  const review = items.filter(x => reviewerOf(x) === who).slice(0, 10);
+  if (review.length) msgs.push(cards(review, v, '待你審核 ' + review.length + ' 張'));
+  if (me && me.role === 'executor') {
+    const todo = items.filter(x => ACTIVE.indexOf(x.status) >= 0).slice(0, 10);
+    msgs.push(todo.length ? cards(todo, v, '待辦 ' + todo.length + ' 張') : txt('目前沒有待辦。'));
+  } else if (me && !review.length) msgs.push(txt('目前沒有等你審核的單。'));
+  const mine = items.filter(x => (x.summary || {}).name === who).slice(0, 10);
+  if (mine.length) msgs.push(cards(mine, null, '你的申請 ' + mine.length + ' 張'));
+  if (!me) {                                            // 主管：自己部門的單（不含正在等自己審的）
+    const team = items.filter(x => { const s = x.summary || {}; return s.name !== who && reviewerOf(x) !== who && (s.manager === who || chainOf(x).indexOf(who) >= 0); }).slice(0, 10);
     if (team.length) msgs.push(cards(team, null, '部屬的申請 ' + team.length + ' 張'));
-    if (!mine.length && !team.length && !me) msgs.push(txt('目前沒有你的申請。'));
-  } else if (!me) msgs.push(txt('還沒綁定。傳「綁定 你的姓名或外號」，例如：綁定 王小明'));
-  lineReply(ev.replyToken, msgs);
+  }
+  if (!msgs.length) msgs.push(txt('目前沒有你的申請。'));
+  lineReply(ev.replyToken, msgs.slice(0, 5));
 }
 
 /* ---------- 主動通知（由 Code.gs 的 submit／update 呼叫） ----------
-   申請人本人：每個狀態；部門主管：核准、退回、結案；審核主管、數位發展部：待辦。actor＝做這個動作的人，不通知自己 */
+   審核：送出推給第一關，每關核准推給下一關（不通知申請人，省額度）；全部核准推給數位發展部，並通知申請人和部門主管。
+   申請人本人：核准、退回、排程、進度；部門主管：核准、退回、結案。actor＝做這個動作的人，不通知自己 */
 function lineNotify(rec, op, actor) {
   if (QUIET || !lineToken()) return;
   const s = rec.summary || {}, head = rec.id + '｜' + (s.title || '');
-  const rows = bindRows().filter(b => b.name !== actor);
-  const own = rows.filter(b => b.name === s.name).map(b => b.uid);
-  const boss = s.manager && s.manager !== s.name ? rows.filter(b => b.name === s.manager).map(b => b.uid).filter(u => own.indexOf(u) < 0) : [];
-  const send = (list, t) => list.forEach(u => linePush(u, cardFor(rec, null, t)));
-  const toRole = role => { const me = USERS.find(u => u.role === role); staffIds(role).forEach(u => linePush(u, cardFor(rec, me))); };
+  const rows = bindRows().filter(b => b.name !== actor), uidsOf = n => rows.filter(b => b.name === n).map(b => b.uid);
+  const own = uidsOf(s.name);
+  const boss = s.manager && s.manager !== s.name ? uidsOf(s.manager).filter(u => own.indexOf(u) < 0) : [];
+  const send = (list, t, snd) => list.forEach(u => linePush(u, withSender(cardFor(rec, null, t), snd)));
+  const toReviewer = () => {
+    const n = reviewerOf(rec), v = { who: n, me: USERS.find(u => u.name === n) || null };
+    if (n) uidsOf(n).forEach(u => linePush(u, withSender(cardFor(rec, v, head + '\n等你審核'), SENDER.approver)));
+  };
+  const toExec = () => USERS.filter(u => u.role === 'executor').forEach(ex =>
+    uidsOf(ex.name).forEach(u => linePush(u, withSender(cardFor(rec, { who: ex.name, me: ex }, head + '\n已核准，請排程'), SENDER.schedule))));
   switch (op) {
-    case 'submit': toRole('approver'); break;
-    case 'approve': { const t = head + '\n主管已核准，等待排程。'; send(own, t); send(boss, t); toRole('executor'); break; }
-    case 'reject': { const t = head + '\n已退回：' + ((rec.review || {}).note || ''); send(own, t); send(boss, t); break; }
-    case 'plan': send(own, head + '\n已排程：' + md(rec.plan.start) + '～' + md(rec.plan.end) + '（' + rec.plan.owner + '）'); break;
-    case 'status': { const t = head + '\n狀態：' + rec.status; send(own, t); if (rec.status === '已結案') send(boss, t); break; }
+    case 'submit': if (rec.status === '待主管審核') toReviewer(); else toExec(); break;
+    case 'approve':
+      if (rec.status === '待主管審核') { toReviewer(); break; }   // 還有下一關
+      { const t = head + '\n已核准，等待排程。'; send(own, t, SENDER.schedule); send(boss, t, SENDER.schedule); toExec(); }
+      break;
+    case 'reject': { const t = head + '\n已退回：' + ((rec.review || {}).note || ''); send(own, t, SENDER.alert); send(boss, t, SENDER.alert); break; }
+    case 'plan': send(own, head + '\n已排程：' + md(rec.plan.start) + '～' + md(rec.plan.end) + '（' + callName(rec.plan.owner) + '）', SENDER.schedule); break;
+    case 'status': { const t = head + '\n狀態：' + rec.status; send(own, t, SENDER.schedule); if (rec.status === '已結案') send(boss, t, SENDER.schedule); break; }
   }
 }

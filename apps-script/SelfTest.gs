@@ -33,6 +33,17 @@ function selfTest() {
     expectErr('退回後不能執行', () => update(executor, { id: b.id, op: 'status', payload: { status: '進行中' } }));
     ok('留言', update(approver, { id: b.id, op: 'comment', payload: { note: '自測留言' } }).ok);
     ok('清單有這兩張', readAll().filter(x => made.indexOf(x.id) >= 0).length === 2);
+    // 多關審核：找一個部門主管不是黃淑芬的部門（例：財務部 → 劉怡伶 → 黃淑芬）
+    const dd = orgData().find(d => d.manager && d.manager !== approver.name);
+    if (dd) {
+      const c = submit({ prefix: 'DD', data: { summary: { dept: dd.name, name: '自測', manager: dd.manager, type: '自測', pri: '一般', title: '【自測】多關', due: '' }, fields: [] } });
+      made.push(c.id);
+      const cr = readAll().find(x => x.id === c.id);
+      ok('關卡：部門主管 → ' + approver.name, JSON.stringify(cr.chain) === JSON.stringify([dd.manager, approver.name]));
+      expectErr('還沒輪到的人不能核准', () => update({ name: '自測別人', role: 'reviewer' }, { id: c.id, op: 'approve', payload: {} }));
+      ok('第一關核准後還在待審核', update({ name: dd.manager, role: 'reviewer' }, { id: c.id, op: 'approve', payload: {} }).item.stage === 1);
+      ok('最後一關核准', update(approver, { id: c.id, op: 'approve', payload: {} }).item.status === '已核准');
+    } else console.log('（組織圖沒有部門主管不是 ' + approver.name + ' 的部門，跳過多關審核）');
   } catch (e) {
     fails.push('例外：' + (e.message || e));
   } finally {

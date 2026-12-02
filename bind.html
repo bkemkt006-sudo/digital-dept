@@ -39,7 +39,7 @@ window.liffReady = new Promise((ok, no) => { const s = document.createElement('s
   const $ = id => document.getElementById(id);
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   let C = {}, tok = '', who = { name: '', guess: '', choices: [], role: '' }, manual = false;
-  const ROLE = { approver: '主管權限：可在 LINE 核准、退回', executor: '數位發展部權限：可在 LINE 排程、改進度' };
+  const ROLE = { approver: '主管權限：可在 LINE 核准、退回', executor: '數位發展部權限：可在 LINE 排程、改進度', reviewer: '審核權限：部門同仁的申請會先給你審' };
   // 姓名 → 「部門・職稱」，讓同名的人分得出來
   const where = n => { const ds = C.departments || [], d = ds.find(x => (x.members || []).indexOf(n) >= 0) || ds.find(x => x.manager === n); if(!d) return ''; const t = (d.titles || {})[n]; return d.name + (t ? '・' + t : ''); };
   const bindAs = (btn, name) => run(btn, '綁定中…', async () => { const j = await call({ action:'bindLine', name }); who.name = j.name; who.role = j.role || ''; render(); FX.burstAt && FX.burstAt($('unbindB').closest('.card'), 60); });

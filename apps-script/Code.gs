@@ -84,14 +84,16 @@ function submit(req) {
     const head = prefix + ym + '-';
     const n = ids.filter(x => x.indexOf(head) === 0).reduce((m, x) => Math.max(m, +x.slice(head.length) || 0), 0) + 1;   // 取最大號＋1，刪過列也不會撞號
     const id = head + String(n).padStart(3, '0');
+    const chain = chainFor(s);
     rec = {
-      id: id, created: now.toISOString(), updated: now.toISOString(), status: '待主管審核',
+      id: id, created: now.toISOString(), updated: now.toISOString(), status: chain.length ? '待主管審核' : '已核准', chain: chain, stage: 0,
       summary: clip(s), fields: (d.fields || []).slice(0, 80).map(f => ({ id: String(f.id).slice(0, 40), label: String(f.label).slice(0, 120), value: clipVal(f.value), long: !!f.long })),
       review: null, plan: null, log: [{ at: now.toISOString(), by: s.name, action: '送出申請' }]
     };
     sh.appendRow(row(rec));
   } finally { lock.releaseLock(); }
-  mail(NOTIFY.approver, '【待審核】' + rec.id + ' ' + s.title, s.dept + ' ' + s.name + ' 提出需求：' + s.title + '\n優先等級：' + (s.pri || '') + '\n請到後台審核。');
+  if (rec.status === '已核准') mail(NOTIFY.executor, '【待排程】' + rec.id + ' ' + s.title, s.dept + ' ' + s.name + ' 提出需求：' + s.title + '\n不用審核，請排程。');
+  else if (rec.chain[0] === approverName()) mail(NOTIFY.approver, '【待審核】' + rec.id + ' ' + s.title, s.dept + ' ' + s.name + ' 提出需求：' + s.title + '\n優先等級：' + (s.pri || '') + '\n請到後台審核。');
   let bound = false;
   if (uid && typeof bindPerson === 'function') {
     try { const who = nameOf(uid); if (!who) { bindPerson(uid, s.name, lineDisplayName(uid)); bound = true; } else bound = who === s.name; } catch (e) { }
@@ -136,15 +138,34 @@ function addDays(s, n) { const p = s.split('-'); const d = new Date(Date.UTC(+p[
 function workday(s) { const p = s.split('-'), w = new Date(Date.UTC(+p[0], +p[1] - 1, +p[2])).getUTCDay(); return w !== 0 && w !== 6; }
 
 function publicView(rec) {
-  const s = rec.summary || {}, rv = rec.review, p = rec.plan;
+  const s = rec.summary || {}, rv = rec.review, p = rec.plan, chain = chainOf(rec), log = (rec.log || []).map(l => ({ at: l.at, by: l.by, action: l.action }));
+  const call = {};                                       // 本名 → 外號（畫面上盡量寫外號）
+  if (typeof callName === 'function') chain.concat([s.name, p && p.owner], log.map(l => l.by)).forEach(n => { if (n && !call[n]) call[n] = callName(n); });
   return {
     id: rec.id, status: rec.status, created: rec.created, updated: rec.updated,
     title: s.title || '', dept: s.dept || '', name: s.name || '', pri: s.pri || '', due: s.due || '',
+    chain: chain, stage: +rec.stage || 0, rejectAt: rec.rejectAt != null ? rec.rejectAt : null, call: call,
     review: rv ? { result: rv.result, at: rv.at, note: rv.result === '退回' ? rv.note : '' } : null,
     plan: p ? { owner: p.owner, start: p.start, end: p.end } : null,
-    log: (rec.log || []).map(l => ({ at: l.at, by: l.by, action: l.action }))
+    log: log
   };
 }
+
+/* ---------- 審核關卡 ----------
+   送出時依組織圖算好存在單子上：例外第一關（form.json 部門的 bosses，例：邱昱華→高苗琳、品牌行銷部→副理）
+   → 部門主管（組織圖綠藍色那排）→ 黃淑芬（USERS 的 approver）。本人就是那一關的跳過，所以主管自己提＝往上一層；黃淑芬自己提＝不用審 */
+function approverName() { return (USERS.find(u => u.role === 'approver') || {}).name || ''; }
+function chainFor(s) {
+  const d = typeof orgDept === 'function' ? orgDept(s.dept) : null, me = String(s.name || '').trim(), out = [];
+  const add = n => { n = String(n || '').trim(); if (n && n !== me && out.indexOf(n) < 0) out.push(n); };
+  if (d) { add((d.bosses || {})[me]); add(d.manager); }
+  add(approverName());
+  return out;
+}
+/* 舊單沒有 chain：當作只有黃淑芬一關 */
+function chainOf(rec) { return Array.isArray(rec.chain) ? rec.chain : [approverName()].filter(Boolean); }
+/* 現在輪到誰審（不是待審核就是空字串） */
+function reviewerOf(rec) { return rec.status === '待主管審核' ? chainOf(rec)[+rec.stage || 0] || '' : ''; }
 
 /* ---------- 更新（主管、數位發展部）；dry＝只檢查不寫入 ---------- */
 function update(me, req, dry) {
@@ -162,21 +183,28 @@ function update(me, req, dry) {
     const log = (action) => rec.log.push({ at: now, by: me.name, action: action, note: note || undefined });
 
     switch (req.op) {
-      case 'approve':
-        if (me.role !== 'approver') throw new Error('只有主管可以核准');
+      case 'approve': {
+        // 輪到的那一關才能審；黃淑芬（approver）任何一關都能直接核准到底（主管還沒綁 LINE 時代審）
         if (rec.status !== '待主管審核') throw new Error('這張單不是待審核狀態');
-        rec.status = '已核准'; rec.review = { by: me.name, at: now, result: '核准', note: note };
+        const c = chainOf(rec), k = +rec.stage || 0, who = c[k] || '';
+        if (me.name !== who && me.role !== 'approver') throw new Error(me.role === 'executor' ? '只有主管可以核准' : '這張單現在等 ' + who + ' 審核');
         if (p.pri) rec.summary.pri = String(p.pri).slice(0, 20);
-        log('核准' + (p.pri ? '（優先等級：' + rec.summary.pri + '）' : ''));
+        const extra = (me.name !== who ? '（代 ' + who + '）' : '') + (p.pri ? '（優先等級：' + rec.summary.pri + '）' : '');
+        if (me.name === who && k + 1 < c.length) { rec.stage = k + 1; log('核准' + extra); break; }   // 還有下一關
+        rec.stage = c.length; rec.status = '已核准'; rec.review = { by: me.name, at: now, result: '核准', note: note };
+        log('核准' + extra);
         fx.push(() => mail(NOTIFY.executor, '【已核准】' + rec.id + ' ' + rec.summary.title, me.name + ' 已核准，請排程。' + (note ? '\n備註：' + note : '')));
         break;
-      case 'reject':
-        if (me.role !== 'approver') throw new Error('只有主管可以退回');
+      }
+      case 'reject': {
         if (rec.status !== '待主管審核') throw new Error('這張單不是待審核狀態');
+        const who = chainOf(rec)[+rec.stage || 0] || '';
+        if (me.name !== who && me.role !== 'approver') throw new Error(me.role === 'executor' ? '只有主管可以退回' : '這張單現在等 ' + who + ' 審核');
         if (!note) throw new Error('請填寫退回原因');
-        rec.status = '退回'; rec.review = { by: me.name, at: now, result: '退回', note: note };
-        log('退回');
+        rec.status = '退回'; rec.rejectAt = +rec.stage || 0; rec.review = { by: me.name, at: now, result: '退回', note: note };
+        log('退回' + (me.name !== who ? '（代 ' + who + '）' : ''));
         break;
+      }
       case 'plan':
         if (me.role !== 'executor') throw new Error('只有數位發展部可以排程');
         if (['待主管審核', '退回'].indexOf(rec.status) >= 0) throw new Error('主管核准後才能排程');

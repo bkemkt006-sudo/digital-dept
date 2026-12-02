@@ -8,6 +8,19 @@
   const SKEY = {'待主管審核':'wait','已核准':'ok','排程中':'plan','進行中':'doing','待驗收':'check','已結案':'done','退回':'back'};
   const STEPS = ['送出','主管審核','排程','進行中','待驗收','結案'];
   const stepOf = s => ({'待主管審核':1,'已核准':2,'排程中':3,'進行中':3,'待驗收':4,'已結案':5,'退回':1})[s] ?? 0;
+  // 多關審核：chain＝審核關卡（例：高苗琳 → 黃淑芬），stage＝目前第幾關
+  const reviewerOf = i => i.status === '待主管審核' && Array.isArray(i.chain) ? i.chain[+i.stage || 0] || '' : '';
+  const stText = i => { const r = reviewerOf(i); return r ? '待 ' + r + ' 審核' : i.status; };
+  function stepsOf(i){
+    const c = Array.isArray(i.chain) ? i.chain : null;
+    if(!c) return { labels: STEPS, at: stepOf(i.status), back: i.status === '退回' ? 1 : -1 };
+    const n = c.length, k = Math.min(+i.stage || 0, n), later = {'已核准':1,'排程中':2,'進行中':2,'待驗收':3,'已結案':4};
+    let at = 0, back = -1;
+    if(i.status === '待主管審核') at = 1 + k;
+    else if(i.status === '退回') at = back = 1 + Math.min(i.rejectAt != null ? +i.rejectAt : k, Math.max(n - 1, 0));
+    else if(later[i.status] != null) at = n + later[i.status];
+    return { labels: ['送出'].concat(c, ['排程','進行中','待驗收','結案']), at, back };
+  }
   const pad = n => String(n).padStart(2,'0');
   const fmt = iso => { if(!iso) return ''; const d = new Date(iso); return d.getFullYear() + '/' + pad(d.getMonth()+1) + '/' + pad(d.getDate()) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes()); };
   const fmtD = s => s ? String(s).replace(/-/g,'/') : '';
@@ -107,13 +120,14 @@
     const n = s => ITEMS.filter(i => s.includes(i.status)).length;
     const now = new Date(), ym = now.getFullYear() + '-' + pad(now.getMonth()+1);
     const doneM = ITEMS.filter(i => i.status === '已結案' && String(i.updated).slice(0,7) === ym).length;
+    const mine = ITEMS.filter(i => reviewerOf(i) === ME.name).length;
     const K = [
-      ['待主管審核', n(['待主管審核']), 'wait', ME.role === 'approver' ? '等你審核' : '等主管審核'],
+      ['待主管審核', n(['待主管審核']), 'wait', ME.role === 'approver' ? '輪到你審 ' + mine + ' 張' : '等主管審核'],
       ['待排程', n(['已核准']), 'ok', ME.role === 'executor' ? '已核准，等你排程' : '已核准'],
       ['執行中', n(['排程中','進行中','待驗收']), 'doing', '排程、進行、待驗收'],
       ['本月結案', doneM, 'done', now.getMonth()+1 + ' 月']
     ];
-    $('kpis').innerHTML = K.map(([l, v, k, s]) => '<div class="kpi ' + k + ((k==='wait' && ME.role==='approver' && v) || (k==='ok' && ME.role==='executor' && v) ? ' hot' : '') + '"><span class="kl">' + l + '</span><b class="kv" data-v="' + v + '">0</b><span class="ks">' + esc(s) + '</span></div>').join('');
+    $('kpis').innerHTML = K.map(([l, v, k, s]) => '<div class="kpi ' + k + ((k==='wait' && ME.role==='approver' && mine) || (k==='ok' && ME.role==='executor' && v) ? ' hot' : '') + '"><span class="kl">' + l + '</span><b class="kv" data-v="' + v + '">0</b><span class="ks">' + esc(s) + '</span></div>').join('');
     $('kpis').querySelectorAll('.kv').forEach(el => countUp(el, +el.dataset.v));
   }
   function countUp(el, v){ const t0 = performance.now(); (function f(t){ const k = Math.min(1, (t - t0) / 700); el.textContent = Math.round(v * (1 - Math.pow(1 - k, 3))); if(k < 1) requestAnimationFrame(f); })(t0); }
@@ -127,7 +141,7 @@
     const L = visible();
     $('rqList').innerHTML = L.length ? L.map((i, k) => { const s = i.summary || {}, p = i.plan || {};
       return '<article class="rq-item" data-id="' + esc(i.id) + '" tabindex="0" role="button" style="--k:' + Math.min(k, 14) * 35 + 'ms">' +
-        '<div class="rq-l"><span class="st ' + SKEY[i.status] + '">' + esc(i.status) + '</span><span class="mono rq-id">' + esc(i.id) + '</span></div>' +
+        '<div class="rq-l"><span class="st ' + SKEY[i.status] + '">' + esc(stText(i)) + '</span><span class="mono rq-id">' + esc(i.id) + '</span></div>' +
         '<div class="rq-m"><b>' + esc(s.title) + '</b><span>' + esc(s.dept) + '・' + esc(s.name) + (s.type ? '・' + esc(s.type) : '') + '</span></div>' +
         '<div class="rq-r">' + (s.pri ? '<span class="tag' + (s.pri === '緊急' ? ' p0' : '') + '">' + esc(s.pri) + '</span>' : '') +
         '<span class="rq-due">' + (p.start ? '排程 ' + esc(fmtD(p.start).slice(5)) + '～' + esc(fmtD(p.end).slice(5)) : (s.due ? '期望 ' + esc(fmtD(s.due)) : '')) + '</span>' +
@@ -140,15 +154,18 @@
   function closeD(){ openId = null; $('drawer').classList.remove('in'); $('dBg').classList.remove('in'); $('drawer').setAttribute('aria-hidden','true'); setTimeout(() => { if(!openId) $('dBg').hidden = true; }, 300); }
   function drawD(){
     const i = ITEMS.find(x => x.id === openId); if(!i) return closeD();
-    const s = i.summary || {}, p = i.plan || {}, st = stepOf(i.status), back = i.status === '退回';
+    const s = i.summary || {}, p = i.plan || {}, sp = stepsOf(i), back = i.status === '退回';
     const pris = (CFG.priorities || []).map(x => x.name);
     let act = '';
     if(ME.role === 'approver' && i.status === '待主管審核'){
-      act = '<div class="act-box"><h4>主管審核</h4><div class="grid"><div class="fld"><label class="lbl" for="aPri">優先等級</label><select id="aPri">' + pris.map(x => '<option' + (x===s.pri?' selected':'') + '>' + esc(x) + '</option>').join('') + '</select></div>' +
+      const who = reviewerOf(i), sub = !!who && who !== ME.name;   // 還沒輪到你：代審，按核准直接核准到底
+      act = '<div class="act-box"><h4>' + (sub ? '目前等 ' + esc(who) + ' 審核' : '主管審核') + '</h4>' +
+        (sub ? '<p class="note" style="margin:0 0 10px">' + esc(who) + ' 還沒審。你可以代審，按核准會直接核准到底。</p>' : '') +
+        '<div class="grid"><div class="fld"><label class="lbl" for="aPri">優先等級</label><select id="aPri">' + pris.map(x => '<option' + (x===s.pri?' selected':'') + '>' + esc(x) + '</option>').join('') + '</select></div>' +
         '<div class="fld full"><label class="lbl" for="aNote">意見<span class="hint">退回時必填</span></label><textarea id="aNote" rows="2" style="min-height:0"></textarea></div></div>' +
-        '<div class="actions"><button type="button" class="primary" data-op="approve">核准</button><button type="button" class="danger" data-op="reject">退回</button></div></div>';
+        '<div class="actions"><button type="button" class="primary" data-op="approve">' + (sub ? '代審核准' : '核准') + '</button><button type="button" class="danger" data-op="reject">' + (sub ? '代審退回' : '退回') + '</button></div></div>';
     } else if(ME.role === 'executor' && i.status === '待主管審核'){
-      act = '<div class="act-box muted"><h4>等主管審核</h4><p class="note" style="margin:0">主管核准後才能排程執行。</p></div>';
+      act = '<div class="act-box muted"><h4>等 ' + esc(reviewerOf(i) || '主管') + ' 審核</h4><p class="note" style="margin:0">全部主管核准後才能排程執行。</p></div>';
     } else if(ME.role === 'executor' && !back && i.status !== '已結案'){
       act = '<div class="act-box"><h4>排程</h4><div class="grid">' +
         '<div class="fld"><label class="lbl" for="pOwner">負責人</label><input type="text" id="pOwner" value="' + esc(p.owner || ME.name) + '"></div>' +
@@ -159,9 +176,9 @@
         (i.status !== '已核准' ? '<h4 style="margin-top:18px">進度</h4><div class="seg">' + ['排程中','進行中','待驗收','已結案'].map(x => '<button type="button" data-op="status" data-v="' + x + '" class="' + (x===i.status?'on ':'') + SKEY[x] + '">' + x + '</button>').join('') + '</div>' : '') + '</div>';
     }
     $('drawer').innerHTML =
-      '<div class="d-head"><span class="st ' + SKEY[i.status] + '">' + esc(i.status) + '</span><span class="mono">' + esc(i.id) + '</span><button type="button" class="sm ghost" id="dClose" aria-label="關閉">✕</button></div>' +
+      '<div class="d-head"><span class="st ' + SKEY[i.status] + '">' + esc(stText(i)) + '</span><span class="mono">' + esc(i.id) + '</span><button type="button" class="sm ghost" id="dClose" aria-label="關閉">✕</button></div>' +
       '<h3 class="d-title">' + esc(s.title) + '</h3><div class="d-sub">' + esc(s.dept) + '・' + esc(s.name) + '・主管 ' + esc(s.manager) + '・送出 ' + esc(fmt(i.created)) + '</div>' +
-      '<ol class="prog' + (back ? ' back' : '') + '">' + STEPS.map((x, k) => '<li class="' + (k < st ? 'done' : k === st ? 'cur' : '') + '"><span></span>' + (back && k === 1 ? '退回' : x) + '</li>').join('') + '</ol>' +
+      '<ol class="prog' + (back ? ' back' : '') + '">' + sp.labels.map((x, k) => '<li class="' + (k < sp.at ? 'done' : k === sp.at ? 'cur' : '') + '"><span></span>' + esc(k === sp.back ? '退回' : x) + '</li>').join('') + '</ol>' +
       (i.review ? '<div class="d-review ' + (i.review.result === '退回' ? 'bad' : '') + '"><b>' + esc(i.review.by) + ' ' + esc(i.review.result) + '</b>　' + esc(fmt(i.review.at)) + (i.review.note ? '<p>' + esc(i.review.note) + '</p>' : '') + '</div>' : '') +
       (p.start || p.owner ? '<div class="d-plan"><div><span>負責人</span><b>' + esc(p.owner) + '</b></div><div><span>評估工時</span><b>' + esc(p.hours || '—') + '</b></div><div><span>排程</span><b>' + esc(fmtD(p.start) || '?') + '～' + esc(fmtD(p.end) || '?') + '</b></div></div>' : '') +
       act +
