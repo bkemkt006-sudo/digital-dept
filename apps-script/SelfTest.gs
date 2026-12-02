@@ -22,7 +22,12 @@ function selfTest() {
     update(approver, { id: a.id, op: 'approve', payload: {} }, true);
     ok('只檢查不會寫入', st(a.id) === '待主管審核');
     ok('核准', update(approver, { id: a.id, op: 'approve', payload: {} }).item.status === '已核准');
-    ok('排程', update(executor, { id: a.id, op: 'plan', payload: { owner: executor.name, start: '2026-12-01', end: '2026-12-02' } }).item.status === '排程中');
+    expectErr('只有數位發展部能約面談', () => update(approver, { id: a.id, op: 'meet', payload: { at: '2026-12-04T14:00' } }));
+    ok('約面談', update(executor, { id: a.id, op: 'meet', payload: { at: '2026-12-04T14:00' } }).item.meet.at === '2026-12-04T14:00');
+    expectErr('別人不能回覆面談', () => update({ name: '自測別人', role: 'reviewer' }, { id: a.id, op: 'meetOk', payload: {} }));
+    ok('申請人回覆可以', update({ name: '自測', role: 'reviewer' }, { id: a.id, op: 'meetOk', payload: {} }).item.meet.ok === true);
+    ok('查進度看得到面談', track({ id: a.id, name: '自測' }).item.meet.ok === true);
+    ok('排程',update(executor, { id: a.id, op: 'plan', payload: { owner: executor.name, start: '2026-12-01', end: '2026-12-02' } }).item.status === '排程中');
     ['進行中', '待驗收', '已結案'].forEach(s => ok('狀態 ' + s, update(executor, { id: a.id, op: 'status', payload: { status: s } }).item.status === s));
     ok('查進度看到結案', st(a.id) === '已結案');
     const b = sub('【自測】退回');
