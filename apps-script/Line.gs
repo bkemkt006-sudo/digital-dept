@@ -20,7 +20,7 @@ function lineCall(path, payload) {
       method: 'post', contentType: 'application/json', muteHttpExceptions: true,
       headers: { Authorization: 'Bearer ' + token }, payload: JSON.stringify(payload)
     });
-    if (r.getResponseCode() === 200) return true;
+    if (r.getResponseCode() >= 200 && r.getResponseCode() < 300) return true;   // 載入中動畫回 202
     console.error('LINE ' + path + ' ' + r.getResponseCode() + ' ' + r.getContentText().slice(0, 300));
     return false;
   } catch (e) { console.error('LINE ' + path + ' ' + (e.message || e)); return false; }
@@ -426,9 +426,13 @@ function lineEvent(ev) {
   const src = ev.source || {}, uid = src.userId;
   if (!uid || src.type !== 'user') return;            // 只處理一對一聊天
   if (ev.type === 'follow') return lineReply(ev.replyToken, helpMsg(viewerOf(uid)));
+  const text = ev.type === 'message' && ev.message && ev.message.type === 'text';
+  if (ev.type === 'postback' || text) lineLoading(uid);
   if (ev.type === 'postback') return onPostback(ev, uid);
-  if (ev.type === 'message' && ev.message && ev.message.type === 'text') return onText(ev, uid, ev.message.text);
+  if (text) return onText(ev, uid, ev.message.text);
 }
+/* 聊天室先出現「輸入中」的三個點，回覆送到就消失（不算訊息額度；手機版才看得到） */
+function lineLoading(uid) { lineCall('chat/loading/start', { chatId: uid, loadingSeconds: 20 }); }
 
 function onText(ev, uid, raw) {
   const t = half(raw).trim(), T = t.toUpperCase();
