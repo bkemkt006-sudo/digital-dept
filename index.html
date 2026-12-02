@@ -62,48 +62,8 @@
   const deptOf = name => depts().find(d => d.name === name);
 
   /* ---------- 畫面：三套 3D 精渲染動態角色意象紋章 ---------- */
-  /* 流螢・極致實體渲染：懸浮於真實雕塑攝影前景的 3D 拉絲古銅星盤與青玉光稜刻度環 */
-  const EMBLEM_FIREFLY =
-    '<svg class="hero-emblem em-ff" viewBox="0 0 360 280" fill="none" aria-hidden="true">' +
-      '<defs>' +
-        '<filter id="ffGlow" x="-40%" y="-40%" width="180%" height="180%">' +
-          '<feGaussianBlur stdDeviation="4.5" result="b"/>' +
-          '<feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>' +
-        '</filter>' +
-        '<linearGradient id="ffBrass" x1="90" y1="54" x2="294" y2="234" gradientUnits="userSpaceOnUse">' +
-          '<stop offset="0%" stop-color="#FFF2CC" stop-opacity="0.92"/>' +
-          '<stop offset="42%" stop-color="#DFB371" stop-opacity="0.72"/>' +
-          '<stop offset="78%" stop-color="#8F672D" stop-opacity="0.45"/>' +
-          '<stop offset="100%" stop-color="#FFE4A8" stop-opacity="0.82"/>' +
-        '</linearGradient>' +
-        '<linearGradient id="ffJadeArc" x1="112" y1="68" x2="278" y2="220" gradientUnits="userSpaceOnUse">' +
-          '<stop offset="0%" stop-color="#9CF9E1" stop-opacity="0.88"/>' +
-          '<stop offset="50%" stop-color="#4BD6B3" stop-opacity="0.42"/>' +
-          '<stop offset="100%" stop-color="#DFB371" stop-opacity="0.22"/>' +
-        '</linearGradient>' +
-      '</defs>' +
-      /* 外圈精密古銅星盤刻度（慢速順旋） */
-      '<g class="em-spin" style="transform-origin:196px 142px">' +
-        '<circle cx="196" cy="142" r="108" stroke="url(#ffBrass)" stroke-opacity="0.42" stroke-width="1" stroke-dasharray="38 14 4 14"/>' +
-        '<circle cx="196" cy="142" r="98" stroke="#66E6C4" stroke-opacity="0.26" stroke-width="0.75" stroke-dasharray="2 10"/>' +
-        '<line x1="196" y1="26" x2="196" y2="38" stroke="#FFE4A8" stroke-opacity="0.85" stroke-width="1.3"/>' +
-        '<line x1="196" y1="246" x2="196" y2="258" stroke="#FFE4A8" stroke-opacity="0.65" stroke-width="1.3"/>' +
-        '<line x1="80" y1="142" x2="92" y2="142" stroke="#66E6C4" stroke-opacity="0.78" stroke-width="1.3"/>' +
-        '<line x1="300" y1="142" x2="312" y2="142" stroke="#66E6C4" stroke-opacity="0.78" stroke-width="1.3"/>' +
-      '</g>' +
-      /* 內圈青玉光學折射弧（逆向微旋） */
-      '<g class="em-spin-rev" style="transform-origin:196px 142px">' +
-        '<circle cx="196" cy="142" r="74" stroke="url(#ffJadeArc)" stroke-width="1.35" stroke-dasharray="64 48 18 48"/>' +
-        '<circle cx="196" cy="142" r="64" stroke="#DFB371" stroke-opacity="0.30" stroke-width="0.75" stroke-dasharray="1 6"/>' +
-      '</g>' +
-      /* 對角纖細光學定位菱標（懸浮於雕塑核心上方，保持中央完全透明讓實物雕塑透出） */
-      '<g class="em-float-alt" filter="url(#ffGlow)">' +
-        '<polygon points="196,62 201,70 196,78 191,70" fill="#66E6C4" fill-opacity="0.85"/>' +
-        '<polygon points="196,206 200,213 196,220 192,213" fill="#DFB371" fill-opacity="0.80"/>' +
-        '<path d="M126 112 L138 112 L138 100" stroke="#DFB371" stroke-opacity="0.62" stroke-width="1.1"/>' +
-        '<path d="M266 172 L254 172 L254 184" stroke="#66E6C4" stroke-opacity="0.62" stroke-width="1.1"/>' +
-      '</g>' +
-    '</svg>';
+  /* 流螢：完全由 fx.js 即時 3D WebGL 程式化光翼與射線步進核心渲染（不疊加靜態 SVG 或外來圖檔） */
+  const EMBLEM_FIREFLY = '';
 
   /* 仙人・赤金光學：3D CNC 精工鈦金光圈 × 雷射朱紅導槽 × 磨砂琥珀光學橫稜鏡 */
   const EMBLEM_SAGE =

@@ -344,42 +344,154 @@
   // 錯誤欄位輕微提示震動
   function shake(els){ els.forEach(el => { const t = el.closest('.cs') || el; t.classList.remove('shake'); void t.offsetWidth; t.classList.add('shake'); }); }
 
-  /* ================= 流螢專屬：WebGL 體積焦散光學著色器 ================= */
+  /* ================= 流螢專屬：100% 純程式即時 3D WebGL 光翼展開與射線步進核心引擎 ================= */
   function createFireflyWebGL(canvas){
-    const gl = canvas.getContext('webgl', {alpha:true, antialias:false, depth:false, stencil:false, premultipliedAlpha:true});
+    const gl = canvas.getContext('webgl', {alpha:false, antialias:true, depth:false, stencil:false});
     if(!gl) return null;
     const vsSrc = 'attribute vec2 p;varying vec2 v;void main(){v=p*0.5+0.5;gl_Position=vec4(p,0.0,1.0);}';
     const fsSrc = [
-      'precision mediump float;',
+      'precision highp float;',
       'varying vec2 v;',
       'uniform float u_t;',
       'uniform vec2 u_res;',
       'uniform vec2 u_mouse;',
-      'float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453123);}',
-      'float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);',
-      '  return mix(mix(hash(i),hash(i+vec2(1.0,0.0)),f.x),mix(hash(i+vec2(0.0,1.0)),hash(i+vec2(1.0,1.0)),f.x),f.y);}',
-      'float fbm(vec2 p){float s=0.0,a=0.5;for(int i=0;i<4;i++){s+=a*noise(p);p=mat2(0.8,-0.6,0.6,0.8)*p*2.02;a*=0.5;}return s;}',
+      'mat2 rot(float a){float c=cos(a),s=sin(a);return mat2(c,-s,s,c);}',
+      'float sdOctaExact(vec3 p,float s){',
+      '  p=abs(p);float m=p.x+p.y+p.z-s;vec3 q;',
+      '  if(3.0*p.x<m) q=p.xyz; else if(3.0*p.y<m) q=p.yzx; else if(3.0*p.z<m) q=p.zxy; else return m*0.57735027;',
+      '  float k=clamp(0.5*(q.z-q.y+s),0.0,s);',
+      '  return length(vec3(q.x,q.y-s+k,q.z-k));',
+      '}',
+      'vec2 mapScene(vec3 p){',
+      '  vec3 q=p; q.xz*=rot(u_t*0.42);',
+      '  float core=sdOctaExact(q*vec3(1.52,0.82,1.52),0.34)/1.52;',
+      '  vec2 res=vec2(core,0.0);',
+      '  vec3 g1=p; g1.yz*=rot(1.12+sin(u_t*0.42)*0.08); g1.xz*=rot(-0.30+u_t*0.25);',
+      '  float r1=length(vec2(length(g1.xz)-0.46,g1.y))-0.010;',
+      '  if(r1<res.x) res=vec2(r1,1.0);',
+      '  vec3 g2=p; g2.yz*=rot(-0.88+cos(u_t*0.36)*0.07); g2.xz*=rot(0.45-u_t*0.32);',
+      '  float r2=length(vec2(length(g2.xz)-0.34,g2.y))-0.007;',
+      '  if(r2<res.x) res=vec2(r2,2.0);',
+      '  return res;',
+      '}',
+      'vec3 calcNormal(vec3 p){',
+      '  vec2 e=vec2(0.0012,0.0);',
+      '  return normalize(vec3(',
+      '    mapScene(p+e.xyy).x-mapScene(p-e.xyy).x,',
+      '    mapScene(p+e.yxy).x-mapScene(p-e.yxy).x,',
+      '    mapScene(p+e.yyx).x-mapScene(p-e.yyx).x));',
+      '}',
+      'vec3 evalTechBlade(vec3 ro,vec3 rd,vec3 pivot,float yaw,float pitch,float roll,float len,float wid,float side,float phase,float t){',
+      '  vec3 o=ro-pivot,d=rd;',
+      '  o.xz*=rot(-yaw); d.xz*=rot(-yaw);',
+      '  o.yz*=rot(-pitch); d.yz*=rot(-pitch);',
+      '  o.xy*=rot(-roll); d.xy*=rot(-roll);',
+      '  if(abs(d.z)<0.0005) return vec3(0.0);',
+      '  float dist=-o.z/d.z;',
+      '  if(dist<0.1||dist>18.0) return vec3(0.0);',
+      '  vec3 hit=o+d*dist;',
+      '  float x=hit.x*side, y=hit.y, u=x/len;',
+      '  if(u<-0.10||u>1.15) return vec3(0.0);',
+      '  float uc=clamp(u,0.0,1.0);',
+      '  float topY=wid*mix(0.28,0.0,pow(uc,1.48))+wid*0.16*smoothstep(0.0,0.12,uc)*(1.0-uc);',
+      '  float botY=-wid*(0.30*(1.0-uc)*smoothstep(0.0,0.10,uc))+wid*0.12*smoothstep(0.42,0.45,uc)*(1.0-uc);',
+      '  float sd=max(max(y-topY,botY-y),max(-x,x-len));',
+      '  float body=1.0-smoothstep(-0.0035,0.0035,sd);',
+      '  float edge=exp(-abs(sd)*185.0)*smoothstep(-0.008,0.014,u)*(1.0-smoothstep(0.99,1.02,u));',
+      '  float outerGlow=exp(-max(0.0,sd)*22.0)*smoothstep(-0.05,0.05,u)*(1.0-smoothstep(0.98,1.12,u));',
+      '  float spar=smoothstep(0.0,0.015,u)*(1.0-smoothstep(0.36,0.40,u))*smoothstep(topY-wid*0.24,topY-wid*0.20,y)*body;',
+      '  float normY=(y-botY)/max(0.001,topY-botY);',
+      '  float microLines=smoothstep(0.70,0.96,sin(normY*52.0-uc*16.0));',
+      '  float spineLine=exp(-abs(normY-0.64)*42.0)*body;',
+      '  float pw=exp(-pow((uc-fract(t*0.36+phase))*6.0,2.0));',
+      '  float pw2=exp(-pow((uc-fract(t*0.36+phase+0.5))*7.5,2.0))*0.55;',
+      '  vec3 deepJade=vec3(0.02,0.24,0.23), brightMint=vec3(0.28,0.98,0.82), champGold=vec3(0.96,0.78,0.44), emberTip=vec3(0.96,0.48,0.26);',
+      '  vec3 bladeTint=mix(deepJade,brightMint*0.42,pow(uc,1.25)*0.62+(1.0-abs(normY-0.5)*2.0)*0.22);',
+      '  bladeTint=mix(bladeTint,champGold*0.52,smoothstep(0.68,1.0,uc)*0.65);',
+      '  vec3 col=bladeTint*body*(0.46+0.34*microLines);',
+      '  col+=mix(brightMint,champGold,0.58)*spineLine*(0.48+0.92*pw);',
+      '  col+=mix(brightMint,champGold,smoothstep(0.42,0.95,uc))*body*(pw+pw2)*0.58;',
+      '  vec3 edgeCol=mix(mix(brightMint,champGold,smoothstep(0.60,0.94,uc)),emberTip,smoothstep(0.86,1.0,uc)*0.68);',
+      '  col+=edgeCol*edge*(1.35+0.55*pw);',
+      '  col+=mix(vec3(0.16,0.88,0.74),champGold,uc*0.40)*outerGlow*0.13;',
+      '  vec3 sparCol=vec3(0.86,0.90,0.89)*(0.68+0.38*normY-0.18*uc)+brightMint*edge*0.32;',
+      '  return mix(col,sparCol,spar*0.95);',
+      '}',
+      'vec3 evalHoloRing(vec3 ro,vec3 rd,float yaw,float pitch,float rad,float thick,float t,vec3 tint){',
+      '  vec3 o=ro,d=rd;',
+      '  o.xz*=rot(-yaw); d.xz*=rot(-yaw); o.yz*=rot(-pitch); d.yz*=rot(-pitch);',
+      '  if(abs(d.z)<0.0005) return vec3(0.0);',
+      '  float dist=-o.z/d.z;',
+      '  if(dist<0.2||dist>18.0) return vec3(0.0);',
+      '  vec2 q=(o+d*dist).xy; float r=length(q), ang=atan(q.y,q.x);',
+      '  float ring=exp(-abs(r-rad)/thick);',
+      '  float ticks=smoothstep(0.78,0.96,cos(ang*40.0+t*0.5));',
+      '  float seg=smoothstep(0.0,0.25,sin(ang*3.0-t*0.45));',
+      '  return tint*ring*(0.12+0.44*seg+0.42*ticks);',
+      '}',
       'void main(){',
       '  vec2 uv=v;',
-      '  vec2 ar=vec2(u_res.x/max(u_res.y,1.0),1.0);',
-      '  vec2 p=(uv-0.5)*ar;',
-      '  float t=u_t*0.26;',
-      '  /* 雙層域變形流體焦散（模擬磨砂青玉玻璃與古銅稜鏡的緩慢光學折射） */',
-      '  vec2 q=vec2(fbm(p*2.1+vec2(t, -t*0.6)), fbm(p*2.1+vec2(4.2-t*0.5, 1.7+t*0.4)));',
-      '  float c=fbm(p*2.7+2.2*q+vec2(-t*0.35, t*0.25));',
-      '  float caustic=pow(smoothstep(0.46, 0.88, c), 2.4);',
-      '  /* 視口右側雕塑焦點遮罩（確保左側標題區絕對乾淨可讀） */',
-      '  float rightMask=smoothstep(0.24, 0.78, uv.x);',
-      '  /* 滑鼠追蹤棚拍聚光反射 */',
-      '  vec2 mp=(u_mouse-0.5)*ar;',
-      '  float spot=exp(-dot(p-mp, p-mp)*4.2);',
-      '  vec3 jade=vec3(0.32, 0.90, 0.76);',
-      '  vec3 gold=vec3(0.92, 0.72, 0.40);',
-      '  vec3 ember=vec3(0.90, 0.44, 0.25);',
-      '  vec3 col=mix(jade, gold, smoothstep(0.32, 0.76, q.x));',
-      '  col=mix(col, ember, smoothstep(0.68, 0.95, q.y)*0.35);',
-      '  float intensity=caustic*(0.42*rightMask + 0.14) + spot*(0.20 + caustic*0.34);',
-      '  gl_FragColor=vec4(col*intensity, clamp(intensity*0.95, 0.0, 0.85));',
+      '  float ar=u_res.x/max(u_res.y,1.0);',
+      '  float isMob=step(ar,1.35);',
+      '  vec2 ctr=mix(vec2(0.74,0.50), vec2(0.76,0.74), isMob);',
+      '  vec2 p=(uv-ctr)*vec2(ar,1.0);',
+      '  float t=u_t;',
+      '  float mx=(u_mouse.x-0.5)*0.50, my=(u_mouse.y-0.5)*0.34;',
+      '  vec3 ro=vec3(0.0,0.06,mix(3.60,4.85,isMob));',
+      '  vec3 rd=normalize(vec3(p,-1.85));',
+      '  float ry=-0.28+mx+sin(t*0.35)*0.05, rx=0.14+my+cos(t*0.28)*0.035;',
+      '  ro.xz*=rot(ry); rd.xz*=rot(ry); ro.yz*=rot(rx); rd.yz*=rot(rx);',
+      '  vec3 col=mix(vec3(0.030,0.048,0.056),vec3(0.048,0.082,0.090),smoothstep(0.18,0.96,uv.x));',
+      '  float coreAng=atan(p.y,p.x);',
+      '  float shafts=pow(0.5+0.5*sin(coreAng*6.0-t*0.35),3.0)*exp(-length(p)*1.55);',
+      '  col+=vec3(0.07,0.30,0.26)*exp(-dot(p,p)*1.85)*0.55+vec3(0.14,0.44,0.38)*shafts*0.14;',
+      '  if(rd.y<-0.02){',
+      '    float tf=(-0.96-ro.y)/rd.y;',
+      '    if(tf>0.0&&tf<14.0){',
+      '      vec3 fp=ro+rd*tf; float fade=exp(-length(fp.xz)*0.44);',
+      '      vec2 grid=abs(fract(fp.xz*1.5-0.5)-0.5);',
+      '      float gline=smoothstep(0.022+tf*0.007,0.0,min(grid.x,grid.y));',
+      '      float pool=exp(-dot(fp.xz,fp.xz)*0.65);',
+      '      col+=vec3(0.22,0.88,0.74)*(gline*0.055*fade+pool*0.14);',
+      '      col+=vec3(0.94,0.74,0.40)*exp(-dot(fp.xz-vec2(0.22,0.0),fp.xz-vec2(0.22,0.0))*1.8)*0.08;',
+      '    }',
+      '  }',
+      '  col+=evalHoloRing(ro,rd,0.22,1.04,1.06,0.0042,t,vec3(0.30,0.94,0.80));',
+      '  col+=evalHoloRing(ro,rd,-0.34,-0.84,0.78,0.0032,-t*1.2,vec3(0.94,0.76,0.44));',
+      '  float br=sin(t*1.15)*0.04;',
+      '  col+=evalTechBlade(ro,rd,vec3(0.16,0.09,-0.06),0.15,0.07,0.48+br,2.05,0.36,1.0,0.00,t);',
+      '  col+=evalTechBlade(ro,rd,vec3(0.18,-0.01,0.02),0.04,-0.05,0.16+br*0.7,1.82,0.30,1.0,0.25,t);',
+      '  col+=evalTechBlade(ro,rd,vec3(0.15,-0.13,0.09),-0.08,-0.12,-0.18-br*0.5,1.42,0.24,1.0,0.52,t);',
+      '  col+=evalTechBlade(ro,rd,vec3(-0.16,0.09,-0.12),-0.34,0.08,-0.45-br,1.54,0.30,-1.0,0.14,t);',
+      '  col+=evalTechBlade(ro,rd,vec3(-0.18,-0.01,-0.04),-0.22,-0.04,-0.13-br*0.6,1.30,0.24,-1.0,0.42,t);',
+      '  col+=evalTechBlade(ro,rd,vec3(-0.14,-0.13,0.04),-0.12,-0.10,0.20+br*0.5,1.00,0.18,-1.0,0.70,t);',
+      '  float td=0.0,matId=-1.0; bool hit=false;',
+      '  for(int i=0;i<44;i++){vec3 cp=ro+rd*td;vec2 h=mapScene(cp);if(h.x<0.0012){hit=true;matId=h.y;break;}if(td>8.0)break;td+=h.x;}',
+      '  if(hit){',
+      '    vec3 cp=ro+rd*td,N=calcNormal(cp),V=-rd;',
+      '    vec3 L1=normalize(vec3(0.70,0.85,0.75)),L2=normalize(vec3(-0.80,-0.20,0.55));',
+      '    vec3 H1=normalize(L1+V),H2=normalize(L2+V);',
+      '    float diff1=max(dot(N,L1),0.0),diff2=max(dot(N,L2),0.0);',
+      '    float spec1=pow(max(dot(N,H1),0.0),80.0),spec2=pow(max(dot(N,H2),0.0),40.0);',
+      '    float fres=pow(1.0-max(dot(N,V),0.0),2.8);',
+      '    vec3 surf;',
+      '    if(matId<0.5){',
+      '      float slit=exp(-abs(cp.x)*28.0)*exp(-abs(cp.y)*5.0);',
+      '      float fe=pow(1.0-abs(dot(N,V)),2.4);',
+      '      surf=vec3(0.010,0.044,0.052)*(0.24+0.88*diff1)+vec3(0.24,0.98,0.82)*(fres*1.12+fe*0.32+spec2*0.60)+vec3(1.0,0.84,0.48)*(slit*1.28+spec1*2.05)+vec3(0.95,0.52,0.25)*diff2*0.20;',
+      '    } else if(matId<1.5){',
+      '      surf=vec3(0.42,0.33,0.16)*(0.4+1.0*diff1)+vec3(1.0,0.90,0.66)*(spec1*1.7+fres*0.75);',
+      '    } else {',
+      '      surf=vec3(0.10,0.14,0.16)*(0.4+0.9*diff1)+vec3(0.45,0.98,0.86)*(spec1*1.4+fres*0.9);',
+      '    }',
+      '    col=mix(col,surf,0.98);',
+      '  }',
+      '  col+=vec3(0.28,0.96,0.80)*exp(-dot(p,p)*32.0)*0.26+vec3(1.0,0.84,0.50)*exp(-dot(p,p)*140.0)*0.38;',
+      '  float mobScrim=clamp(0.40+0.44*smoothstep(0.78,0.22,uv.y)+0.22*smoothstep(0.66,0.12,uv.x),0.0,0.88);',
+      '  float leftScrim=mix(smoothstep(0.52,0.14,uv.x)*0.86, mobScrim, isMob);',
+      '  col=mix(col,vec3(0.030,0.048,0.056),leftScrim);',
+      '  col=(col*(2.51*col+0.03))/(col*(2.43*col+0.59)+0.14);',
+      '  gl_FragColor=vec4(pow(clamp(col,0.0,1.0),vec3(0.92)),1.0);',
       '}'
     ].join('\n');
     const compile = (type, src) => {
@@ -398,12 +510,11 @@
     return {
       resize(w, h){
         const dpr = Math.min(1.5, devicePixelRatio || 1);
-        canvas.width = Math.max(1, Math.round(w * dpr * 0.65));
-        canvas.height = Math.max(1, Math.round(h * dpr * 0.65));
+        canvas.width = Math.max(1, Math.round(w * dpr));
+        canvas.height = Math.max(1, Math.round(h * dpr));
         gl.viewport(0, 0, canvas.width, canvas.height);
       },
       render(t, mx, my){
-        gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
         gl.uniform1f(uT, t);
         gl.uniform2f(uRes, canvas.width, canvas.height);
         gl.uniform2f(uMouse, mx, 1.0 - my);
@@ -413,7 +524,7 @@
     };
   }
 
-  /* ================= 頁首 3D 互動視差 × 角色專屬環境粒子 × 流螢光學實體渲染 ================= */
+  /* ================= 頁首 3D 互動視差 × 角色專屬環境粒子 × 流螢純程式 3D 光翼引擎 ================= */
   let heroCleanup = null;
   function initHeroStage(style){
     if(heroCleanup){ heroCleanup(); heroCleanup = null; }
@@ -423,19 +534,15 @@
     if(!hero) return;
 
     const isFF = (style || document.documentElement.getAttribute('data-style') || 'firefly') === 'firefly';
-    let plate = null, shaderCv = null, glShader = null, scrollRail = null, scrollBar = null, ambField = null, ambOrbs = null, teleDock = null;
+    let shaderCv = null, glShader = null, scrollRail = null, scrollBar = null, ambField = null, ambOrbs = null, teleDock = null;
 
     if(isFF){
-      plate = document.createElement('div');
-      plate.className = 'hero-plate';
-      plate.setAttribute('aria-hidden', 'true');
-      hero.insertBefore(plate, hero.firstChild);
-
       shaderCv = document.createElement('canvas');
       shaderCv.className = 'hero-shader';
       shaderCv.setAttribute('aria-hidden', 'true');
-      hero.insertBefore(shaderCv, plate.nextSibling);
+      hero.insertBefore(shaderCv, hero.firstChild);
       glShader = createFireflyWebGL(shaderCv);
+      if(!glShader){ shaderCv.remove(); shaderCv = null; }
 
       ambField = document.createElement('div');
       ambField.className = 'ff-ambient-field';
@@ -461,7 +568,7 @@
 
     let raf = 0, alive = true, visible = true;
     let tx = 0, ty = 0, rx = 0, ry = 0, hover = false;
-    let mxNorm = 0.74, myNorm = 0.48, smx = 0.74, smy = 0.48;
+    let mxNorm = 0.50, myNorm = 0.50, smx = 0.50, smy = 0.50;
 
     const onMove = e => {
       if(e.pointerType !== 'mouse') return;
@@ -472,7 +579,7 @@
       ty = (myNorm - 0.5) * 2;
       hover = true;
     };
-    const onLeave = () => { hover = false; tx = 0; ty = 0; mxNorm = 0.74; myNorm = 0.48; };
+    const onLeave = () => { hover = false; tx = 0; ty = 0; mxNorm = 0.50; myNorm = 0.50; };
     hero.addEventListener('pointermove', onMove, {passive:true});
     hero.addEventListener('pointerleave', onLeave, {passive:true});
 
@@ -681,16 +788,12 @@
       const goalY = hover ? ty : Math.cos(t * 0.40) * 0.18;
       rx += (goalX - rx) * 0.07;
       ry += (goalY - ry) * 0.07;
-      smx += ((hover ? mxNorm : 0.74 + Math.sin(t * 0.45) * 0.06) - smx) * 0.06;
-      smy += ((hover ? myNorm : 0.48 + Math.cos(t * 0.38) * 0.05) - smy) * 0.06;
+      smx += ((hover ? mxNorm : 0.50 + Math.sin(t * 0.45) * 0.05) - smx) * 0.06;
+      smy += ((hover ? myNorm : 0.50 + Math.cos(t * 0.38) * 0.04) - smy) * 0.06;
 
       if(card3d){
         card3d.style.transform =
           'perspective(960px) rotateY(' + (rx * 12).toFixed(2) + 'deg) rotateX(' + (-ry * 9).toFixed(2) + 'deg) translate3d(' + (rx * 8).toFixed(1) + 'px,' + (ry * 5).toFixed(1) + 'px,0)';
-      }
-      if(plate){
-        plate.style.transform =
-          'scale(1.045) translate3d(' + (-rx * 10).toFixed(1) + 'px,' + (-ry * 6).toFixed(1) + 'px,0)';
       }
       if(glShader) glShader.render(t, smx, smy);
 
@@ -749,7 +852,6 @@
       if(formObs) formObs.disconnect();
       if(heroIO) heroIO.disconnect();
       if(glShader) glShader.destroy();
-      if(plate) plate.remove();
       if(shaderCv) shaderCv.remove();
       if(ambField) ambField.remove();
       if(scrollRail) scrollRail.remove();

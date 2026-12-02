@@ -2615,20 +2615,9 @@ footer.site a { font-weight: 500; }
   box-shadow: 0 0 10px rgba(102, 230, 196, 0.55);
 }
 
-/* 頁首實體雕塑攝影底板＋WebGL 體積焦散混合層 */
+/* 頁首 100% 純程式即時 WebGL 3D 光翼展開場景（零外部圖片素材） */
 :root[data-style="firefly"] .hero {
-  background: #101618;
-}
-:root[data-style="firefly"] .hero-plate {
-  position: absolute;
-  inset: -12px;
-  background:
-    linear-gradient(90deg, rgba(16, 22, 24, 0.94) 0%, rgba(16, 22, 24, 0.72) 42%, rgba(16, 22, 24, 0.16) 70%, rgba(16, 22, 24, 0.04) 100%),
-    linear-gradient(180deg, rgba(16, 22, 24, 0.20) 0%, transparent 22%, transparent 78%, rgba(14, 20, 22, 0.52) 100%),
-    url("design/firefly-hero-plate.webp?v=2") right center / cover no-repeat;
-  will-change: transform;
-  pointer-events: none;
-  z-index: 0;
+  background: radial-gradient(75% 110% at 80% 50%, #102426 0%, #091013 72%);
 }
 :root[data-style="firefly"] .hero-shader {
   position: absolute;
@@ -2636,34 +2625,23 @@ footer.site a { font-weight: 500; }
   width: 100%;
   height: 100%;
   pointer-events: none;
-  mix-blend-mode: screen;
-  opacity: 0.78;
+  z-index: 0;
+}
+:root[data-style="firefly"] .hero-ambient {
   z-index: 1;
 }
 :root[data-style="firefly"] .hero .wrap {
   padding-block: 52px 48px;
 }
 :root[data-style="firefly"] .hero-stage {
-  right: -12px;
-  top: 52%;
-  opacity: 0.92;
+  display: none;
 }
 :root[data-style="firefly"] .theme-toggle {
-  background: rgba(12, 19, 21, 0.68);
+  background: rgba(10, 17, 20, 0.72);
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
-  border-color: rgba(223, 179, 113, 0.48);
+  border-color: rgba(102, 230, 196, 0.36);
   box-shadow: 0 4px 14px -4px rgba(0, 0, 0, 0.45);
-}
-@media (max-width: 720px) {
-  :root[data-style="firefly"] .hero-plate {
-    background:
-      linear-gradient(180deg, rgba(16, 22, 24, 0.84) 0%, rgba(16, 22, 24, 0.62) 56%, rgba(16, 22, 24, 0.78) 100%),
-      url("design/firefly-hero-plate.webp?v=2") 76% center / cover no-repeat;
-  }
-  :root[data-style="firefly"] .hero-stage {
-    opacity: 0.36;
-  }
 }
 
 /* 淺色釉瓷光學背景微暈與深色薩姆玄鐵環境光場 */
