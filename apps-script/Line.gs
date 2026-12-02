@@ -221,23 +221,25 @@ function helpMsg(v) {
     body: { type: 'box', layout: 'vertical', spacing: 'sm', paddingAll: '14px', contents: body } } };
 }
 
-/* 使用說明：四張滑動教學卡，最後一張連到動畫教學頁 */
+/* 使用說明：五張滑動教學卡（從綁定開始），最後一張連到動畫教學頁 */
 function guideMsg() {
   const step = (no, title, lines, foot) => ({ type: 'bubble', size: 'kilo', styles: { body: { backgroundColor: PAPER } },
-    header: { type: 'box', layout: 'vertical', paddingAll: '0px', contents: [topBar('#1A7A65'), headRow('#1E2424', '#F5F2EA', no + '　' + title, no + '／4')] },
+    header: { type: 'box', layout: 'vertical', paddingAll: '0px', contents: [topBar('#1A7A65'), headRow('#1E2424', '#F5F2EA', no + '　' + title, no + '／5')] },
     body: { type: 'box', layout: 'vertical', spacing: 'sm', paddingAll: '14px', contents: lines.map(l => ({ type: 'text', text: l, size: 'sm', color: INK, wrap: true })) },
     footer: foot ? { type: 'box', layout: 'vertical', paddingAll: '10px', contents: foot } : undefined });
   const msgBtn = t => softBtn({ type: 'message', label: t, text: t });
   const list = [
-    step('1', '填需求單', ['點圖文選單「填需求單」。', '從 LINE 打開，申請人會自動帶好，填完內容按「送出申請」。'],
+    step('1', '綁定通知', ['第一次用先點圖文選單「綁定通知」。', '系統會從你的 LINE 認出你是誰，按「是我，綁定」就好；之後申請的審核和進度都會在 LINE 通知你。'],
+      [softBtn({ type: 'uri', label: '綁定通知', uri: 'https://liff.line.me/' + LIFF_ID + '/bind.html' }, '#1A7A65', '#FAF7F0')]),
+    step('2', '填需求單', ['點圖文選單「填需求單」。', '從 LINE 打開，申請人會自動帶好，填完內容按「送出申請」。'],
       [softBtn({ type: 'uri', label: '填需求單', uri: 'https://liff.line.me/' + LIFF_ID }, '#1A7A65', '#FAF7F0')]),
-    step('2', '主管審核', ['送出後依序給部門主管、協理審核。', '輪到誰，誰的 LINE 就會收到卡片，按「核准」才往下一關；被退回會通知你原因。']),
-    step('3', '排程與通知', ['全部核准後由數位發展部排程。', '排好、開始、完成都會在 LINE 通知你。', '想知道最快哪天能開工，按「排程空檔」。'], [msgBtn('排程空檔')]),
-    step('4', '查進度', ['「查進度」：看你的申請走到哪一關。', '「待辦審核」：只列要你處理的單（主管審核用）。'],
+    step('3', '主管審核', ['送出後依序給部門主管、協理審核。', '輪到誰，誰的 LINE 就會收到卡片，按「核准」才往下一關；被退回會通知你原因。']),
+    step('4', '排程與通知', ['全部核准後由數位發展部排程。', '排好、開始、完成都會在 LINE 通知你。', '想知道最快哪天能開工，按「排程空檔」。'], [msgBtn('排程空檔')]),
+    step('5', '查進度', ['「查進度」：看你的申請走到哪一關。', '「待辦審核」：只列要你處理的單（主管審核用）。'],
       [softBtn({ type: 'uri', label: '看動畫教學', uri: SITE + 'guide.html' }, '#1A7A65', '#FAF7F0'), msgBtn('查進度')].map((b, i) => i ? Object.assign(b, { margin: 'sm' }) : b))
   ];
   list.forEach(b => { if (!b.footer) delete b.footer; });
-  return { type: 'flex', altText: '使用說明：填需求單 → 主管審核 → 排程與通知 → 查進度', contents: { type: 'carousel', contents: list } };
+  return { type: 'flex', altText: '使用說明：綁定通知 → 填需求單 → 主管審核 → 排程與通知 → 查進度', contents: { type: 'carousel', contents: list } };
 }
 
 /* 排程空檔：最快可開始的日子＋從這週起四週（週一到週五）哪些天已經排了 */
