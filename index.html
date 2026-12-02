@@ -430,16 +430,18 @@
     $(f.id + '-list').onclick = e => { const b = e.target.closest('[data-i]'); if(b){ PICK.splice(+b.dataset.i, 1); drawFiles(); } };
   }
   function b64(file){ return new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1] || ''); r.onerror = () => no(new Error('讀不到檔案')); r.readAsDataURL(file); }); }
-  /* 用 XHR 才拿得到上傳進度；字串內容是 text/plain，跟 fetch 一樣不用預檢 */
-  function postProgress(body, onp){
-    return new Promise((ok, no) => {
-      const x = new XMLHttpRequest(); x.open('POST', api()); x.timeout = 180000;
-      x.upload.onprogress = e => { if(e.lengthComputable) onp(e.loaded / e.total); };
-      x.upload.onload = () => onp(1);
-      x.onload = () => { let j; try{ j = JSON.parse(x.responseText); }catch(e){ return no(new Error('伺服器回應錯誤')); } if(j.ok) ok(j); else no(new Error(j.error || '上傳失敗')); };
-      x.onerror = () => no(new Error('連線失敗')); x.ontimeout = () => no(new Error('連線逾時'));
-      x.send(JSON.stringify(body));
-    });
+  /* 上傳進度：跨網域傳到 Apps Script 時拿不到真正的位元組進度（要預檢，Apps Script 不支援），
+     所以每個檔案依大小和前一個檔案的實際速度估算，最多走到 90%，後端存好才跳到 100% */
+  let SPEED = 400 * 1024;                                // 估計每秒傳幾個位元組，每傳完一個用實際速度更新
+  function postProgress(body, size, onp){
+    const t0 = performance.now(), est = Math.max(800, size * 1.37 / SPEED * 1000 + 1500);
+    let raf = 0; const tick = () => { onp(0.9 * (1 - Math.exp(-2.2 * (performance.now() - t0) / est))); raf = requestAnimationFrame(tick); }; tick();
+    const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 180000);
+    return fetch(api(), { method:'POST', body: JSON.stringify(body), signal: ctl.signal })
+      .then(r => r.json())
+      .then(j => { if(!j.ok) throw new Error(j.error || '上傳失敗'); SPEED = Math.max(50 * 1024, size * 1.37 / Math.max(0.3, (performance.now() - t0 - 1200) / 1000)); return j; })
+      .catch(e => { throw new Error(e.name === 'AbortError' ? '連線逾時' : /fetch/i.test(e.message) ? '連線失敗' : e.message); })
+      .finally(() => { cancelAnimationFrame(raf); clearTimeout(to); });
   }
   async function uploadAll(id, key, files){
     const box = $('upl'), total = files.reduce((s, x) => s + x.size, 0) || 1;
@@ -454,13 +456,11 @@
       const x = files[i], li = $('up' + i), mini = li.querySelector('.pbar');
       try{
         const data = await b64(x);
-        await postProgress({ action:'attach', id, key, name: x.name, type: x.type, data }, p => {
-          setP(mini, p); pct((done + x.size * p) / total);
-          if(p >= 1){ mini.classList.add('wait'); bar.classList.add('wait'); }       // 傳完了，後端在存檔
-        });
-        li.classList.add('ok');
+        mini.classList.add('wait'); bar.classList.add('wait');                          // 傳送、存檔中：光帶掃過
+        await postProgress({ action:'attach', id, key, name: x.name, type: x.type, data }, x.size, p => { setP(mini, p); pct((done + x.size * p) / total); });
+        li.classList.add('ok'); setP(mini, 1);
       }catch(err){ li.classList.add('bad'); fails.push({ file: x, msg: x.name + '：' + err.message }); }
-      mini.classList.remove('wait'); bar.classList.remove('wait'); setP(mini, 1);
+      mini.classList.remove('wait'); bar.classList.remove('wait');
       done += x.size; pct(done / total);
       $('uplT').textContent = '上傳附件 ' + (i + 1) + '／' + files.length;
     }
