@@ -75,7 +75,9 @@ function lineValidate() {
     清單: cards([rec, rec], { who: '高苗琳', me: null }, '待你審核 2 張'),
     排程卡: planCard(id, '1/2', '請選擇開始日期', '最快空檔', '12/05（五）', picker('選擇開始日', 'a=pstart&id=' + id)),
     退回原因卡: rejectCard(id),
-    回覆小卡: noticeCard('ok', id + ' 已核准', '已轉給 Bobo 審核', [QR_PROGRESS()], SENDER.approver)
+    回覆小卡: noticeCard('ok', id + ' 已核准', '已轉給 協理 審核', [QR_PROGRESS()], SENDER.approver),
+    使用說明: guideMsg(),
+    排程空檔: scheduleCard()
   };
   const bad = [];
   Object.keys(samples).forEach(k => {
@@ -209,12 +211,58 @@ function helpMsg(v) {
   const body = [];
   if (role) body.push({ type: 'box', layout: 'horizontal', backgroundColor: '#E6F2EE', cornerRadius: '4px', paddingTop: '4px', paddingBottom: '4px', paddingStart: '9px', paddingEnd: '9px',
     contents: [{ type: 'text', text: role + '・' + callName(me ? me.name : who), size: 'xs', weight: 'bold', color: '#125B4A' }] });
-  body.push(row(softBtn({ type: 'uri', label: '填需求單', uri: 'https://liff.line.me/' + LIFF_ID }, '#1A7A65', '#FAF7F0'), softBtn({ type: 'message', label: '查進度', text: '查進度' })));
-  body.push(row(softBtn({ type: 'uri', label: '綁定通知', uri: 'https://liff.line.me/' + LIFF_ID + '/bind.html' }), softBtn({ type: 'uri', label: '網頁查詢', uri: SITE + 'track.html' })));
+  const msgBtn = t => softBtn({ type: 'message', label: t, text: t });
+  body.push(row(softBtn({ type: 'uri', label: '填需求單', uri: 'https://liff.line.me/' + LIFF_ID }, '#1A7A65', '#FAF7F0'), msgBtn('查進度')));
+  body.push(row(msgBtn('待辦審核'), msgBtn('排程空檔')));
+  body.push(row(msgBtn('使用說明'), softBtn({ type: 'uri', label: '綁定通知', uri: 'https://liff.line.me/' + LIFF_ID + '/bind.html' })));
   body.push({ type: 'text', text: '傳單號可直接查；傳「綁定 姓名或外號」也能綁定', size: 'xs', color: MUTED, wrap: true, margin: 'sm' });
-  return { type: 'flex', altText: '選單：填需求單、查進度、綁定通知、網頁查詢', contents: { type: 'bubble', size: 'kilo', styles: { body: { backgroundColor: PAPER } },
+  return { type: 'flex', altText: '選單：填需求單、查進度、待辦審核、排程空檔、使用說明、綁定通知', contents: { type: 'bubble', size: 'kilo', styles: { body: { backgroundColor: PAPER } },
     hero: { type: 'image', url: DESIGN + 'line-flex-welcome.png', size: 'full', aspectRatio: '8:3', aspectMode: 'cover' },
     body: { type: 'box', layout: 'vertical', spacing: 'sm', paddingAll: '14px', contents: body } } };
+}
+
+/* 使用說明：四張滑動教學卡，最後一張連到動畫教學頁 */
+function guideMsg() {
+  const step = (no, title, lines, foot) => ({ type: 'bubble', size: 'kilo', styles: { body: { backgroundColor: PAPER } },
+    header: { type: 'box', layout: 'vertical', paddingAll: '0px', contents: [topBar('#1A7A65'), headRow('#1E2424', '#F5F2EA', no + '　' + title, no + '／4')] },
+    body: { type: 'box', layout: 'vertical', spacing: 'sm', paddingAll: '14px', contents: lines.map(l => ({ type: 'text', text: l, size: 'sm', color: INK, wrap: true })) },
+    footer: foot ? { type: 'box', layout: 'vertical', paddingAll: '10px', contents: foot } : undefined });
+  const msgBtn = t => softBtn({ type: 'message', label: t, text: t });
+  const list = [
+    step('1', '填需求單', ['點圖文選單「填需求單」。', '從 LINE 打開，申請人會自動帶好，填完內容按「送出申請」。'],
+      [softBtn({ type: 'uri', label: '填需求單', uri: 'https://liff.line.me/' + LIFF_ID }, '#1A7A65', '#FAF7F0')]),
+    step('2', '主管審核', ['送出後依序給部門主管、協理審核。', '輪到誰，誰的 LINE 就會收到卡片，按「核准」才往下一關；被退回會通知你原因。']),
+    step('3', '排程與通知', ['全部核准後由數位發展部排程。', '排好、開始、完成都會在 LINE 通知你。', '想知道最快哪天能開工，按「排程空檔」。'], [msgBtn('排程空檔')]),
+    step('4', '查進度', ['「查進度」：看你的申請走到哪一關。', '「待辦審核」：只列要你處理的單（主管審核用）。'],
+      [softBtn({ type: 'uri', label: '看動畫教學', uri: SITE + 'guide.html' }, '#1A7A65', '#FAF7F0'), msgBtn('查進度')].map((b, i) => i ? Object.assign(b, { margin: 'sm' }) : b))
+  ];
+  list.forEach(b => { if (!b.footer) delete b.footer; });
+  return { type: 'flex', altText: '使用說明：填需求單 → 主管審核 → 排程與通知 → 查進度', contents: { type: 'carousel', contents: list } };
+}
+
+/* 排程空檔：最快可開始的日子＋從這週起四週（週一到週五）哪些天已經排了 */
+function scheduleCard() {
+  const s = schedule(), busy = {}, dow = d => { const p = d.split('-'); return new Date(Date.UTC(+p[0], +p[1] - 1, +p[2])).getUTCDay(); };
+  (s.busy || []).forEach(d => { busy[d] = 1; });
+  let mon = addDays(s.today, -((dow(s.today) + 6) % 7));
+  const cell = (t, bg, fg, bold) => ({ type: 'box', layout: 'vertical', flex: 1, cornerRadius: '4px', paddingTop: '5px', paddingBottom: '5px', backgroundColor: bg,
+    contents: [{ type: 'text', text: t, size: 'xxs', align: 'center', color: fg, weight: bold ? 'bold' : 'regular' }] });
+  const weeks = [{ type: 'box', layout: 'horizontal', spacing: 'xs', contents: ['一', '二', '三', '四', '五'].map(w => cell(w, PAPER, MUTED)) }];
+  for (let w = 0; w < 4; w++, mon = addDays(mon, 7)) weeks.push({ type: 'box', layout: 'horizontal', spacing: 'xs', contents: [0, 1, 2, 3, 4].map(i => {
+    const d = addDays(mon, i), first = d === s.earliest;
+    return cell(md(d), first ? '#1A7A65' : busy[d] ? '#E4D7BF' : '#F3EFE6', first ? '#FAF7F0' : d < s.today ? '#B8B1A5' : INK, first);
+  }) });
+  const note = (s.lastEnd ? '目前排到 ' + md(s.lastEnd) : '目前沒有排程') + (s.queue ? '，前面還有 ' + s.queue + ' 張等審核或排程' : '');
+  return { type: 'flex', altText: '排程空檔：最快可開始 ' + md(s.earliest) + '（' + weekday(s.earliest) + '）', contents: { type: 'bubble', size: 'mega',
+    styles: { body: { backgroundColor: PAPER }, footer: { backgroundColor: PAPER, separator: true, separatorColor: '#EAE4D8' } },
+    header: { type: 'box', layout: 'vertical', paddingAll: '0px', contents: [topBar('#1A7A65'), headRow('#1E2424', '#F5F2EA', '排程空檔', '一次做一張・週一到週五')] },
+    body: { type: 'box', layout: 'vertical', spacing: 'xs', paddingAll: '14px', contents: [
+      { type: 'text', text: '最快可開始', size: 'xs', color: MUTED },
+      { type: 'text', text: md(s.earliest) + '（' + weekday(s.earliest) + '）', size: 'xl', weight: 'bold', color: '#125B4A' },
+      { type: 'text', text: note, size: 'xs', color: '#5B554C', wrap: true, margin: 'sm' },
+      { type: 'box', layout: 'vertical', spacing: 'xs', margin: 'md', contents: weeks },
+      { type: 'text', text: '綠色＝最快可開始，米色＝已排程', size: 'xxs', color: MUTED, margin: 'sm' }] },
+    footer: { type: 'box', layout: 'vertical', paddingAll: '10px', contents: [softBtn({ type: 'uri', label: '填需求單', uri: 'https://liff.line.me/' + LIFF_ID }, '#1A7A65', '#FAF7F0')] } } };
 }
 
 /* 排程選日期卡：phase＝'1/2' 選開始日、'2/2' 選結束日 */
@@ -441,7 +489,7 @@ function onText(ev, uid, raw) {
   if (st && st.op === 'bind') {                        // 按了「綁定通知」，正在等名字；傳的是其他指令就照指令處理
     cache.remove('st:' + uid);
     if (t === '取消') return lineReply(ev.replyToken, noticeCard('info', '已取消'));
-    if (!/^(查進度|進度|我的申請|待辦|解除綁定|登出|說明|選單)$/.test(t) && !/^(綁定|登入)/.test(t) && !/^[A-Z]{1,6}\d{4}-\d{3,}$/.test(T)) return bindByName(ev, uid, t, true);
+    if (!/^(查進度|進度|我的申請|待辦|待辦審核|待審核|解除綁定|登出|說明|使用說明|教學|選單|排程空檔|空檔|最快開工)$/.test(t) && !/^(綁定|登入)/.test(t) && !/^[A-Z]{1,6}\d{4}-\d{3,}$/.test(T)) return bindByName(ev, uid, t, true);
   }
   if (st && st.op === 'reject') {                      // 正在等退回原因
     cache.remove('st:' + uid);
@@ -452,7 +500,10 @@ function onText(ev, uid, raw) {
   if (t === '解除綁定') return lineReply(ev.replyToken, unbindPerson(uid) ? noticeCard('info', '已解除綁定') : txt('這個 LINE 沒有綁定。'));
   if ((m = t.match(/^綁定\s*(.*)$/))) return bindByName(ev, uid, m[1]);
   if ((m = T.match(/^(?:查詢?)?\s*([A-Z]{1,6}\d{4}-\d{3,})$/))) return showOne(ev, uid, m[1]);
-  if (/^(查進度|進度|我的申請|待辦)$/.test(t)) return showList(ev, uid);
+  if (/^(查進度|進度|我的申請)$/.test(t)) return showMine(ev, uid);
+  if (/^(待辦|待辦審核|待審核)$/.test(t)) return showTodo(ev, uid);
+  if (/^(說明|使用說明|教學)$/.test(t)) return lineReply(ev.replyToken, guideMsg());
+  if (/^(排程空檔|空檔|最快開工)$/.test(t)) return lineReply(ev.replyToken, scheduleCard());
   return lineReply(ev.replyToken, helpMsg(viewerOf(uid)));
 }
 
@@ -543,24 +594,34 @@ function showOne(ev, uid, id) {
   lineReply(ev.replyToken, cardFor(rec, v));
 }
 
-/* 查進度／待辦：等你審核的單（附核准、退回）→ 數位發展部的待辦 → 你的申請 → 部屬的申請 */
-function showList(ev, uid) {
-  const v = viewerOf(uid), me = v.me, who = v.who, items = readAll(), msgs = [];
-  if (!who) return lineReply(ev.replyToken, txt('還沒綁定。傳「綁定 你的姓名或外號」，例如：綁定 王小明'));
+const NOT_BOUND = () => txt('還沒綁定。傳「綁定 你的姓名或外號」，例如：綁定 王小明');
+/* 查進度：你的申請；主管另外看部屬的申請（輪到你審的那張卡片上有核准、退回） */
+function showMine(ev, uid) {
+  const v = viewerOf(uid), who = v.who;
+  if (!who) return lineReply(ev.replyToken, NOT_BOUND());
+  const items = readAll(), msgs = [];
+  const mine = items.filter(x => (x.summary || {}).name === who).slice(0, 10);
+  if (mine.length) msgs.push(cards(mine, v, '你的申請 ' + mine.length + ' 張'));
+  if (!v.me) {
+    const team = items.filter(x => { const s = x.summary || {}; return s.name !== who && (s.manager === who || chainOf(x).indexOf(who) >= 0); }).slice(0, 10);
+    if (team.length) msgs.push(cards(team, v, '部屬的申請 ' + team.length + ' 張'));
+  }
+  if (!msgs.length) msgs.push(noticeCard('info', '目前沒有你的申請', '按「填需求單」提出申請。'));
+  lineReply(ev.replyToken, msgs);
+}
+/* 待辦審核：只列要你處理的單——輪到你審的；數位發展部另外列待排程、進行中的 */
+function showTodo(ev, uid) {
+  const v = viewerOf(uid), who = v.who;
+  if (!who) return lineReply(ev.replyToken, NOT_BOUND());
+  const items = readAll(), msgs = [];
   const review = items.filter(x => reviewerOf(x) === who).slice(0, 10);
   if (review.length) msgs.push(cards(review, v, '待你審核 ' + review.length + ' 張'));
-  if (me && me.role === 'executor') {
+  if (v.me && v.me.role === 'executor') {
     const todo = items.filter(x => ACTIVE.indexOf(x.status) >= 0).slice(0, 10);
-    msgs.push(todo.length ? cards(todo, v, '待辦 ' + todo.length + ' 張') : txt('目前沒有待辦。'));
-  } else if (me && !review.length) msgs.push(txt('目前沒有等你審核的單。'));
-  const mine = items.filter(x => (x.summary || {}).name === who).slice(0, 10);
-  if (mine.length) msgs.push(cards(mine, null, '你的申請 ' + mine.length + ' 張'));
-  if (!me) {                                            // 主管：自己部門的單（不含正在等自己審的）
-    const team = items.filter(x => { const s = x.summary || {}; return s.name !== who && reviewerOf(x) !== who && (s.manager === who || chainOf(x).indexOf(who) >= 0); }).slice(0, 10);
-    if (team.length) msgs.push(cards(team, null, '部屬的申請 ' + team.length + ' 張'));
+    if (todo.length) msgs.push(cards(todo, v, '待排程、進行中 ' + todo.length + ' 張'));
   }
-  if (!msgs.length) msgs.push(txt('目前沒有你的申請。'));
-  lineReply(ev.replyToken, msgs.slice(0, 5));
+  if (!msgs.length) msgs.push(noticeCard('info', '目前沒有要你處理的單', '', [QR_PROGRESS()]));
+  lineReply(ev.replyToken, msgs);
 }
 
 /* ---------- 主動通知（由 Code.gs 的 submit／update 呼叫） ----------
