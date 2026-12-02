@@ -75,7 +75,7 @@ function lineValidate() {
     清單: cards([rec, rec], { who: '高苗琳', me: null }, '待你審核 2 張'),
     排程卡: planCard(id, '1/2', '請選擇開始日期', '最快空檔', '12/05（五）', picker('選擇開始日', 'a=pstart&id=' + id)),
     退回原因卡: rejectCard(id),
-    回覆小卡: noticeCard('ok', id + ' 已核准', '已轉給 協理 審核', [QR_PROGRESS()], SENDER.approver),
+    回覆小卡: noticeCard('ok', id + ' 已核准', '已轉給 數位發展部主管 審核', [QR_PROGRESS()], SENDER.approver),
     使用說明: guideMsg(),
     排程空檔: scheduleCard(),
     約面談卡: meetPickCard(Object.assign({}, rec, { status: '已核准' })),
@@ -242,7 +242,7 @@ function guideMsg() {
       [softBtn({ type: 'uri', label: '綁定通知', uri: 'https://liff.line.me/' + LIFF_ID + '/bind.html' }, '#1A7A65', '#FAF7F0')]),
     step('2', '填需求單', ['點圖文選單「填需求單」。', '從 LINE 打開，申請人會自動帶好，填完內容按「送出申請」。'],
       [softBtn({ type: 'uri', label: '填需求單', uri: 'https://liff.line.me/' + LIFF_ID }, '#1A7A65', '#FAF7F0')]),
-    step('3', '主管審核', ['送出後依序給部門主管、協理審核。', '輪到誰，誰的 LINE 就會收到卡片，按「核准」才往下一關；被退回會通知你原因。']),
+    step('3', '主管審核', ['送出後依序給部門主管、數位發展部主管審核。', '輪到誰，誰的 LINE 就會收到卡片，按「核准」才往下一關；被退回會通知你原因。']),
     step('4', '排程與通知', ['全部核准後由數位發展部排程。', '需要當面了解時會在 LINE 約你面談，按「可以」或「換時間」。', '排好、開始、完成都會在 LINE 通知你。', '想知道最快哪天能開工，按「排程空檔」。'], [msgBtn('排程空檔')]),
     step('5', '查進度', ['「查進度」：看你的申請走到哪一關。', '「待辦審核」：只列要你處理的單（主管審核用）。'],
       [softBtn({ type: 'uri', label: '看動畫教學', uri: SITE + 'guide.html' }, '#1A7A65', '#FAF7F0'), msgBtn('查進度')].map((b, i) => i ? Object.assign(b, { margin: 'sm' }) : b))

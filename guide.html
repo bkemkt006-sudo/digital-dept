@@ -11,7 +11,7 @@
 <script src="fx.js"></script>
 <style>
 /* ==========================================================================
-   使用教學舞台：分同仁、部門主管、協理三種身分各看一套；三支手機排在 3D 弧形上（特效庫 #306），
+   使用教學舞台：分同仁、部門主管、數位發展部主管三種身分各看一套；三支手機排在 3D 弧形上（特效庫 #306），
    申請單變成一顆光點沿著上方的流程軌道（#137）從一支手機飛到下一支；背景是會互相連線的螢火（#108），走完一輪放煙火（#181）。
    ========================================================================== */
 .stg { position: relative; overflow: hidden; border-radius: 18px; color: #F5F2EA; padding: 22px 0 22px;
@@ -124,7 +124,8 @@
 /* LINE 卡片（照新樣式縮小） */
 .cd { width: 200px; background: #FBF9F4; border-radius: 12px; overflow: hidden; font-size: 11px; color: #221D1A; }
 .cd-h { display: flex; justify-content: space-between; padding: 7px 10px; font-weight: 700; border-top: 3px solid var(--bar); background: var(--hb); color: var(--hf); }
-.cd-h small { font-family: var(--mono); font-weight: 500; }
+.cd-h { flex-wrap: wrap; column-gap: 6px; white-space: nowrap; }      /* 標題長（數位發展部主管）時單號換到下一行，不擠成三行 */
+.cd-h small { font-family: var(--mono); font-weight: 500; margin-left: auto; }
 .cd-b { padding: 8px 10px; display: grid; gap: 6px; }
 .cd-t { font-weight: 700; font-size: 12px; }
 .cd-p, .cd-l { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 2px; }
@@ -198,7 +199,7 @@
 <main class="wrap">
   <section class="stg" id="stg" data-reveal>
     <canvas id="fx" aria-hidden="true"></canvas>
-    <div class="roles" id="roles" role="tablist"><button type="button" role="tab" data-r="staff">同仁</button><button type="button" role="tab" data-r="mgr">部門主管</button><button type="button" role="tab" data-r="boss">協理</button></div>
+    <div class="roles" id="roles" role="tablist"><button type="button" role="tab" data-r="staff">同仁</button><button type="button" role="tab" data-r="mgr">部門主管</button><button type="button" role="tab" data-r="boss">數位發展部主管</button></div>
     <ol class="rail" id="rail"></ol>
     <div class="ring" id="ring" aria-hidden="true"></div>
     <div class="tok" id="tok"></div>
@@ -212,20 +213,20 @@
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const ID = 'DD2612-007', TITLE = '官網會員報表自動匯出', ID2 = 'DD2612-008', TITLE2 = '春節活動頁改版', ID3 = 'DD2612-009', TITLE3 = '門市海報設計';
   const SLOW = 1.5;                                   // 整體節奏，數字越大越慢
-  const PEOPLE = ['同仁', '部門主管', '協理'];
-  const LABELS = ['送出', '主管', '協理', '排程', '進行', '驗收', '結案'];
+  const PEOPLE = ['同仁', '部門主管', '數位發展部主管'];
+  const LABELS = ['送出', '主管', '數位主管', '排程', '進行', '驗收', '結案'];
   const ME = {
     staff: { name: '王小明', sub: '營業管理部' },
     mgr: { name: '陳大文', sub: '營業管理部・經理', role: '審核權限：部門同仁的申請會先給你審' },
-    boss: { name: '李美華', sub: '協理', role: '主管權限：可在 LINE 核准、退回' }
+    boss: { name: '李美華', sub: '數位發展部主管', role: '主管權限：可在 LINE 核准、退回' }
   };
   // 三種身分各一套：n＝軌道站名、p＝前面是誰的手機、cap＝說明、fly:false＝換手機但不飛光點（還沒有單子在跑）
   const TRACKS = {
     staff: [
       { n: '綁定', p: 0, cap: '第一次用先點「綁定通知」，系統從你的 LINE 認出你，按「是我，綁定」就好。', run: () => sBind(0, ME.staff) },
       { n: '送出', p: 0, cap: '點「填需求單」，申請人會自動帶好，填完按「送出申請」。', run: () => sFill(false) },
-      { n: '主管', p: 1, cap: '單子先到你的部門主管，主管按「核准」才往下走。', run: () => sReview(1, '已轉給 協理 審核') },
-      { n: '協理', p: 2, cap: '再到協理核准，才會交給數位發展部排程。', run: () => sReview(2, '已轉給數位發展部排程') },
+      { n: '主管', p: 1, cap: '單子先到你的部門主管，主管按「核准」才往下走。', run: () => sReview(1, '已轉給 數位發展部主管 審核') },
+      { n: '數位主管', p: 2, cap: '再給數位發展部主管核准，才會開始排程。', run: () => sReview(2, '已轉給數位發展部排程') },
       { n: '面談', p: 0, cap: '需要當面了解時，會在 LINE 約你面談，按「可以」或「換時間」。', run: sMeet },
       { n: '排程', p: 0, cap: '排好會在 LINE 通知你起訖日和負責人。', run: sDone },
       { n: '查進度', p: 0, cap: '點「查進度」看你的單走到哪一關；被退回也會通知你原因。', run: sTrack }
@@ -233,13 +234,13 @@
     mgr: [
       { n: '綁定', p: 1, cap: '第一次用先點「綁定通知」，系統認出你是部門主管，會顯示「審核權限」。', run: () => sBind(1, ME.mgr) },
       { n: '部屬送單', p: 0, fly: false, cap: '部門同仁送出申請，單子會先到你這裡。', run: () => sFill(true) },
-      { n: '核准', p: 1, cap: 'LINE 收到審核卡片，看完按「核准」，就會轉給協理。', run: () => sReview(1, '已轉給 協理 審核') },
+      { n: '核准', p: 1, cap: 'LINE 收到審核卡片，看完按「核准」，就會轉給數位發展部主管。', run: () => sReview(1, '已轉給 數位發展部主管 審核') },
       { n: '退回', p: 1, cap: '有問題按「退回」，選一個原因，同仁會收到通知。', run: () => sReject(1) },
       { n: '待辦', p: 1, cap: '「待辦審核」只列輪到你審的單；「查進度」看你和部屬的申請。', run: () => sTodo(1) }
     ],
     boss: [
       { n: '綁定', p: 2, cap: '第一次用先點「綁定通知」，系統認出你，會顯示「主管權限」。', run: () => sBind(2, ME.boss) },
-      { n: '主管核准', p: 1, fly: false, cap: '部門主管核准後才會到你這裡；部門主管自己送的單直接到你。', run: () => sReview(1, '已轉給 協理 審核') },
+      { n: '主管核准', p: 1, fly: false, cap: '部門主管核准後才會到你這裡；部門主管自己送的單直接到你。', run: () => sReview(1, '已轉給 數位發展部主管 審核') },
       { n: '核准', p: 2, cap: '你是最後一關，按「核准」就交給數位發展部排程。', run: () => sReview(2, '已轉給數位發展部排程') },
       { n: '退回', p: 2, cap: '有問題按「退回」，選一個原因，申請人和部門主管都會收到通知。', run: () => sReject(2) },
       { n: '待辦', p: 2, cap: '「待辦審核」只列輪到你審的單。', run: () => sTodo(2) }
@@ -403,7 +404,7 @@
     await botSays(at, card(at, '待 ' + PEOPLE[at] + ' 審核', 'wait', APPROVE, ID3, TITLE3)); await sleep(1500);
     if(at === 1){                                    // 部門主管的「查進度」：部屬的單走到哪
       tapMenu(at, 1); add(at, '<div class="bub">查進度</div>', true); await sleep(300);
-      await botSays(at, card(2, '待 協理 審核', 'wait')); await sleep(1500);
+      await botSays(at, card(2, '待 數位發展部主管 審核', 'wait')); await sleep(1500);
     }
   }
   async function sMeet(){
