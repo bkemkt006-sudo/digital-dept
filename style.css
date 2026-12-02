@@ -1212,6 +1212,16 @@ footer.site a { font-weight: 500; }
 
 .shake { animation: shake 0.4s cubic-bezier(0.36, 0.07, 0.19, 0.97); }
 .err:not([hidden]) { animation: rise 0.25s both; }
+
+/* 從 LINE 打開、已綁定：申請人直接寫好（index.html drawMe） */
+.me-box { background: var(--surface-2); border-radius: var(--r-sm); padding: 12px 14px; animation: rise 0.3s ease both; }
+.me-box.bad { box-shadow: 0 0 0 2px var(--danger); }
+.me-who { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 12px; margin-top: 4px; }
+.me-who b { font-size: 18px; }
+.me-who span { color: var(--muted); }
+.me-who button { margin-left: auto; }
+.me-q { margin-top: 14px; }
+#meDepts { margin-top: 6px; }
 #result:not([hidden]) { animation: rise 0.42s cubic-bezier(0.22, 1, 0.36, 1) both; }
 
 /* ==========================================================================

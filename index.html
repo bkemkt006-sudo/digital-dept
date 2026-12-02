@@ -486,6 +486,7 @@
   const isEmpty = v => v === false || v === '' || (Array.isArray(v) && !v.length);
   function collect(){ const o = {}; FIELDS.forEach(f => o[f.id] = val(f)); return o; }
   function markEl(f){
+    if(meLock && (f.type === 'department' || f.type === 'applicant')) return $('meBox');   // 欄位藏起來了，標在申請人框
     if(f.type === 'confirm') return $(f.id + '-box');
     if(f.type === 'applicant' && depts().length && $(f.id).value === OTHER) return $(f.id + '-other');
     return $(f.id);
@@ -601,7 +602,7 @@
       setTimeout(() => { FX.scramble($('tno'), lastNo, 900); FX.burstAt($('tno'), 90); }, 350);
     });
     $('edit').onclick = () => {
-      form.reset(); form.querySelectorAll('.bad').forEach(x => x.classList.remove('bad')); syncOrg('');
+      form.reset(); form.querySelectorAll('.bad').forEach(x => x.classList.remove('bad')); syncOrg(''); applyMe();
       $('result').hidden = true; form.hidden = false; buildSheet(null); form.scrollIntoView();
     };
     $('print').onclick = () => window.print();
@@ -615,7 +616,7 @@
       clearTimeout(armed); armed = null; b.textContent = '清空重填';
       form.reset(); form.querySelectorAll('.bad').forEach(x => x.classList.remove('bad')); $('err').hidden = true;
       try{ localStorage.removeItem(DRAFT); }catch(e){}
-      syncOrg('');
+      syncOrg(''); applyMe();
     };
   }
 
@@ -661,17 +662,46 @@
     box.hidden = false;
   }
   function liffToken(){ try{ return window.liff && liff.isLoggedIn() ? (liff.getIDToken() || '') : ''; }catch(e){ return ''; } }
-  /* 從 LINE 打開：帶入部門和申請人（綁定的名字，沒綁定就用 LINE 名字認出來的人）；已經填了就不動，跨好幾個部門的讓他自己選 */
+  /* 從 LINE 打開：已綁定的人申請人直接寫好（不用選，留「幫別人填」）；跨部門的主管改問「這次是哪個部門的案子？」。
+     還沒綁定就帶入從 LINE 名字認出來的人（可以改）；已經填了（含草稿）就不動 */
   async function prefillMe(){
     const tok = liffToken(), fd = fieldByType('department'), fp = fieldByType('applicant');
-    if(!tok || !fd || !fp || !depts().length || !api() || val(fp)) return;
+    if(!tok || !fd || !fp || !depts().length || !api()) return;
     let j; try{ j = await (await fetch(api(), { method:'POST', body: JSON.stringify({ action:'whoami', idToken: tok }) })).json(); }catch(e){ return; }
-    const who = j && j.ok && (j.name || j.guess);
-    if(!who || val(fp)) return;                     // 等的時候自己填了就不動
-    const ds = depts().filter(d => (d.members || []).includes(who) || d.manager === who);
-    if(ds.length !== 1) return;
+    if(!j || !j.ok) return;
+    if(j.name){ if(!val(fp) || val(fp) === j.name) lockMe(j.name); return; }   // 草稿是幫別人填的就不鎖
+    const who = j.guess, ds = deptsOf(who);
+    if(!who || val(fp) || ds.length !== 1) return;  // 等的時候自己填了就不動
     $(fd.id).value = ds[0].name; syncOrg(who); save();
     toast('已帶入：' + who);
+  }
+  let meLock = null;                                  // { who, depts: [部門名], dept: 這張單的部門 }
+  function deptsOf(who){ return who ? depts().filter(d => (d.members || []).includes(who) || d.manager === who) : []; }
+  function lockMe(who){
+    const fd = fieldByType('department'), ds = deptsOf(who), cur = $(fd.id).value;
+    if(!ds.length) return;
+    meLock = { who, depts: ds.map(d => d.name), dept: ds.length === 1 ? ds[0].name : (ds.some(d => d.name === cur) ? cur : '') };
+    applyMe(); drawMe();
+  }
+  /* 鎖住的值寫回原本的欄位：送出、存草稿、主管欄都照原本流程 */
+  function applyMe(){
+    if(!meLock) return;
+    $(fieldByType('department').id).value = meLock.dept; syncOrg(meLock.dept ? meLock.who : ''); save();
+    const fm = fieldByType('manager'); if(fm && $(fm.id).value) $(fm.id).classList.remove('bad');   // 主管欄自動帶好了，拿掉送出時的紅框
+  }
+  function drawMe(){
+    const fdBox = $(fieldByType('department').id).closest('.fld'), fpBox = $(fieldByType('applicant').id).closest('.fld');
+    let box = $('meBox');
+    fdBox.hidden = fpBox.hidden = !!meLock;
+    if(!meLock){ if(box) box.remove(); return; }
+    if(!box){ box = document.createElement('div'); box.id = 'meBox'; box.className = 'fld full me-box'; fdBox.parentNode.insertBefore(box, fdBox); }
+    const multi = meLock.depts.length > 1;
+    box.innerHTML = '<span class="lbl">申請人</span><div class="me-who"><b>' + esc(meLock.who) + '</b>' + (multi ? '' : '<span>' + esc(meLock.dept) + '</span>') +
+      '<button type="button" class="ghost sm" id="meOther">幫別人填</button></div>' +
+      (multi ? '<span class="lbl me-q">這次是哪個部門的案子？</span><div class="choices" id="meDepts">' +
+        meLock.depts.map(n => '<button type="button" class="sm' + (n === meLock.dept ? ' primary' : '') + '" data-d="' + esc(n) + '">' + esc(n) + '</button>').join('') + '</div>' : '');
+    $('meOther').onclick = () => { meLock = null; drawMe(); };
+    if($('meDepts')) $('meDepts').onclick = e => { const b = e.target.closest('[data-d]'); if(!b) return; meLock.dept = b.dataset.d; box.classList.remove('bad'); applyMe(); drawMe(); };
   }
 
   loadConfig().then(cfg => {
