@@ -24,6 +24,8 @@
   const pad = n => String(n).padStart(2,'0');
   const fmt = iso => { if(!iso) return ''; const d = new Date(iso); return d.getFullYear() + '/' + pad(d.getMonth()+1) + '/' + pad(d.getDate()) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes()); };
   const fmtD = s => s ? String(s).replace(/-/g,'/') : '';
+  const meetT = at => at ? at.slice(5,7) + '/' + at.slice(8,10) + '（' + '日一二三四五六'.charAt(new Date(at.slice(0,10) + 'T00:00:00').getDay()) + '）' + at.slice(11,16) : '';   // 面談：12/04（四）14:00
+  const meetS = m => m && m.at ? meetT(m.at) + (m.ok ? ' ✓' : m.ask ? '（要換時間）' : '（待回覆）') : '';
   let CFG = null, ME = null, ITEMS = [], filter = '全部', q = '', dept = '', openId = null, timer = null, loading = false;
   const root = () => $('viewReq');
   const URL_ = () => ((CFG && CFG.backend) || {}).url || '';
@@ -144,7 +146,7 @@
         '<div class="rq-l"><span class="st ' + SKEY[i.status] + '">' + esc(stText(i)) + '</span><span class="mono rq-id">' + esc(i.id) + '</span></div>' +
         '<div class="rq-m"><b>' + esc(s.title) + '</b><span>' + esc(s.dept) + '・' + esc(s.name) + (s.type ? '・' + esc(s.type) : '') + '</span></div>' +
         '<div class="rq-r">' + (s.pri ? '<span class="tag' + (s.pri === '緊急' ? ' p0' : '') + '">' + esc(s.pri) + '</span>' : '') +
-        '<span class="rq-due">' + (p.start ? '排程 ' + esc(fmtD(p.start).slice(5)) + '～' + esc(fmtD(p.end).slice(5)) : (s.due ? '期望 ' + esc(fmtD(s.due)) : '')) + '</span>' +
+        '<span class="rq-due">' + (p.start ? '排程 ' + esc(fmtD(p.start).slice(5)) + '～' + esc(fmtD(p.end).slice(5)) : i.meet && i.meet.at && i.status !== '已結案' ? '面談 ' + esc(meetT(i.meet.at)) : (s.due ? '期望 ' + esc(fmtD(s.due)) : '')) + '</span>' +
         '<span class="rq-date">' + esc(fmt(i.created).slice(0,10)) + '</span></div></article>'; }).join('')
       : '<div class="card rq-empty">' + (ITEMS.length ? '沒有符合條件的申請單' : '還沒有申請單。同仁從申請單網站送出後，會出現在這裡。') + '</div>';
   }
@@ -167,7 +169,11 @@
     } else if(ME.role === 'executor' && i.status === '待主管審核'){
       act = '<div class="act-box muted"><h4>等 ' + esc(reviewerOf(i) || '主管') + ' 審核</h4><p class="note" style="margin:0">全部主管核准後才能排程執行。</p></div>';
     } else if(ME.role === 'executor' && !back && i.status !== '已結案'){
-      act = '<div class="act-box"><h4>排程</h4><div class="grid">' +
+      const mAt = (i.meet && i.meet.at) || '';
+      act = '<div class="act-box"><h4>面談</h4><p class="note" style="margin:0 0 10px">約好會在 LINE 通知申請人回覆「可以」或「換時間」。面談不占排程空檔。</p><div class="grid">' +
+        '<div class="fld"><label class="lbl" for="mAt">面談時間</label><input type="datetime-local" id="mAt" step="300" value="' + esc(mAt) + '"></div></div>' +
+        '<div class="actions"><button type="button" class="primary" data-op="meet">' + (mAt ? '改面談時間' : '約面談') + '</button>' + (mAt ? '<button type="button" class="ghost" data-op="meet" data-v="cancel">取消面談</button>' : '') + '</div>' +
+        '<h4 style="margin-top:18px">排程</h4><div class="grid">' +
         '<div class="fld"><label class="lbl" for="pOwner">負責人</label><input type="text" id="pOwner" value="' + esc(p.owner || ME.name) + '"></div>' +
         '<div class="fld"><label class="lbl" for="pHours">評估工時</label><input type="text" id="pHours" value="' + esc(p.hours || '') + '" placeholder="例：16 小時"></div>' +
         '<div class="fld"><label class="lbl" for="pStart">開始</label><input type="date" id="pStart" value="' + esc(p.start || '') + '"></div>' +
@@ -180,6 +186,7 @@
       '<h3 class="d-title">' + esc(s.title) + '</h3><div class="d-sub">' + esc(s.dept) + '・' + esc(s.name) + '・主管 ' + esc(s.manager) + '・送出 ' + esc(fmt(i.created)) + '</div>' +
       '<ol class="prog' + (back ? ' back' : '') + '">' + sp.labels.map((x, k) => '<li class="' + (k < sp.at ? 'done' : k === sp.at ? 'cur' : '') + '"><span></span>' + esc(k === sp.back ? '退回' : x) + '</li>').join('') + '</ol>' +
       (i.review ? '<div class="d-review ' + (i.review.result === '退回' ? 'bad' : '') + '"><b>' + esc(i.review.by) + ' ' + esc(i.review.result) + '</b>　' + esc(fmt(i.review.at)) + (i.review.note ? '<p>' + esc(i.review.note) + '</p>' : '') + '</div>' : '') +
+      (i.meet && i.meet.at ? '<div class="d-plan"><div><span>面談</span><b>' + esc(meetS(i.meet)) + '</b></div></div>' : '') +
       (p.start || p.owner ? '<div class="d-plan"><div><span>負責人</span><b>' + esc(p.owner) + '</b></div><div><span>評估工時</span><b>' + esc(p.hours || '—') + '</b></div><div><span>排程</span><b>' + esc(fmtD(p.start) || '?') + '～' + esc(fmtD(p.end) || '?') + '</b></div></div>' : '') +
       act +
       '<h4>申請內容</h4><dl class="d-fields">' + (i.fields || []).filter(f => f.value !== '' && f.value != null && !(Array.isArray(f.value) && !f.value.length)).map(f => '<div class="' + (f.long ? 'long' : '') + '"><dt>' + esc(f.label) + '</dt><dd>' + esc(Array.isArray(f.value) ? f.value.join('、') : f.value) + '</dd></div>').join('') + '</dl>' +
@@ -196,13 +203,15 @@
       if(!payload.start || !payload.end){ FX.shake([$('pStart'), $('pEnd')].filter(x => !x.value)); toast('請選開始和預計完成日'); return; }
       if(payload.end < payload.start){ toast('預計完成日不能早於開始日'); return; } }
     if(op === 'status'){ payload.status = b.dataset.v; if(payload.status === i.status) return; }
+    if(op === 'meet'){ payload.at = b.dataset.v === 'cancel' ? '' : $('mAt').value.slice(0, 16);
+      if(b.dataset.v !== 'cancel' && !payload.at){ FX.shake([$('mAt')]); toast('請選面談時間'); return; } }
     if(op === 'comment'){ payload.note = $('cNote').value.trim(); if(!payload.note){ $('cNote').focus(); return; } }
     const label = b.textContent; b.disabled = true; b.classList.add('loading');
     try{
       const j = await call({action:'update', pin: store.get('dd-pin'), id: i.id, op, payload});
       const k = ITEMS.findIndex(x => x.id === i.id); if(k >= 0) ITEMS[k] = j.item;
       kpis(); chips(); list(); drawD();
-      const msg = {approve:'已核准', reject:'已退回', plan:'已排程', status:'進度已更新', comment:'已留言'}[op];
+      const msg = {approve:'已核准', reject:'已退回', plan:'已排程', status:'進度已更新', comment:'已留言', meet: payload.at ? '已約面談，已通知申請人' : '已取消面談'}[op];
       toast(msg);
       if(op === 'approve' || (op === 'status' && payload.status === '已結案')) FX.burst(innerWidth - 200, 140, 110);
     }catch(err){ toast(err.message); b.disabled = false; b.classList.remove('loading'); b.textContent = label; }
@@ -210,9 +219,9 @@
 
   function csv(){
     const L = visible();
-    const H = ['單號','送出時間','狀態','部門','申請人','部門主管','需求類型','優先等級','需求標題','期望完成日','負責人','評估工時','排程開始','排程結束','主管審核','審核意見'];
+    const H = ['單號','送出時間','狀態','部門','申請人','部門主管','需求類型','優先等級','需求標題','期望完成日','面談','負責人','評估工時','排程開始','排程結束','主管審核','審核意見'];
     const rows = L.map(i => { const s = i.summary || {}, p = i.plan || {}, r = i.review || {};
-      return [i.id, fmt(i.created), i.status, s.dept, s.name, s.manager, s.type, s.pri, s.title, fmtD(s.due), p.owner, p.hours, fmtD(p.start), fmtD(p.end), r.result ? r.by + ' ' + r.result : '', r.note]; });
+      return [i.id, fmt(i.created), i.status, s.dept, s.name, s.manager, s.type, s.pri, s.title, fmtD(s.due), meetS(i.meet), p.owner, p.hours, fmtD(p.start), fmtD(p.end), r.result ? r.by + ' ' + r.result : '', r.note]; });
     const text = '﻿' + [H].concat(rows).map(r => r.map(v => '"' + String(v ?? '').replace(/"/g, '""') + '"').join(',')).join('\r\n');
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], {type:'text/csv'})); a.download = '需求統整_' + new Date().toISOString().slice(0,10) + '.csv';
     document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);

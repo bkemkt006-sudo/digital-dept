@@ -32,6 +32,7 @@
   const pad = n => String(n).padStart(2,'0');
   const fmt = iso => { if(!iso) return ''; const d = new Date(iso); return d.getFullYear() + '/' + pad(d.getMonth()+1) + '/' + pad(d.getDate()) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes()); };
   const fmtD = s => s ? String(s).replace(/-/g,'/') : '';
+  const meetT = at => at.slice(5,7) + '/' + at.slice(8,10) + '（' + '日一二三四五六'.charAt(new Date(at.slice(0,10) + 'T00:00:00').getDay()) + '）' + at.slice(11,16);   // 面談：12/04（四）14:00
   const SKEY = {'待主管審核':'wait','已核准':'ok','排程中':'plan','進行中':'doing','待驗收':'check','已結案':'done','退回':'back'};
   const STEPS = ['送出','主管審核','排程','進行中','待驗收','結案'];
   const stepOf = s => ({'待主管審核':1,'已核准':2,'排程中':3,'進行中':3,'待驗收':4,'已結案':5,'退回':1})[s] ?? 0;
@@ -52,12 +53,14 @@
   function view(i){
     const sp = stepsOf(i), back = i.status === '退回', p = i.plan || {}, line = ((C.backend || {}).lineId || '').trim();
     const nick = n => (i.call || {})[n] || n, who = i.status === '待主管審核' && Array.isArray(i.chain) ? i.chain[+i.stage || 0] : '';
+    const m = i.status !== '已結案' && i.meet, mt = m ? meetT(m.at) + (m.ok ? ' ✓' : m.ask ? '（要換時間）' : '（待回覆）') : '';
     $('res').innerHTML =
       '<div class="d-head"><span class="st ' + (SKEY[i.status] || '') + '">' + esc(who ? '待 ' + nick(who) + ' 審核' : i.status) + '</span><span class="mono">' + esc(i.id) + '</span></div>' +
       '<h3 class="d-title">' + esc(i.title) + '</h3><div class="d-sub">' + esc(i.dept) + '・' + esc(nick(i.name)) + (i.pri ? '・' + esc(i.pri) : '') + '・送出 ' + esc(fmt(i.created)) + '</div>' +
       '<ol class="prog' + (back ? ' back' : '') + '">' + sp.labels.map((x, k) => '<li class="' + (k < sp.at ? 'done' : k === sp.at ? 'cur' : '') + '"><span></span>' + esc(k === sp.back ? '退回' : x) + '</li>').join('') + '</ol>' +
       (back && i.review && i.review.note ? '<div class="d-review bad"><b>退回原因</b><p>' + esc(i.review.note) + '</p></div>' : '') +
-      (p.start ? '<div class="d-plan"><div><span>負責人</span><b>' + esc(nick(p.owner)) + '</b></div><div><span>排程</span><b>' + esc(fmtD(p.start)) + '～' + esc(fmtD(p.end)) + '</b></div></div>' : '') +
+      (p.start || mt ? '<div class="d-plan">' + (mt ? '<div><span>面談</span><b>' + esc(mt) + '</b></div>' : '') +
+        (p.start ? '<div><span>負責人</span><b>' + esc(nick(p.owner)) + '</b></div><div><span>排程</span><b>' + esc(fmtD(p.start)) + '～' + esc(fmtD(p.end)) + '</b></div>' : '') + '</div>' : '') +
       '<h4>紀錄</h4><ol class="tl">' + (i.log || []).slice().reverse().map(l => '<li><b>' + esc(nick(l.by)) + '</b> ' + esc(l.action) + '<time>' + esc(fmt(l.at)) + '</time></li>').join('') + '</ol>' +
       (line && i.name && !liffTok ? '<div class="actions"><button type="button" class="primary" id="lineBind">綁定 LINE</button></div>' : '');
     if($('lineBind')) $('lineBind').onclick = () => window.open('https://line.me/R/oaMessage/' + encodeURIComponent(line) + '/?' + encodeURIComponent('綁定 ' + i.name), '_blank', 'noopener');

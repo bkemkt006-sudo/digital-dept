@@ -137,6 +137,8 @@
 .cd-f span { text-align: center; padding: 6px 0; border-radius: 7px; font-weight: 700; background: #1A7A65; color: #FAF7F0; transition: transform .15s, box-shadow .15s; }
 .cd-f span + span { background: #F9EAE7; color: #8E2E24; }
 .cd-f.col { grid-template-columns: 1fr; padding-top: 9px; }
+.cd-f span.n { background: #EFECE5; color: #221D1A; }
+.cd-mt { font-size: 17px; font-weight: 700; color: #125B4A; }
 .cd-f.col span { background: #EFECE5; color: #221D1A; font-weight: 500; }
 .cd-f span.press { transform: scale(.9); box-shadow: 0 0 0 4px rgba(26, 122, 101, .35); }
 .nt { width: 200px; display: flex; background: #FBF9F4; border-radius: 10px; overflow: hidden; font-size: 11px; }
@@ -224,7 +226,8 @@
       { n: '送出', p: 0, cap: '點「填需求單」，申請人會自動帶好，填完按「送出申請」。', run: () => sFill(false) },
       { n: '主管', p: 1, cap: '單子先到你的部門主管，主管按「核准」才往下走。', run: () => sReview(1, '已轉給 協理 審核') },
       { n: '協理', p: 2, cap: '再到協理核准，才會交給數位發展部排程。', run: () => sReview(2, '已轉給數位發展部排程') },
-      { n: '排程', p: 0, cap: '核准、排好日期，都會在 LINE 通知你。', run: sDone },
+      { n: '面談', p: 0, cap: '需要當面了解時，會在 LINE 約你面談，按「可以」或「換時間」。', run: sMeet },
+      { n: '排程', p: 0, cap: '排好會在 LINE 通知你起訖日和負責人。', run: sDone },
       { n: '查進度', p: 0, cap: '點「查進度」看你的單走到哪一關；被退回也會通知你原因。', run: sTrack }
     ],
     mgr: [
@@ -403,9 +406,15 @@
       await botSays(at, card(2, '待 協理 審核', 'wait')); await sleep(1500);
     }
   }
-  async function sDone(){
+  async function sMeet(){
     await botSays(0, notice(ID + ' 已核准', '已轉給數位發展部排程')); await sleep(1100);
-    await botSays(0, notice(ID + ' 已排程', '12/04～12/09，有進度會再通知你', '#B08040')); await sleep(900);
+    const c = await botSays(0, card(null, '面談邀請', 'wait', '<div class="cd-b"><div class="cd-t">' + TITLE + '</div><div class="cd-mt">12/03（四）14:00</div></div><div class="cd-f"><span>可以</span><span class="n">換時間</span></div>'));
+    await sleep(1500); await press(c.querySelector('.cd-f span'));
+    add(0, '<div class="bub">面談時間可以</div>', true); await sleep(450);
+    await botSays(0, notice('已回覆：時間可以', ID + ' 面談 12/03（四）14:00')); await sleep(900);
+  }
+  async function sDone(){
+    await botSays(0, notice(ID + ' 已排程', '12/04～12/09（負責：數位發展部），有進度會再通知你', '#B08040')); await sleep(1100);
   }
   async function sTrack(){
     tapMenu(0, 1); add(0, '<div class="bub">查進度</div>', true); await sleep(300);

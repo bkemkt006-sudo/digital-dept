@@ -134,6 +134,8 @@ function schedule() {
   return { ok: true, today: today, earliest: earliest, lastEnd: last > today ? last : '', busy: Object.keys(busy).sort(),
     queue: items.filter(x => x.status === '待主管審核' || x.status === '已核准').length };
 }
+/* 面談時間顯示：2026-12-04T14:00 → 12/04（四）14:00 */
+function meetText(at) { const s = String(at || ''), p = s.slice(0, 10).split('-'); return p[1] + '/' + p[2] + '（' + '日一二三四五六'.charAt(new Date(Date.UTC(+p[0], +p[1] - 1, +p[2])).getUTCDay()) + '）' + s.slice(11, 16); }
 function addDays(s, n) { const p = s.split('-'); const d = new Date(Date.UTC(+p[0], +p[1] - 1, +p[2] + n)); return d.toISOString().slice(0, 10); }
 function workday(s) { const p = s.split('-'), w = new Date(Date.UTC(+p[0], +p[1] - 1, +p[2])).getUTCDay(); return w !== 0 && w !== 6; }
 
@@ -147,6 +149,7 @@ function publicView(rec) {
     chain: chain, stage: +rec.stage || 0, rejectAt: rec.rejectAt != null ? rec.rejectAt : null, call: call,
     review: rv ? { result: rv.result, at: rv.at, note: rv.result === '退回' ? rv.note : '' } : null,
     plan: p ? { owner: p.owner, start: p.start, end: p.end } : null,
+    meet: rec.meet && rec.meet.at ? { at: rec.meet.at, ok: !!rec.meet.ok, ask: !!rec.meet.ask } : null,
     log: log
   };
 }
@@ -217,6 +220,23 @@ function update(me, req, dry) {
         if (['待主管審核', '退回'].indexOf(rec.status) >= 0) throw new Error('主管核准後才能執行');
         if (EXEC_STATUS.indexOf(p.status) < 0) throw new Error('狀態不正確');
         rec.status = p.status; log('狀態改為「' + p.status + '」');
+        break;
+      /* 面談（一律當面）：數位發展部約時間（at＝YYYY-MM-DDTHH:mm，空字串＝取消）；申請人回「可以」或「換時間」。面談不占排程空檔 */
+      case 'meet': {
+        if (me.role !== 'executor') throw new Error('只有數位發展部可以約面談');
+        if (['待主管審核', '退回', '已結案'].indexOf(rec.status) >= 0) throw new Error('主管核准後、結案前才能約面談');
+        const at = String(p.at || '').slice(0, 16);
+        if (at && !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(at)) throw new Error('面談時間格式不對');
+        rec.meet = at ? { at: at, ok: false, ask: false } : null;
+        log(at ? '約面談 ' + meetText(at) : '取消面談');
+        break;
+      }
+      case 'meetOk':
+      case 'meetChange':
+        if (me.name !== (rec.summary || {}).name) throw new Error('只有申請人可以回覆面談時間');
+        if (!rec.meet || !rec.meet.at) throw new Error('這張單目前沒有約面談');
+        rec.meet.ok = req.op === 'meetOk'; rec.meet.ask = req.op === 'meetChange';
+        log(rec.meet.ok ? '面談時間可以' : '面談要換時間');
         break;
       case 'comment':
         if (!note) throw new Error('請輸入內容');

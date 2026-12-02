@@ -77,7 +77,9 @@ function lineValidate() {
     退回原因卡: rejectCard(id),
     回覆小卡: noticeCard('ok', id + ' 已核准', '已轉給 協理 審核', [QR_PROGRESS()], SENDER.approver),
     使用說明: guideMsg(),
-    排程空檔: scheduleCard()
+    排程空檔: scheduleCard(),
+    約面談卡: meetPickCard(Object.assign({}, rec, { status: '已核准' })),
+    面談邀請: meetCard(Object.assign({}, rec, { status: '已核准', meet: { at: '2026-12-04T14:00', ok: false, ask: false } }))
   };
   const bad = [];
   Object.keys(samples).forEach(k => {
@@ -108,11 +110,16 @@ function md(s) { return s ? String(s).slice(5).replace('-', '/') : '?'; }
 function actionsFor(rec, v) {
   const me = v && v.me, who = v && v.who, id = rec.id, st = rec.status;
   if (st === '待主管審核') return who && who === reviewerOf(rec) ? [pb('核准', 'a=approve&id=' + id, '核准 ' + id), pb('退回', 'a=reject&id=' + id, '退回 ' + id)] : [];
+  const m = rec.meet && rec.meet.at ? rec.meet : null;
+  if (m && !m.ok && !m.ask && who && who === (rec.summary || {}).name && st !== '已結案')   // 申請人回覆面談時間
+    return [pb('可以', 'a=mok&id=' + id, '面談時間可以'), pb('換時間', 'a=mchg&id=' + id, '面談要換時間')];
   if (!me || me.role !== 'executor') return [];
-  if (st === '已核准') return [pb('排程', 'a=plan&id=' + id, '排程 ' + id)];
-  if (st === '排程中') return [pb('開始進行', 'a=status&s=進行中&id=' + id, id + ' 進行中'), pb('重新排程', 'a=plan&id=' + id, '排程 ' + id)];
-  if (st === '進行中') return [pb('待驗收', 'a=status&s=待驗收&id=' + id, id + ' 待驗收')];
-  if (st === '待驗收') return [pb('結案', 'a=status&s=已結案&id=' + id, id + ' 結案')];
+  const meetBtn = pb(m ? '改面談時間' : '約面談', 'a=meet&id=' + id, '約面談 ' + id);
+  if (st === '已核准') return [pb('排程', 'a=plan&id=' + id, '排程 ' + id), meetBtn];
+  if (st === '排程中') return [pb('開始進行', 'a=status&s=進行中&id=' + id, id + ' 進行中'), pb('重新排程', 'a=plan&id=' + id, '排程 ' + id), meetBtn];
+  const redo = m && m.ask ? [meetBtn] : [];             // 申請人要換面談時間時，後面的狀態也給「改面談時間」
+  if (st === '進行中') return [pb('待驗收', 'a=status&s=待驗收&id=' + id, id + ' 待驗收')].concat(redo);
+  if (st === '待驗收') return [pb('結案', 'a=status&s=已結案&id=' + id, id + ' 結案')].concat(redo);
   return [];
 }
 /* ---------- 卡片樣式（設計規格：design/LINE全套個性設計規格.md） ---------- */
@@ -173,14 +180,16 @@ function statusText(rec) { const r = reviewerOf(rec); return r ? '待 ' + callNa
 function bubble(rec, v) {
   const s = rec.summary || {}, p = rec.plan, rv = rec.review, back = rec.status === '退回';
   const st = stepsOf(rec), t = TONE[rec.status] || TONE['已結案'];
-  const rows = [];
+  const rows = [], m = rec.meet && rec.meet.at && rec.status !== '已結案' ? rec.meet : null;
+  if (m) rows.push(kv('面談', meetText(m.at) + (m.ok ? ' ✓' : m.ask ? '（要換時間）' : '（待回覆）')));
   if (p && p.start) { rows.push(kv('排程', md(p.start) + '～' + md(p.end))); rows.push(kv('負責', callName(p.owner))); }
   if (back && rv && rv.note) rows.push(kv('退回原因', rv.note));
   rows.push(kv('申請', ((s.dept || '') + ' ' + callName(s.name)).trim()));
   const acts = actionsFor(rec, v), foot = [];
-  if (acts.length === 2) {
+  if (acts.length >= 2) {                               // 前兩顆並排，第三顆（約面談）另起一行
     const red = acts[1].label === '退回';
     foot.push({ type: 'box', layout: 'horizontal', spacing: 'sm', contents: [softBtn(acts[0], '#1A7A65', '#FAF7F0'), softBtn(acts[1], red ? '#F9EAE7' : '#EFECE5', red ? '#8E2E24' : INK)] });
+    acts.slice(2).forEach(a => foot.push(softBtn(a, '#F6EFE2', '#7A5318')));
   } else if (acts.length === 1) foot.push(softBtn(acts[0], '#1A7A65', '#FAF7F0'));
   foot.push({ type: 'button', style: 'link', color: '#1A7A65', height: 'sm', action: { type: 'uri', label: '看詳細', uri: 'https://liff.line.me/' + LIFF_ID + '/track.html?id=' + encodeURIComponent(rec.id) } });
   return {
@@ -234,7 +243,7 @@ function guideMsg() {
     step('2', '填需求單', ['點圖文選單「填需求單」。', '從 LINE 打開，申請人會自動帶好，填完內容按「送出申請」。'],
       [softBtn({ type: 'uri', label: '填需求單', uri: 'https://liff.line.me/' + LIFF_ID }, '#1A7A65', '#FAF7F0')]),
     step('3', '主管審核', ['送出後依序給部門主管、協理審核。', '輪到誰，誰的 LINE 就會收到卡片，按「核准」才往下一關；被退回會通知你原因。']),
-    step('4', '排程與通知', ['全部核准後由數位發展部排程。', '排好、開始、完成都會在 LINE 通知你。', '想知道最快哪天能開工，按「排程空檔」。'], [msgBtn('排程空檔')]),
+    step('4', '排程與通知', ['全部核准後由數位發展部排程。', '需要當面了解時會在 LINE 約你面談，按「可以」或「換時間」。', '排好、開始、完成都會在 LINE 通知你。', '想知道最快哪天能開工，按「排程空檔」。'], [msgBtn('排程空檔')]),
     step('5', '查進度', ['「查進度」：看你的申請走到哪一關。', '「待辦審核」：只列要你處理的單（主管審核用）。'],
       [softBtn({ type: 'uri', label: '看動畫教學', uri: SITE + 'guide.html' }, '#1A7A65', '#FAF7F0'), msgBtn('查進度')].map((b, i) => i ? Object.assign(b, { margin: 'sm' }) : b))
   ];
@@ -267,17 +276,38 @@ function scheduleCard() {
     footer: { type: 'box', layout: 'vertical', paddingAll: '10px', contents: [softBtn({ type: 'uri', label: '填需求單', uri: 'https://liff.line.me/' + LIFF_ID }, '#1A7A65', '#FAF7F0')] } } };
 }
 
-/* 排程選日期卡：phase＝'1/2' 選開始日、'2/2' 選結束日 */
-function planCard(id, phase, title, hintLabel, hintValue, dateAction) {
+/* 排程選日期卡：phase＝'1/2' 選開始日、'2/2' 選結束日；head 給了就換標題（約面談用） */
+function planCard(id, phase, title, hintLabel, hintValue, dateAction, head) {
   return { type: 'flex', altText: id + ' ' + title + '（' + hintLabel + ' ' + hintValue + '）', sender: SENDER.schedule, contents: { type: 'bubble', size: 'kilo',
     styles: { body: { backgroundColor: PAPER }, footer: { backgroundColor: PAPER, separator: true, separatorColor: '#EAE4D8' } },
-    header: { type: 'box', layout: 'vertical', paddingAll: '0px', contents: [topBar('#1A7A65'), headRow('#1E2424', '#F5F2EA', '排程設定・' + phase, id)] },
+    header: { type: 'box', layout: 'vertical', paddingAll: '0px', contents: [topBar('#1A7A65'), headRow('#1E2424', '#F5F2EA', head || '排程設定・' + phase, id)] },
     body: { type: 'box', layout: 'vertical', spacing: 'sm', paddingAll: '14px', contents: [
       { type: 'text', text: title, weight: 'bold', size: 'md', color: INK },
       { type: 'box', layout: 'baseline', spacing: 'sm', backgroundColor: '#F3EFE6', cornerRadius: '8px', paddingAll: '10px', contents: [
         { type: 'text', text: hintLabel, size: 'xs', color: MUTED, flex: 2 },
         { type: 'text', text: hintValue, size: 'sm', weight: 'bold', color: '#125B4A', flex: 4 }] }] },
     footer: { type: 'box', layout: 'vertical', paddingAll: '10px', contents: [{ type: 'button', style: 'primary', color: '#1A7A65', height: 'sm', action: dateAction }] } } };
+}
+/* 約面談：LINE 的日期時間選單，預設下一個工作天 14:00 */
+function meetPickCard(rec) {
+  const tz = Session.getScriptTimeZone() || 'Asia/Taipei', now = Utilities.formatDate(new Date(), tz, "yyyy-MM-dd'T'HH:mm");
+  let d = addDays(now.slice(0, 10), 1); while (!workday(d)) d = addDays(d, 1);
+  const cur = rec.meet && rec.meet.at, s = rec.summary || {};
+  const act = { type: 'datetimepicker', label: '選擇面談時間', data: 'a=mset&id=' + rec.id, mode: 'datetime', initial: cur && cur > now ? cur : d + 'T14:00', min: now };
+  return planCard(rec.id, '', cur ? '改面談時間' : '請選擇面談時間', cur ? '目前' : '申請人', cur ? meetText(cur) : ((s.dept || '') + ' ' + callName(s.name)).trim(), act, '約面談');
+}
+/* 面談邀請（推給申請人）：時間＋「可以」「換時間」 */
+function meetCard(rec) {
+  const s = rec.summary || {}, at = rec.meet.at;
+  return { type: 'flex', altText: rec.id + ' 面談邀請：' + meetText(at), sender: SENDER.schedule, contents: { type: 'bubble', size: 'kilo',
+    styles: { body: { backgroundColor: PAPER }, footer: { backgroundColor: PAPER, separator: true, separatorColor: '#EAE4D8' } },
+    header: { type: 'box', layout: 'vertical', paddingAll: '0px', contents: [topBar('#B08040'), headRow('#F6EFE2', '#7A5318', '面談邀請', rec.id)] },
+    body: { type: 'box', layout: 'vertical', spacing: 'sm', paddingAll: '14px', contents: [
+      { type: 'text', text: s.title || '（無標題）', weight: 'bold', size: 'sm', color: INK, wrap: true, maxLines: 2 },
+      { type: 'text', text: meetText(at), weight: 'bold', size: 'xl', color: '#125B4A', margin: 'md' },
+      { type: 'text', text: '數位發展部想當面了解這個需求，時間可以嗎？', size: 'xs', color: '#5B554C', wrap: true }] },
+    footer: { type: 'box', layout: 'horizontal', spacing: 'sm', paddingAll: '10px', contents: [
+      softBtn(pb('可以', 'a=mok&id=' + rec.id, '面談時間可以'), '#1A7A65', '#FAF7F0'), softBtn(pb('換時間', 'a=mchg&id=' + rec.id, '面談要換時間'))] } } };
 }
 function weekday(s) { const p = String(s).split('-'); return '日一二三四五六'.charAt(new Date(Date.UTC(+p[0], +p[1] - 1, +p[2])).getUTCDay()); }
 
@@ -539,6 +569,15 @@ function onPostback(ev, uid) {
       return act(ev, uid, id, 'plan', { owner: actor.name, start: pl.start, end: date });
     }
     case 'status': return act(ev, uid, id, 'status', { status: q.s });
+    case 'meet': {
+      if (actor.role !== 'executor') throw new Error('只有數位發展部可以約面談');
+      const sh = sheet(), r = findRow(sh, id);
+      if (!r) throw new Error('找不到這張單');
+      return lineReply(ev.replyToken, meetPickCard(JSON.parse(sh.getRange(r, COLS.length).getValue())));
+    }
+    case 'mset': return act(ev, uid, id, 'meet', { at: (ev.postback.params || {}).datetime || '' });
+    case 'mok': return act(ev, uid, id, 'meetOk', {});
+    case 'mchg': return act(ev, uid, id, 'meetChange', {});
   }
 }
 
@@ -552,7 +591,10 @@ function act(ev, uid, id, op, payload) {
     approve: () => noticeCard('ok', pre.id + ' 已核准', nx ? '已轉給 ' + callName(nx) + ' 審核' : '已轉給數位發展部排程', [QR_PROGRESS()], SENDER.approver),
     reject: () => noticeCard('warn', pre.id + ' 已退回', '原因：' + payload.note, [QR_PROGRESS()], SENDER.alert),
     plan: () => noticeCard('ok', pre.id + ' 已排程', md(payload.start) + '～' + md(payload.end), [QR_PROGRESS()], SENDER.schedule),
-    status: () => noticeCard('ok', pre.id + ' 已改為「' + payload.status + '」', '', [QR_PROGRESS()], SENDER.schedule)
+    status: () => noticeCard('ok', pre.id + ' 已改為「' + payload.status + '」', '', [QR_PROGRESS()], SENDER.schedule),
+    meet: () => pre.meet ? noticeCard('ok', pre.id + ' 已約面談', meetText(pre.meet.at) + '，已通知申請人', [QR_PROGRESS()], SENDER.schedule) : noticeCard('info', pre.id + ' 已取消面談', '', [QR_PROGRESS()], SENDER.schedule),
+    meetOk: () => noticeCard('ok', '已回覆：時間可以', pre.id + ' 面談 ' + meetText(pre.meet.at), [QR_PROGRESS()], SENDER.schedule),
+    meetChange: () => noticeCard('info', '已通知數位發展部換時間', '會再跟你約新的面談時間。', [QR_PROGRESS()], SENDER.schedule)
   }[op]();
   if (!lineReply(ev.replyToken, card)) return;
   try { update(actor, req); } catch (err) { linePush(uid, noticeCard('warn', id + ' 沒有完成', String(err.message || err))); }
@@ -651,5 +693,10 @@ function lineNotify(rec, op, actor) {
     case 'reject': { const t = head + '\n已退回：' + ((rec.review || {}).note || ''); send(own, t, SENDER.alert); send(boss, t, SENDER.alert); break; }
     case 'plan': send(own, head + '\n已排程：' + md(rec.plan.start) + '～' + md(rec.plan.end) + '（' + callName(rec.plan.owner) + '）', SENDER.schedule); break;
     case 'status': { const t = head + '\n狀態：' + rec.status; send(own, t, SENDER.schedule); if (rec.status === '已結案') send(boss, t, SENDER.schedule); break; }
+    case 'meet':                                         // 約面談推給申請人（附可以／換時間）；回「可以」不另外通知，省額度
+      if (rec.meet) own.forEach(u => linePush(u, meetCard(rec))); else send(own, head + '\n面談取消', SENDER.schedule);
+      break;
+    case 'meetChange': USERS.filter(u => u.role === 'executor').forEach(ex =>
+      uidsOf(ex.name).forEach(u => linePush(u, withSender(cardFor(rec, { who: ex.name, me: ex }, head + '\n' + callName(s.name) + ' 想換面談時間'), SENDER.schedule)))); break;
   }
 }
