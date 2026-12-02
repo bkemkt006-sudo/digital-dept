@@ -325,10 +325,6 @@
               "desc": "新系統、既有系統（如 ERP）功能新增或修改"
             },
             {
-              "value": "外部廠商協作",
-              "desc": "需與外部工程師、技術廠商溝通、追蹤進度或測試驗收"
-            },
-            {
               "value": "官網／品牌官網",
               "desc": "企業官網、品牌官網功能優化或 AI 應用整合"
             },
@@ -385,39 +381,6 @@
           "required": false,
           "hint": "例：ERP、品牌官網、某某工程公司；沒有可不填",
           "width": "full"
-        },
-        {
-          "id": "users",
-          "label": "使用部門／人數",
-          "type": "text",
-          "required": false,
-          "hint": "例：業務部、倉管，約 10 人",
-          "width": "half"
-        },
-        {
-          "id": "freq",
-          "label": "使用頻率",
-          "type": "select",
-          "required": false,
-          "hint": "",
-          "width": "half",
-          "options": [
-            {
-              "value": "每天"
-            },
-            {
-              "value": "每週"
-            },
-            {
-              "value": "每月"
-            },
-            {
-              "value": "不定期"
-            },
-            {
-              "value": "一次性"
-            }
-          ]
         }
       ]
     },
@@ -441,43 +404,11 @@
           "width": "half"
         },
         {
-          "id": "dueWhy",
-          "label": "期限原因",
-          "type": "text",
-          "required": false,
-          "hint": "例：配合客戶稽核、法規生效日",
-          "width": "half"
-        },
-        {
-          "id": "dataOwner",
-          "label": "資料提供窗口",
-          "type": "text",
-          "required": false,
-          "hint": "誰提供資料、回答問題",
-          "width": "half"
-        },
-        {
-          "id": "acceptor",
-          "label": "驗收人",
-          "type": "text",
-          "required": false,
-          "hint": "完成後誰測試確認，空白即申請人",
-          "width": "half"
-        },
-        {
-          "id": "files",
-          "label": "附件說明",
-          "type": "text",
-          "required": false,
-          "hint": "現有表單、Excel、截圖、範例等（檔案另外附上）",
-          "width": "full"
-        },
-        {
           "id": "memo",
           "label": "備註",
           "type": "textarea",
           "required": false,
-          "hint": "",
+          "hint": "附件、範例或其他補充（檔案另外交給數位發展部）",
           "width": "full"
         },
         {
