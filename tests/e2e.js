@@ -1,0 +1,342 @@
+// 後端全流程測試：node tests/e2e.js（用 gas.js 模擬 Apps Script，不碰正式試算表、不發 LINE）
+const { createEnv } = require('./gas.js');
+const repo = process.argv[2] || require('path').join(__dirname, '..');
+let pass = 0; const fails = [], notes = [];
+const ok = (name, cond, extra) => { if (cond) pass++; else fails.push(name + (extra ? ' → ' + extra : '')); console.log((cond ? '  ✓ ' : '  ✗ ') + name + (!cond && extra ? ' → ' + extra : '')); };
+const sec = t => console.log('\n■ ' + t);
+
+/* Flex 結構檢查（LINE 會拒收的常見原因） */
+function lint(msg, where) {
+  const bad = [];
+  const walk = (o, p) => {
+    if (o === undefined) return bad.push(p + ' undefined');
+    if (o === null || typeof o !== 'object') return;
+    if (Array.isArray(o)) return o.forEach((x, i) => walk(x, p + '[' + i + ']'));
+    if (o.type === 'text' && !o.contents && (typeof o.text !== 'string' || !o.text.length)) bad.push(p + ' 空的 text');
+    if (o.type === 'postback') { if (!o.data || o.data.length > 300) bad.push(p + ' postback data'); if (o.displayText && o.displayText.length > 300) bad.push(p + ' displayText 太長'); }
+    if ((o.type === 'postback' || o.type === 'message' || o.type === 'uri' || o.type === 'datetimepicker') && 'label' in o && (!o.label || o.label.length > 40)) bad.push(p + ' label「' + o.label + '」');
+    if (o.type === 'uri' && (!/^https:\/\//.test(o.uri || '') || o.uri.length > 1000)) bad.push(p + ' uri');
+    if (o.type === 'datetimepicker' && o.initial < o.min) bad.push(p + ' initial<min');
+    if (o.type === 'carousel') { if (o.contents.length > 12 || !o.contents.length) bad.push(p + ' carousel 張數 ' + o.contents.length); if (new Set(o.contents.map(b => b.size)).size > 1) bad.push(p + ' carousel 大小不一'); }
+    if (o.type === 'bubble' && o.footer && !(o.footer.contents || []).length) bad.push(p + ' footer 沒有內容');
+    if (o.type === 'box' && o.layout !== undefined && !Array.isArray(o.contents)) bad.push(p + ' box 沒有 contents');
+    Object.keys(o).forEach(k => walk(o[k], p + '.' + k));
+  };
+  walk(msg, where);
+  if (msg.type === 'flex' && (!msg.altText || msg.altText.length > 400)) bad.push(where + ' altText');
+  if (msg.quickReply) { if (msg.quickReply.items.length > 13) bad.push(where + ' quickReply>13'); msg.quickReply.items.forEach(i => { if ((i.action.label || '').length > 20) bad.push(where + ' quickReply label 太長'); }); }
+  const size = Buffer.byteLength(JSON.stringify(msg));
+  if (size > 30000) bad.push(where + ' 訊息大小 ' + size + ' bytes');
+  return bad;
+}
+function lintAll(e, tag) {
+  const bad = [];
+  e.state.replies.forEach((r, i) => { if (r.messages.length > 5) bad.push('reply>5'); r.messages.forEach((m, j) => bad.push(...lint(m, tag + ' reply' + i + '.' + j))); });
+  e.state.pushes.forEach((r, i) => r.messages.forEach((m, j) => bad.push(...lint(m, tag + ' push' + i + '.' + j))));
+  return bad;
+}
+const form = t => ({ fields: [{ id: 'now', label: '現況與問題', value: '現在用紙本，常漏單', long: true }, { id: 'want', label: '期望結果', value: '改成線上', long: true }], summary: t });
+const pushTo = (e, uid) => e.state.pushes.filter(p => p.to === uid);
+const lastReply = e => e.state.replies[e.state.replies.length - 1];
+const alt = m => m.altText || m.text || '';
+
+/* 1. 內建 selfTest */
+sec('1. 內建 selfTest（repo 自帶的後端自測）');
+{
+  const e = createEnv(repo);
+  let err = '';
+  try { e.run('selfTest()'); } catch (x) { err = x.message; }
+  const lines = e.state.logs.filter(l => /^[✓✗]/.test(l));
+  ok('selfTest 全部通過（' + lines.filter(l => /^✓/.test(l)).length + '/' + lines.length + ' 項）', !err && lines.every(l => /^✓/.test(l)), err || lines.filter(l => /^✗/.test(l)).join('；'));
+  ok('selfTest 沒有留下測試資料', (e.state.sheets['需求'].rows.length === 1));
+  ok('selfTest 期間沒有推播、寄信', !e.state.pushes.length && !e.state.mails.length);
+}
+
+/* 2. LINE 全流程：影音設計部 邱昱華 → 高苗琳 → 黃淑芬 → 謝道昇排程 → 面談 → 結案 */
+sec('2. LINE 全流程（三關審核 → 排程 → 面談 → 結案）');
+const e = createEnv(repo);
+const A = e.user('邱昱華', '邱昱華'), B = e.user('高苗琳', '苗琳 Miao'), C = e.user('黃淑芬', '淑芬'), D = e.user('謝道昇', '道昇'), Z = e.user('路人', 'nobody');
+{
+  const w = e.post({ action: 'whoami', idToken: A.tok });
+  ok('綁定頁 whoami：從 LINE 名字猜到本人', w.ok && w.guess === '邱昱華', JSON.stringify(w));
+  ok('綁定 邱昱華（同仁，無權限）', e.post({ action: 'bindLine', idToken: A.tok, name: '邱昱華' }).role === '');
+  const wb = e.post({ action: 'whoami', idToken: B.tok });
+  ok('whoami：「苗琳 Miao」猜到 高苗琳', wb.guess === '高苗琳', JSON.stringify(wb));
+  ok('綁定 高苗琳＝審核權限（reviewer）', e.post({ action: 'bindLine', idToken: B.tok, name: '高苗琳' }).role === 'reviewer');
+  ok('綁定 黃淑芬＝approver', e.post({ action: 'bindLine', idToken: C.tok, name: '黃淑芬' }).role === 'approver');
+  ok('綁定 謝道昇＝executor', e.post({ action: 'bindLine', idToken: D.tok, name: '謝道昇' }).role === 'executor');
+  ok('不在名單的名字不能綁', e.post({ action: 'bindLine', idToken: Z.tok, name: '不存在的人' }).ok === false);
+  ok('沒有 LINE 身分不能綁', e.post({ action: 'bindLine', idToken: 'fake', name: '邱昱華' }).ok === false);
+  ok('已綁定再 whoami 直接回名字', e.post({ action: 'whoami', idToken: A.tok }).name === '邱昱華');
+
+  const s = e.post({ action: 'submit', prefix: 'DD', idToken: A.tok, data: form({ dept: '影音設計部', name: '邱昱華', manager: '高苗琳', type: '系統規劃與建置', pri: '一般', title: '請購單改線上', due: '2026-12-31' }) });
+  const id = s.id;
+  ok('送出成功、有單號 ' + id, s.ok && /^DD\d{4}-\d{3}$/.test(id));
+  ok('關卡＝高苗琳 → 黃淑芬', JSON.stringify(e.rec(id).chain) === '["高苗琳","黃淑芬"]', JSON.stringify(e.rec(id).chain));
+  ok('送出只推給第一關（高苗琳）', e.state.pushes.length === 1 && e.state.pushes[0].to === B.uid);
+  const c1 = e.state.pushes[0].messages[0];
+  ok('第一關審核卡有 核准／退回／看詳細・審核', /核准/.test(JSON.stringify(c1)) && /退回/.test(JSON.stringify(c1)) && /看詳細・審核/.test(JSON.stringify(c1)));
+  ok('審核卡看得到現況與問題', /常漏單/.test(JSON.stringify(c1)));
+
+  e.pb(A.uid, 'a=approve&id=' + id);
+  ok('申請人自己不能核准', e.rec(id).stage === 0 && /等 高苗琳 審核|等.*審核/.test(JSON.stringify(lastReply(e))), alt(lastReply(e).messages[0]));
+  e.pb(D.uid, 'a=approve&id=' + id);
+  ok('數位發展部不能核准', e.rec(id).stage === 0);
+  e.pb(C.uid.replace(/.$/, '0'), 'a=approve&id=' + id);
+  ok('沒綁定的 LINE 按核准無效', e.rec(id).stage === 0);
+  e.pb(B.uid, 'a=approve&id=' + id, null, true);
+  ok('偽造的 webhook（回覆權杖無效）核准不會寫入', e.rec(id).stage === 0 && e.rec(id).status === '待主管審核');
+
+  let n0 = e.state.pushes.length;
+  e.pb(B.uid, 'a=approve&id=' + id);
+  ok('高苗琳核准 → 進第二關', e.rec(id).stage === 1 && e.rec(id).status === '待主管審核');
+  ok('只推給黃淑芬（不吵申請人）', e.state.pushes.length === n0 + 1 && e.state.pushes[n0].to === C.uid);
+  ok('黃淑芬的審核卡並排排程表（carousel 2 張）', e.state.pushes[n0].messages[0].contents.type === 'carousel' && e.state.pushes[n0].messages[0].contents.contents.length === 2);
+  e.pb(B.uid, 'a=approve&id=' + id);
+  ok('高苗琳重按舊卡片不會多核准一關', e.rec(id).stage === 1);
+
+  // 看詳細頁（track，LINE 身分）
+  const tC = e.post({ action: 'track', id: id, idToken: C.tok });
+  ok('看詳細頁：輪到黃淑芬 canReview、有完整內容與排程表', tC.ok && tC.item.canReview === true && tC.item.fields.length === 2 && !!tC.item.schedule, JSON.stringify(tC).slice(0, 200));
+  const tA = e.post({ action: 'track', id: id, idToken: A.tok });
+  ok('看詳細頁：申請人看得到但不能審', tA.ok && tA.item.canReview === false);
+  ok('看詳細頁：無關的人看不到', e.post({ action: 'track', id: id, idToken: Z.tok }).ok === false);
+  ok('姓名查進度：只給公開欄位（沒有 fields）', (() => { const r = e.post({ action: 'track', id: id, name: '邱昱華' }); return r.ok && !r.item.fields && !r.item.schedule; })());
+
+  n0 = e.state.pushes.length;
+  const la = e.post({ action: 'lineAct', idToken: C.tok, id: id, op: 'approve', note: 'OK' });
+  ok('黃淑芬在看詳細頁核准 → 已核准', la.ok && e.rec(id).status === '已核准', JSON.stringify(la).slice(0, 200));
+  const got = e.state.pushes.slice(n0).map(p => p.to);
+  ok('全部核准：推給申請人、部門主管（高苗琳）、數位發展部', got.length === 3 && got.includes(A.uid) && got.includes(B.uid) && got.includes(D.uid), got.length + ' 則');
+  ok('數位發展部的卡有「排程」鈕', /"label":"排程"/.test(JSON.stringify(pushTo(e, D.uid).pop())));
+
+  // 排程
+  e.pb(C.uid, 'a=plan&id=' + id);
+  ok('主管不能排程', !e.rec(id).plan);
+  e.pb(D.uid, 'a=plan&id=' + id);
+  ok('排程 1/2 卡', /排程設定・1\/2/.test(JSON.stringify(lastReply(e))));
+  const sch = e.post({ action: 'schedule' });
+  const d0 = sch.earliest, d1 = e.run('addDays("' + d0 + '", 6)');
+  e.pb(D.uid, 'a=pstart&id=' + id, { date: d0 });
+  e.pb(D.uid, 'a=pend&id=' + id, { date: e.run('addDays("' + d0 + '", -1)') });
+  ok('結束日早於開始日被擋', !e.rec(id).plan);
+  e.pb(D.uid, 'a=plan&id=' + id); e.pb(D.uid, 'a=pstart&id=' + id, { date: d0 });
+  n0 = e.state.pushes.length;
+  e.pb(D.uid, 'a=pend&id=' + id, { date: d1 });
+  ok('排程完成 → 排程中 ' + d0 + '～' + d1, e.rec(id).status === '排程中' && e.rec(id).plan.start === d0 && e.rec(id).plan.end === d1);
+  ok('排程後只推「選面談」卡給申請人', e.state.pushes.length === n0 + 1 && e.state.pushes[n0].to === A.uid && /選面談・1\/2/.test(JSON.stringify(e.state.pushes[n0])));
+  const sch2 = e.post({ action: 'schedule' });
+  ok('排程空檔：最快可開始往後推到排程結束後', sch2.earliest > d1 && sch2.busy.length > 0, sch2.earliest);
+
+  // 面談
+  const days = e.run('meetDays(' + JSON.stringify(e.rec(id)) + ')');
+  ok('可選面談日都是排程期間內的平日', days.length > 0 && days.every(d => d >= d0 && d <= d1 && e.run('workday("' + d + '")')), days.join(','));
+  e.pb(B.uid, 'a=mday&id=' + id + '&d=' + days[0]);
+  ok('別人不能選面談', /只有申請人/.test(JSON.stringify(lastReply(e))));
+  e.pb(A.uid, 'a=mday&id=' + id + '&d=' + days[0]);
+  ok('選面談 2/2 時段卡', /選面談・2\/2/.test(JSON.stringify(lastReply(e))));
+  n0 = e.state.pushes.length;
+  e.pb(A.uid, 'a=mtime&id=' + id + '&at=' + days[0] + 'T14:00');
+  ok('面談約好 ' + days[0] + ' 14:00', (e.rec(id).meet || {}).at === days[0] + 'T14:00');
+  ok('面談約好推給數位發展部', e.state.pushes.length === n0 + 1 && e.state.pushes[n0].to === D.uid);
+  e.pb(A.uid, 'a=mtime&id=' + id + '&at=' + days[0] + 'T13:00');
+  ok('不是卡片上的時段被擋', e.rec(id).meet.at === days[0] + 'T14:00');
+
+  // 進度
+  e.pb(D.uid, 'a=status&s=待驗收&id=' + id);
+  ok('跳關（排程中直接待驗收）被擋成舊卡片', e.rec(id).status === '排程中');
+  n0 = e.state.pushes.length;
+  ['進行中', '待驗收', '已結案'].forEach(s2 => e.pb(D.uid, 'a=status&s=' + s2 + '&id=' + id));
+  ok('進行中 → 待驗收 → 已結案', e.rec(id).status === '已結案');
+  const st = e.state.pushes.slice(n0).map(p => p.to);
+  ok('進度推播：申請人 3 則＋結案通知部門主管 1 則', st.filter(u => u === A.uid).length === 3 && st.filter(u => u === B.uid).length === 1 && st.length === 4, st.length + ' 則');
+  e.pb(D.uid, 'a=plan&id=' + id);
+  ok('已結案不能再排程（舊卡片）', /已經是「已結案」/.test(JSON.stringify(lastReply(e))));
+  e.pb(D.uid, 'a=status&s=進行中&id=' + id);
+  ok('已結案不能被舊卡片改回進行中', e.rec(id).status === '已結案');
+  const total = e.state.pushes.length;
+  notes.push('一張三關的單從送出到結案，實際推播 ' + total + ' 則（交接文件估約 10 則）');
+  ok('整張單推播數 ≤ 12', total <= 12, total + ' 則');
+  ok('紀錄完整（送出、核准×2、排程、面談、狀態×3）', e.rec(id).log.length === 8, e.rec(id).log.map(l => l.action).join(' / '));
+}
+
+/* 3. 退回 → 修改後重送 */
+sec('3. 退回 → 修改後重送');
+{
+  const p0 = e.state.pushes.length;
+  const s = e.post({ action: 'submit', prefix: 'DD', idToken: A.tok, data: form({ dept: '影音設計部', name: '邱昱華', manager: '高苗琳', type: '其他', pri: '高', title: '第二張', due: '' }) });
+  const id = s.id;
+  ok('第二張單號遞增', /-002$/.test(id), id);
+  e.pb(B.uid, 'a=approve&id=' + id);
+  e.pb(C.uid, 'a=reject&id=' + id);
+  ok('黃淑芬按退回 → 回退回原因卡', /選擇退回原因/.test(JSON.stringify(lastReply(e))));
+  e.text(C.uid, '查進度');
+  ok('等退回原因時按查進度不會被當原因', e.rec(id).status === '待主管審核');
+  e.pb(C.uid, 'a=reject&id=' + id);
+  let n0 = e.state.pushes.length;
+  e.text(C.uid, '資料不足');
+  ok('選原因後退回、記退在第 2 關', e.rec(id).status === '退回' && e.rec(id).rejectAt === 1 && e.rec(id).review.note === '資料不足');
+  const toA = e.state.pushes.slice(n0).filter(p => p.to === A.uid);
+  ok('退回推給申請人，卡片有「修改後重送」', toA.length === 1 && /修改後重送/.test(JSON.stringify(toA[0])) && /\?edit=/.test(JSON.stringify(toA[0])));
+  ok('退回也通知部門主管（高苗琳）', e.state.pushes.slice(n0).some(p => p.to === B.uid));
+  ok('別人取不到草稿', e.post({ action: 'draft', idToken: B.tok, id: id }).ok === false);
+  ok('沒有 LINE 身分取不到草稿', e.post({ action: 'draft', id: id }).ok === false);
+  const dr = e.post({ action: 'draft', idToken: A.tok, id: id });
+  ok('申請人取回原內容', dr.ok && dr.item.summary.title === '第二張' && dr.item.review.note === '資料不足');
+  n0 = e.state.pushes.length;
+  const rs = e.post({ action: 'submit', editId: id, idToken: A.tok, data: form({ dept: '數位發展部', name: '謝道昇', manager: 'X', type: '其他', pri: '高', title: '第二張（補資料）' }) });
+  const r = e.rec(id);
+  ok('重送：同單號、回到第 2 關、部門／申請人不能被改', rs.ok && rs.id === id && r.stage === 1 && r.status === '待主管審核' && r.summary.name === '邱昱華' && r.summary.dept === '影音設計部' && r.summary.title === '第二張（補資料）', JSON.stringify(rs));
+  ok('重送只推給退回的那一關（黃淑芬），卡片寫上次退回原因', e.state.pushes.length === n0 + 1 && e.state.pushes[n0].to === C.uid && /上次退回/.test(JSON.stringify(e.state.pushes[n0])));
+  ok('重送後不能再重送', e.post({ action: 'submit', editId: id, idToken: A.tok, data: form({ title: 'x' }) }).ok === false);
+  e.pb(C.uid, 'a=approve&id=' + id);
+  ok('重送後核准 → 已核准', e.rec(id).status === '已核准');
+  // 說都不行
+  e.pb(D.uid, 'a=plan&id=' + id);
+  const d0 = e.post({ action: 'schedule' }).earliest, d1 = e.run('addDays("' + d0 + '", 4)');
+  e.pb(D.uid, 'a=pstart&id=' + id, { date: d0 }); e.pb(D.uid, 'a=pend&id=' + id, { date: d1 });
+  n0 = e.state.pushes.length;
+  e.pb(A.uid, 'a=mno&id=' + id);
+  ok('「這幾天都不行」→ 記錄並推紅色卡給數位發展部', e.rec(id).meet.no === true && e.state.pushes.length === n0 + 1 && e.state.pushes[n0].to === D.uid && /都不能面談/.test(JSON.stringify(e.state.pushes[n0])));
+  n0 = e.state.pushes.length;
+  const up = e.post({ action: 'update', pin: 'exec-pin-1', id: id, op: 'plan', payload: { owner: '謝道昇', start: d0, end: e.run('addDays("' + d1 + '", 7)') } });
+  ok('後台重新排程 → 面談清掉、再推選面談卡', up.ok && e.rec(id).meet === null && e.state.pushes.length === n0 + 1 && e.state.pushes[n0].to === A.uid);
+  notes.push('退回重送這張單到目前推播 ' + (e.state.pushes.length - p0) + ' 則');
+}
+
+/* 4. 特殊身分的關卡 */
+sec('4. 關卡計算（各種身分）');
+{
+  const chain = (dept, name) => JSON.stringify(e.run('chainFor(' + JSON.stringify({ dept, name }) + ')'));
+  ok('財務部 葉雅菁 → 劉怡伶 → 黃淑芬', chain('財務部', '葉雅菁') === '["劉怡伶","黃淑芬"]', chain('財務部', '葉雅菁'));
+  ok('財務部主管 劉怡伶 自己提 → 黃淑芬', chain('財務部', '劉怡伶') === '["黃淑芬"]');
+  ok('品牌行銷部 葉士豪 → 黃沛瑜 → 黃淑芬', chain('品牌行銷部', '葉士豪') === '["黃沛瑜","黃淑芬"]', chain('品牌行銷部', '葉士豪'));
+  ok('品牌行銷部 林建宏 → 林軒竹 → 黃淑芬', chain('品牌行銷部', '林建宏') === '["林軒竹","黃淑芬"]');
+  ok('品牌行銷部 黃沛瑜（副理本人）→ 黃淑芬', chain('品牌行銷部', '黃沛瑜') === '["黃淑芬"]');
+  ok('影音設計部 高苗琳 → 黃淑芬', chain('影音設計部', '高苗琳') === '["黃淑芬"]');
+  ok('數位發展部 謝道昇 → 黃淑芬', chain('數位發展部', '謝道昇') === '["黃淑芬"]');
+  ok('黃淑芬 自己提 → 不用審', chain('營業管理部', '黃淑芬') === '[]');
+  ok('廠務管理部 邱曉菁 → 曾品荃 → 黃淑芬', chain('廠務管理部', '邱曉菁') === '["曾品荃","黃淑芬"]');
+  ok('名單沒有的人（其他自行輸入）→ 部門主管 → 黃淑芬', chain('倉儲物流部', '新來的') === '["吳慶財","黃淑芬"]');
+  const n0 = e.state.pushes.length;
+  const s = e.post({ action: 'submit', prefix: 'DD', data: form({ dept: '營業管理部', name: '黃淑芬', manager: '黃淑芬', type: '其他', pri: '一般', title: '主管自己提' }) });
+  ok('黃淑芬自己提：直接已核准、推給數位發展部排程', e.rec(s.id).status === '已核准' && e.state.pushes.length === n0 + 1 && e.state.pushes[n0].to === D.uid);
+  // 組織圖每個人都算得出關卡、最後一關都是黃淑芬
+  const org = e.run('orgData()'); let bad = [];
+  org.forEach(d => d.members.forEach(m => { const c = e.run('chainFor(' + JSON.stringify({ dept: d.name, name: m }) + ')'); if (m !== '黃淑芬' && (c[c.length - 1] !== '黃淑芬' || c.indexOf(m) >= 0)) bad.push(d.name + ' ' + m); }));
+  ok('組織圖 ' + org.length + ' 部門所有人的關卡最後都是黃淑芬、不含本人', !bad.length, bad.join('、'));
+  const all = e.run('orgNames()');
+  const seats = org.reduce((n, d) => n + d.members.length, 0);   // 黃淑芬掛 6 個部門、曾品荃 2 個：60 個位置＝54 個人
+  ok('組織圖 60 個位置、54 個人', seats === 60 && all.length === 54, seats + ' 個位置／' + all.length + ' 人');
+}
+
+/* 5. 聊天室指令與卡片格式 */
+sec('5. 聊天室指令、卡片格式');
+{
+  const before = e.state.replies.length;
+  ['查進度', '待辦', '說明', '排程空檔', '選單', '隨便打', '綁定', '進度', '待辦審核', '使用說明'].forEach(t => [A, B, C, D, Z].forEach(u => e.text(u.uid, t)));
+  ok('每個指令每種身分都有回覆（50 則）', e.state.replies.length === before + 50, String(e.state.replies.length - before));
+  e.hook(Z.uid, { type: 'follow' });
+  ok('加好友回選單卡', /選單/.test(alt(lastReply(e).messages[0])));
+  e.text(Z.uid, '待辦');
+  ok('沒綁定按待辦 → 還沒綁定卡', /還沒綁定/.test(alt(lastReply(e).messages[0])));
+  e.text(D.uid, '待辦');
+  ok('數位發展部待辦：列出待排程／進行中', /待排程、進行中/.test(JSON.stringify(lastReply(e).messages.map(alt))));
+  const idx = e.state.sheets['需求'].rows[1][0];
+  e.text(Z.uid, idx);
+  ok('無關的人打單號查不到', /查不到/.test(alt(lastReply(e).messages[0])));
+  e.hook('Ugroup', { type: 'message', message: { type: 'text', text: '查進度' }, source: { type: 'group', groupId: 'G1', userId: A.uid } });
+  // 長標題、空欄位的單
+  const long = e.post({ action: 'submit', prefix: 'DD', idToken: A.tok, data: { summary: { dept: '影音設計部', name: '邱昱華', manager: '高苗琳', type: '其他', pri: '一般', title: '很長的標題'.repeat(60), due: '' }, fields: [{ id: 'now', label: '現況與問題', value: '長文'.repeat(2000), long: true }, { id: 'want', label: '期望結果', value: '' }] } });
+  ok('長標題（300 字）、長內容（4000 字）送出成功', long.ok);
+  [A, B, C, D].forEach(u => { e.text(u.uid, '查進度'); e.text(u.uid, '待辦'); });
+  const bad = lintAll(e, 'main');
+  ok('所有回覆、推播（' + e.state.replies.length + ' 則回覆／' + e.state.pushes.length + ' 則推播）的卡片結構正確', !bad.length, bad.slice(0, 8).join('；'));
+  const real = e.state.errors.filter(x => !/Invalid reply token|LIFF 驗證 400/.test(x));   // 這兩種是上面故意用假權杖測出來的
+  ok('執行期間沒有 LINE 錯誤紀錄', !real.length, real.slice(0, 3).join('；'));
+}
+
+/* 6. 網頁後台（PIN） */
+sec('6. 網頁後台（PIN 登入、清單、更新）');
+{
+  ok('錯的 PIN 被擋', e.post({ action: 'login', pin: 'x' }).ok === false);
+  ok('主管 PIN 登入', e.post({ action: 'login', pin: 'boss-pin-1' }).role === 'approver');
+  const l = e.post({ action: 'list', pin: 'exec-pin-1' });
+  ok('清單有全部的單、不含上傳金鑰', l.ok && l.items.length === e.state.sheets['需求'].rows.length - 1 && l.items.every(x => !x.upload));
+  const s = e.post({ action: 'submit', prefix: 'DD', data: form({ dept: '財務部', name: '葉雅菁', manager: '劉怡伶', type: '其他', pri: '一般', title: '後台代審' }) });
+  const ap = e.post({ action: 'update', pin: 'boss-pin-1', id: s.id, op: 'approve', payload: { note: '', pri: '高' } });
+  ok('黃淑芬代審一次核准到底、可改優先等級', ap.ok && ap.item.status === '已核准' && ap.item.summary.pri === '高' && /代 劉怡伶/.test(ap.item.log[1].action), JSON.stringify(ap).slice(0, 200));
+  ok('數位發展部 PIN 不能核准', e.post({ action: 'update', pin: 'exec-pin-1', id: s.id, op: 'approve', payload: {} }).ok === false);
+  ok('後台直接約面談（不受排程期間限制）', e.post({ action: 'update', pin: 'exec-pin-1', id: s.id, op: 'meet', payload: { at: '2027-01-05T13:00' } }).ok === true);
+  ok('未知動作', e.post({ action: 'nope', pin: 'exec-pin-1' }).error === '未知的動作');
+  ok('壞掉的 JSON', JSON.parse(e.sandbox.doPost({ postData: { contents: '{' } }).text).error === '格式錯誤');
+}
+
+/* 7. 附件 */
+sec('7. 附件上傳');
+{
+  const s = e.post({ action: 'submit', prefix: 'DD', data: Object.assign(form({ dept: '財務部', name: '葉雅菁', manager: '劉怡伶', type: '其他', pri: '一般', title: '附件單' }), { upload: 2 }) });
+  const b64 = Buffer.from('hello').toString('base64');
+  ok('拿到上傳金鑰', !!s.upKey);
+  ok('錯金鑰被擋', e.post({ action: 'attach', id: s.id, key: 'x', name: 'a.png', data: b64 }).ok === false);
+  ok('不支援的副檔名被擋（.exe）', e.post({ action: 'attach', id: s.id, key: s.upKey, name: 'a.exe', data: b64 }).ok === false);
+  ok('空檔被擋', e.post({ action: 'attach', id: s.id, key: s.upKey, name: 'a.png', data: '' }).ok === false);
+  let cnt = 0; for (let i = 0; i < 5; i++) cnt = e.post({ action: 'attach', id: s.id, key: s.upKey, name: 'f' + i + '.png', type: 'image/png', data: b64 }).count;
+  ok('上傳 5 個', cnt === 5);
+  ok('第 6 個被擋', e.post({ action: 'attach', id: s.id, key: s.upKey, name: 'f6.png', data: b64 }).ok === false);
+  ok('查進度只給數量', e.post({ action: 'track', id: s.id, name: '葉雅菁' }).item.files === 5);
+  ok('紀錄不含檔名', e.rec(s.id).log.every(l => !/f\d\.png/.test(l.action)));
+}
+
+/* 8. 已知風險的實測（確認目前行為） */
+sec('8. 風險實測（確認目前的實際行為，✓＝行為如描述）');
+{
+  const f = createEnv(repo);
+  f.text('U' + 'a'.repeat(32), '綁定 黃淑芬', true); f.text('U' + 'b'.repeat(32), '綁定 黃淑芬', true);
+  const rows = f.state.sheets['LINE綁定'].rows.length - 1;
+  const real = f.user('黃淑芬', '淑芬');
+  const r = f.post({ action: 'bindLine', idToken: real.tok, name: '黃淑芬' });
+  ok('【風險】偽造的 webhook 可以把假 LINE ID 綁成黃淑芬（寫入 ' + rows + ' 列），真的黃淑芬就綁不進去', rows === 2 && r.ok === false, JSON.stringify(r));
+  const g = createEnv(repo);
+  for (let i = 0; i < 30; i++) g.post({ action: 'track', id: 'DD9999-001', name: 'x' });
+  const s = g.post({ action: 'submit', prefix: 'DD', data: form({ dept: '財務部', name: '葉雅菁', manager: '劉怡伶', type: '其他', pri: '一般', title: 't' }) });
+  ok('【風險】任何人亂查 30 次 → 全公司姓名查進度鎖 10 分鐘', g.post({ action: 'track', id: s.id, name: '葉雅菁' }).ok === false);
+  const h = createEnv(repo); const m = h.user('劉怡伶');
+  h.post({ action: 'bindLine', idToken: m.tok, name: '劉怡伶' });
+  for (let i = 0; i < 5; i++) h.post({ action: 'submit', prefix: 'DD', data: form({ dept: '財務部', name: '亂填的人' + i, manager: '劉怡伶', type: '其他', pri: '一般', title: '垃圾單' + i }) });
+  ok('【風險】不用登入就能送單，每張都會推播給主管（5 張垃圾單＝' + h.state.pushes.length + ' 則額度）', h.state.pushes.length === 5);
+}
+
+/* 9. 跨月、時間邊界 */
+sec('9. 時間邊界');
+{
+  const t = createEnv(repo, { fakeDate: true });
+  t.state.now = '2026-12-31T15:59:00Z';   // 台灣 12/31 23:59
+  const a = t.post({ action: 'submit', prefix: 'DD', data: form({ dept: '財務部', name: '葉雅菁', manager: '劉怡伶', type: '其他', pri: '一般', title: 'a' }) });
+  t.state.now = '2026-12-31T16:01:00Z';   // 台灣 1/1 00:01
+  const b = t.post({ action: 'submit', prefix: 'DD', data: form({ dept: '財務部', name: '葉雅菁', manager: '劉怡伶', type: '其他', pri: '一般', title: 'b' }) });
+  ok('跨年單號：' + a.id + ' → ' + b.id, a.id === 'DD2612-001' && b.id === 'DD2701-001');
+  t.state.now = '2026-12-04T09:00:00Z';   // 週五 17:00（台灣）
+  const s = t.post({ action: 'schedule' });
+  ok('週五下班後最快可開始＝下週一 ' + s.earliest, s.earliest === '2026-12-07');
+  t.post({ action: 'update', pin: 'boss-pin-1', id: a.id, op: 'approve', payload: {} });
+  t.post({ action: 'update', pin: 'exec-pin-1', id: a.id, op: 'plan', payload: { start: '2026-12-04', end: '2026-12-04' } });
+  const md = t.run('meetDays(' + JSON.stringify(t.rec(a.id)) + ')');
+  ok('排程只有今天、今天最後時段已過 → 沒有可選面談日（卡片會請他按「都不行」）', md.length === 0, md.join(','));
+  const card = JSON.stringify(t.run('meetPickCard(' + JSON.stringify(t.rec(a.id)) + ')'));
+  ok('這時選面談卡提示「已經沒有可以選的日子」', /已經沒有可以選的日子/.test(card));
+  const bad = lint(JSON.parse(card), 'meetPick-empty');
+  ok('沒有可選日的選面談卡結構正確', !bad.length, bad.join('；'));
+  const x = t.post({ action: 'update', pin: 'exec-pin-1', id: b.id, op: 'plan', payload: {} });
+  ok('未核准排程被擋', x.ok === false);
+  t.post({ action: 'update', pin: 'boss-pin-1', id: b.id, op: 'approve', payload: {} });
+  const y = t.post({ action: 'update', pin: 'exec-pin-1', id: b.id, op: 'plan', payload: { start: '', end: '' } });
+  notes.push('後台排程不填日期：' + (y.ok ? '後端照收（start／end 空字串、狀態變排程中）' : '被擋：' + y.error));
+  const z = t.post({ action: 'update', pin: 'exec-pin-1', id: b.id, op: 'plan', payload: { start: '2026-12-20', end: '2026-12-10' } });
+  notes.push('後台排程結束日早於開始日：' + (z.ok ? '後端照收' : '被擋：' + z.error));
+}
+
+console.log('\n════ 通過 ' + pass + '，失敗 ' + fails.length + ' ════');
+fails.forEach(f => console.log('  ✗ ' + f));
+console.log('\n備註：'); notes.forEach(n => console.log('  · ' + n));
+process.exit(fails.length ? 1 : 0);
