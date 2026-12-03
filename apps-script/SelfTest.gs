@@ -23,21 +23,26 @@ function selfTest() {
     update(approver, { id: a.id, op: 'approve', payload: {} }, true);
     ok('只檢查不會寫入', st(a.id) === '待主管審核');
     ok('核准', update(approver, { id: a.id, op: 'approve', payload: {} }).item.status === '已核准');
-    const self = { name: '自測', role: 'reviewer' }, pick = at => update(self, { id: a.id, op: 'meet', payload: { at: at } });
+    const self = { name: '自測', role: 'reviewer' }, meetAt = at => update(executor, { id: a.id, op: 'meet', payload: { at: at } });
     let d0 = addDays(nowLocal().slice(0, 10), 1); while (!workday(d0)) d0 = addDays(d0, 1);
     const d1 = addDays(d0, 6);
-    expectErr('排程前不能選面談', () => pick(d0 + 'T14:00'));
     const planned = update(executor, { id: a.id, op: 'plan', payload: { owner: executor.name, start: d0, end: d1 } }).item;
     ok('排程', planned.status === '排程中');
-    expectErr('別人不能選面談', () => update({ name: '自測別人', role: 'reviewer' }, { id: a.id, op: 'meet', payload: { at: d0 + 'T14:00' } }));
-    expectErr('排程期間外不能選', () => pick(addDays(d1, 7) + 'T14:00'));
-    expectErr('不是卡片上的時段不能選', () => pick(d0 + 'T13:00'));
-    let free = '';                                       // 正式資料可能已有別張單的面談，挑一個空的
-    meetDays(planned).some(d => MEET_SLOTS.some(t => { if ((meetsByDay(a.id)[d] || []).indexOf(t) < 0) { free = d + 'T' + t; return true; } return false; }));
-    ok('申請人在排程期間內選面談', !!free && pick(free).item.meet.at === free);
-    ok('查進度看得到面談', track({ id: a.id, name: '自測' }).item.meet.at === free);
-    ok('申請人說都不行', update(self, { id: a.id, op: 'meetNo', payload: {} }).item.meet.no === true);
-    ok('重新排程後請申請人重選', update(executor, { id: a.id, op: 'plan', payload: { owner: executor.name, start: d0, end: d1 } }).item.meet === null);
+    expectErr('申請人不能自己約面談', () => update(self, { id: a.id, op: 'meet', payload: { at: d0 + 'T14:00' } }));
+    expectErr('不是固定時段不能約', () => meetAt(d0 + 'T13:00'));
+    expectErr('還沒約面談，申請人不能回覆', () => update(self, { id: a.id, op: 'meetOk', payload: {} }));
+    const frees = [];                                    // 正式資料可能已有別張單的面談、標了有事，挑空的時段
+    { const map = meetSlotMap(a.id); meetCalDays().forEach(d => MEET_SLOTS.forEach(t => { if (map.state(d + 'T' + t) === 'free') frees.push(d + 'T' + t); })); }
+    ok('面談日曆有空的時段', frees.length >= 2);
+    ok('數位發展部約面談 → 待申請人確認', meetAt(frees[0]).item.meet.ok === false);
+    ok('查進度看得到面談（待確認）', (m => m.at === frees[0] && m.ok === false)(track({ id: a.id, name: '自測' }).item.meet));
+    expectErr('別人不能回覆面談時間', () => update({ name: '自測別人', role: 'reviewer' }, { id: a.id, op: 'meetOk', payload: {} }));
+    ok('申請人說這個時間不行 → 待重選', (m => m.no === true && m.was === frees[0])(update(self, { id: a.id, op: 'meetNo', payload: {} }).item.meet));
+    ok('數位發展部再選一個', meetAt(frees[1]).item.meet.at === frees[1]);
+    expectErr('舊卡片（時間對不上）不能確認', () => update(self, { id: a.id, op: 'meetOk', payload: { at: frees[0] } }));
+    ok('申請人說可以 → 約好', update(self, { id: a.id, op: 'meetOk', payload: { at: frees[1] } }).item.meet.ok === true);
+    ok('面談日曆上這個時段變成不可約', meetCal({}).days.some(x => x.d === frees[1].slice(0, 10) && x.s[MEET_SLOTS.indexOf(frees[1].slice(11))].st === 'x'));
+    ok('重新排程不動面談', update(executor, { id: a.id, op: 'plan', payload: { owner: executor.name, start: d0, end: d1 } }).item.meet.at === frees[1]);
     ['進行中', '待驗收', '已結案'].forEach(s => ok('狀態 ' + s, update(executor, { id: a.id, op: 'status', payload: { status: s } }).item.status === s));
     ok('查進度看到結案', st(a.id) === '已結案');
     const b = sub('【自測】退回');

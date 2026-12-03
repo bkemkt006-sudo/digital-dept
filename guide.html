@@ -143,12 +143,6 @@
 .cd-f.col span { background: #EFECE5; color: #221D1A; font-weight: 500; }
 .cd-f span.press { transform: scale(.9); box-shadow: 0 0 0 4px rgba(26, 122, 101, .35); }
 .cd-s { font-size: 11px; color: #5D5148; }
-.cd-cal { display: grid; grid-template-columns: repeat(5, 1fr); gap: 3px; padding: 0 8px 9px; }
-.cd-cal b { text-align: center; font-size: 9.5px; font-weight: 500; color: #8A7F73; }
-.cd-cal.tm { grid-template-columns: repeat(3, 1fr); }
-.cd-cal span { text-align: center; padding: 5px 0; border-radius: 6px; font-size: 10.5px; font-weight: 700; background: #E4F0EE; min-width: 0; color: #14504A; border: 1px solid #A9D8C8; transition: transform .15s, box-shadow .15s; }
-.cd-cal span.x { background: #F1EFEA; color: #B9B2A6; border-color: transparent; font-weight: 500; text-decoration: line-through; }
-.cd-cal span.press { transform: scale(.9); box-shadow: 0 0 0 4px rgba(26, 122, 101, .35); }
 .nt { width: 200px; display: flex; background: #FBF9F4; border-radius: 10px; overflow: hidden; font-size: 11px; }
 .nt::before { content: ''; width: 4px; flex: none; background: var(--c, #1A7A65); }
 .nt div { padding: 7px 10px; } .nt b { display: block; color: #125B4A; } .nt span { color: #5B554C; }
@@ -234,8 +228,8 @@
       { n: '送出', p: 0, cap: '點「填需求單」，申請人會自動帶好，填完按「送出申請」。', run: () => sFill(false) },
       { n: '主管', p: 1, cap: '單子先到你的部門主管，主管按「核准」才往下走。', run: () => sReview(1, '已轉給 數位發展部主管 審核') },
       { n: '數位主管', p: 2, cap: '再給數位發展部主管核准，才會開始排程。', run: () => sReview(2, '已轉給數位發展部排程') },
-      { n: '排程', p: 0, cap: '排好會在 LINE 通知你排程期間，同時請你選面談時間（每張單都會面談）。', run: sDone },
-      { n: '面談', p: 0, cap: '在排程期間內點一天、再點時段就約好；這幾天都不行就按「這幾天都不行」。', run: sMeet },
+      { n: '排程', p: 0, cap: '數位發展部排好後會接著選一個面談時間，在 LINE 請你確認（每張單都會面談）。', run: sDone },
+      { n: '面談', p: 0, cap: '時間可以就按「可以」；不行按「這個時間不行」，數位發展部會再選一個給你。', run: sMeet },
       { n: '查進度', p: 0, cap: '點「查進度」看你的單走到哪一關；被退回也會通知你原因。', run: sTrack },
       { n: '退回重送', p: 0, cap: '被退回時按「修改後重送」，原本的內容都帶好，改好再送，回到退回的人那裡審。', run: sResend }
     ],
@@ -415,21 +409,17 @@
       await botSays(at, card(2, '待 數位發展部主管 審核', 'wait')); await sleep(1500);
     }
   }
-  const PICK = () => card(null, '選面談・1/2 選日期', 'ok', '<div class="cd-b"><div class="cd-t">' + TITLE + '</div><div class="cd-s">已排程 12/07～12/11，請點一天選面談日期</div></div>' +
-    '<div class="cd-cal">' + ['一', '二', '三', '四', '五'].map(w => '<b>' + w + '</b>').join('') + ['7', '8', '9', '10', '11'].map(d => '<span>12/' + d + '</span>').join('') + '</div><div class="cd-f one"><span class="n">這幾天都不行</span></div>');
+  const ASK = () => card(null, '面談・請確認', 'ok', '<div class="cd-b"><div class="cd-t">' + TITLE + '</div><div class="cd-mt">12/08（二）14:00</div><div class="cd-s">已排程 12/07～12/11。這個時間面談可以嗎？</div></div>' +
+    '<div class="cd-f ask"><span>可以</span><span>這個時間不行</span></div>');
   async function sDone(){
-    await botSays(0, PICK()); await sleep(1600);
+    await botSays(0, ASK()); await sleep(1600);
   }
   async function sMeet(){
-    let cal = chat(0).querySelector('.cd-cal:not(.tm)');           // 直接點這一站時，先補上排程那張日曆
-    if(!cal){ cal = (await botSays(0, PICK())).querySelector('.cd-cal'); await sleep(900); }
-    await press(cal.querySelectorAll('span')[1]);
-    add(0, '<div class="bub">面談日期 12/08（二）</div>', true); await sleep(450);
-    const t = await botSays(0, card(null, '選面談・2/2 選時段', 'ok', '<div class="cd-b"><div class="cd-mt">12/08（二）</div></div><div class="cd-cal tm">' +
-      ['09:30', '10:30', '11:30', '14:00', '15:00', '16:00'].map((x, k) => '<span' + (k === 1 ? ' class="x"' : '') + '>' + x + '</span>').join('') + '</div>'));
-    await sleep(1300); await press(t.querySelectorAll('.cd-cal span')[3]);
-    add(0, '<div class="bub">面談 12/08（二）14:00</div>', true); await sleep(450);
-    await botSays(0, notice(ID + ' 已約面談', '12/08（二）14:00，已通知數位發展部')); await sleep(900);
+    let f = chat(0).querySelector('.cd-f.ask');                    // 直接點這一站時，先補上請確認那張卡
+    if(!f){ f = (await botSays(0, ASK())).querySelector('.cd-f.ask'); await sleep(900); }
+    await press(f.querySelector('span'));
+    add(0, '<div class="bub">面談 12/08（二）14:00 可以</div>', true); await sleep(450);
+    await botSays(0, notice(ID + ' 面談約好了', '12/08（二）14:00，已通知數位發展部')); await sleep(900);
   }
   async function sResend(){
     const c = await botSays(0, card(null, '退回', 'warn', '<div class="cd-b"><div class="cd-t">' + TITLE + '</div><div class="cd-s">退回原因：資料不足</div></div><div class="cd-f one"><span>修改後重送</span></div>'));

@@ -77,8 +77,8 @@
   function view(i){
     const sp = stepsOf(i), back = i.status === '退回', p = i.plan || {}, line = ((C.backend || {}).lineId || '').trim();
     const nick = n => (i.call || {})[n] || n, who = i.status === '待主管審核' && Array.isArray(i.chain) ? i.chain[+i.stage || 0] : '';
-    const m = i.status !== '已結案' && i.meet || {}, waitM = p.start && ['排程中', '進行中', '待驗收'].includes(i.status);   // 每張單都要面談：排程後申請人在 LINE 選時間
-    const mt = m.at ? meetT(m.at) : m.no ? '排程期間都不行，待聯絡' : waitM ? '待申請人在 LINE 選時間' : '';
+    const m = i.status !== '已結案' && i.meet || {}, waitM = p.start && ['排程中', '進行中', '待驗收'].includes(i.status);   // 每張單都要面談：排程後數位發展部選時間，申請人確認
+    const mt = m.at ? meetT(m.at) + (m.ok === false ? '（待申請人確認）' : '') : m.no ? '時間不行，待數位發展部重選' : waitM ? '待數位發展部選時間' : '';
     $('res').innerHTML =
       '<div class="d-head"><span class="st ' + (SKEY[i.status] || '') + '">' + esc(who ? '待 ' + nick(who) + ' 審核' : i.status) + '</span><span class="mono">' + esc(i.id) + '</span></div>' +
       (i.others ? '<div class="d-others"><span>其他在跑的單</span>' + i.others.filter(o => o.id !== i.id).map(o => '<button type="button" class="sm ghost" data-other="' + esc(o.id) + '">' + esc(o.id + ' ' + o.title) + '</button>').join('') + '</div>' : '') +
@@ -90,6 +90,10 @@
         : back && !i.fields ? '<p class="note" style="margin:0 0 16px">要修改後重送：在 LINE 的退回通知按「修改後重送」。</p>' : '') +
       (p.start || mt ? '<div class="d-plan">' + (mt ? '<div><span>面談</span><b>' + esc(mt) + '</b></div>' : '') +
         (p.start ? '<div><span>負責人</span><b>' + esc(nick(p.owner)) + '</b></div><div><span>排程</span><b>' + esc(fmtD(p.start)) + '～' + esc(fmtD(p.end)) + '</b></div>' : '') + '</div>' : '') +
+      (i.meetAct && m.at ? '<div class="act-box" id="mk"><h4>' + (i.meetAct === 'ask' ? '面談 ' + esc(meetT(m.at)) + ' 可以嗎？' : '面談 ' + esc(meetT(m.at))) + '</h4>' +
+        '<div class="actions" style="margin-top:0">' + (i.meetAct === 'ask' ? '<button type="button" class="primary" data-mk="meetOk">可以</button><button type="button" class="danger" data-mk="meetNo">這個時間不行</button>'
+          : '<button type="button" class="ghost" data-mk="meetNo">面談要改時間</button>') + '</div>' +
+        '<p class="note" style="margin:10px 0 0">不行的話數位發展部會再選一個時間請你確認。</p><div class="err" id="mkErr" hidden></div></div>' : '') +
       (i.fields ? detailHTML(i) : '') +
       (i.canReview ? reviewBox() : '') +
       '<h4>紀錄</h4><ol class="tl">' + (i.log || []).slice().reverse().map(l => '<li><b>' + esc(nick(l.by)) + '</b> ' + esc(l.action) + '<time>' + esc(fmt(l.at)) + '</time></li>').join('') + '</ol>' +
@@ -97,6 +101,16 @@
     if($('lineBind')) $('lineBind').onclick = () => window.open('https://line.me/R/oaMessage/' + encodeURIComponent(line) + '/?' + encodeURIComponent('綁定 ' + i.name), '_blank', 'noopener');
     $('q').hidden = !!i.fields;                       // 從 LINE 打開的詳細頁：不用再顯示查詢框
     if(i.canReview) bindReview(i);
+    if($('mk')) $('mk').onclick = async e => {            // 申請人回覆面談時間（帶上時間：畫面是舊的就不會回覆到改過的時間）
+      const b = e.target.closest('[data-mk]'); if(!b) return;
+      const url = ((C.backend || {}).url || '').trim(), label = b.textContent, op = b.dataset.mk;
+      $('mkErr').hidden = true; b.disabled = true; b.classList.add('loading');
+      try{
+        const j = await (await fetch(url, { method:'POST', body: JSON.stringify({ action:'lineAct', idToken: liffTok, id: i.id, op, at: m.at }) })).json();
+        if(!j.ok) throw new Error(j.error || '沒有成功');
+        toast(op === 'meetOk' ? '面談約好了' : '已通知數位發展部'); $('q').requestSubmit();
+      }catch(err){ $('mkErr').textContent = err.message; $('mkErr').hidden = false; b.disabled = false; b.classList.remove('loading'); b.textContent = label; }
+    };
     if($('reEdit')) $('reEdit').onclick = () => { location.href = 'index.html?edit=' + encodeURIComponent(i.id); };
     $('res').querySelectorAll('[data-other]').forEach(b => b.onclick = () => { $('qid').value = b.dataset.other; $('q').requestSubmit(); });
     $('res').hidden = false; FX.reveal($('res'));
@@ -110,7 +124,7 @@
     const f = (i.fields || []).filter(x => same.indexOf(x.id) < 0 && x.value !== '' && x.value != null && !(Array.isArray(x.value) && !x.value.length));
     return '<h4>申請內容</h4><dl class="d-fields">' + f.map(x => '<div class="' + (x.long ? 'long' : '') + '"><dt>' + esc(x.label) + '</dt><dd>' + esc(showV(x.value)) + '</dd></div>').join('') + '</dl>' +
       (i.files ? '<h4>附件 ' + i.files + ' 個</h4>' + (i.fileList ? '<ul class="d-files">' + i.fileList.map(x => '<li><a href="' + esc(x.url) + '" target="_blank" rel="noopener">' + esc(x.name) + '</a> <span class="note">' + esc(fsz(x.size)) + '</span></li>').join('') + '</ul>' : '<p class="note">只有數位發展部看得到附件。</p>') : '') +
-      (i.schedule ? '<h4>目前排程</h4>' + calHTML(i.schedule) : '');
+      (i.schedule ? '<h4>目前排程</h4>' + calHTML(i.schedule) + '<p style="margin:-8px 0 18px"><a href="meet.html">面談日曆</a></p>' : '');
   }
   function calHTML(s){
     const W = '日一二三四五六', at = d => { const p = d.split('-'); return new Date(Date.UTC(+p[0], +p[1] - 1, +p[2])); };

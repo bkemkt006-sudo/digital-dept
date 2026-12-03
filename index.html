@@ -71,7 +71,7 @@
   // 從 LINE 卡片「看詳細」進來（liff.line.me/…/track.html）時，直接轉到查進度頁
   // LINE 規定 liff.init 完成前不能改網址（會弄丟登入資訊），所以交給 liff.init 自己轉頁；轉不過去才手動轉
   const lstate = new URLSearchParams(location.search).get('liff.state');
-  const routing = !!lstate && /^\/?(track|bind)\.html/.test(lstate);
+  const routing = !!lstate && /^\/?(track|bind|meet)\.html/.test(lstate);
   const manualRoute = () => location.replace(lstate.replace(/^\//, ''));
   const EDIT = (new URLSearchParams(location.search).get('edit') || (lstate && !routing ? new URLSearchParams(lstate.split('?')[1] || '').get('edit') : '') || '').trim().toUpperCase();
   let EDITING = !!EDIT, KEEP = [], EDIT_READY = false;  // 修改後重送：不讀、不存草稿；KEEP＝原本已經上傳的附件（保留）；EDIT_READY＝原內容帶入後才開始存「改到一半」

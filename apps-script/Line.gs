@@ -69,6 +69,7 @@ function lineValidate() {
   const rec = { id: id, status: '待主管審核', chain: ['高苗琳', approverName()], stage: 0, summary: { title: '格式檢查', dept: '影音設計部', name: '邱昱華', manager: '高苗琳', type: '其他', pri: '一般', due: '2026-12-20' }, plan: null, review: null,
     fields: [{ id: 'now', label: '現況與問題', value: '格式檢查用的現況說明' }, { id: 'want', label: '期望結果', value: '格式檢查用的期望結果' }] };
   const d0 = addDays(nowLocal().slice(0, 10), 7), planned = Object.assign({}, rec, { status: '排程中', plan: { owner: ex.name, start: d0, end: addDays(d0, 4) } });
+  const day = meetCalDays().filter(d => d > nowLocal().slice(0, 10))[0], asked = Object.assign({}, planned, { meet: { at: day + 'T10:30', by: ex.name, ok: false } });
   const samples = {
     選單: helpMsg({ who: ex.name, me: ex }),
     待審核卡: withSender(cardFor(rec, { who: '高苗琳', me: null }), SENDER.approver),
@@ -81,11 +82,15 @@ function lineValidate() {
     退回原因卡: rejectCard(id),
     回覆小卡: noticeCard('ok', id + ' 已核准', '已轉給 數位發展部主管 審核', [QR_PROGRESS()], SENDER.approver),
     使用說明: guideMsg(),
-    排程空檔: scheduleCard(),
+    排程空檔: scheduleMsg({ who: ex.name, me: ex }),
+    排程空檔同仁版: scheduleMsg({ who: '邱昱華', me: null }),
     選面談日期卡: meetPickCard(planned),
-    選面談時段卡: meetTimeCard(planned, meetDays(planned)[0] || planned.plan.start),
+    選面談時段卡: meetTimeCard(planned, day),
+    面談請確認: meetAskCard(asked),
+    面談待確認卡: cardFor(asked, { who: rec.summary.name, me: null }),
     還沒綁定: bindNeeded(),
-    面談約好通知: meetDoneCard(Object.assign({}, planned, { meet: { at: planned.plan.start + 'T10:30' } }), 'ok')
+    面談約好通知: meetDoneCard(Object.assign({}, asked, { meet: { at: asked.meet.at, by: ex.name, ok: true } }), 'ok'),
+    面談不行通知: meetDoneCard(Object.assign({}, asked, { meet: { at: '', no: true, was: asked.meet.at } }), 'no')
   };
   const bad = [];
   Object.keys(samples).forEach(k => {
@@ -118,14 +123,24 @@ function actionsFor(rec, v) {
   if (st === '待主管審核') return who && who === reviewerOf(rec) ? [pb('核准', 'a=approve&id=' + id, '核准 ' + id), pb('退回', 'a=reject&id=' + id, '退回 ' + id)] : [];
   if (st === '退回') return who && who === (rec.summary || {}).name ? [{ type: 'uri', label: '修改後重送', uri: 'https://liff.line.me/' + LIFF_ID + '?edit=' + encodeURIComponent(id) }] : [];
   const m = rec.meet || {}, mine = who && who === (rec.summary || {}).name && !(me && me.role === 'executor');
-  if (mine && rec.plan && rec.plan.start && ['排程中', '進行中', '待驗收'].indexOf(st) >= 0 && (!m.at || m.at > nowLocal()))   // 申請人：選／改面談時間（面談時間還沒到才給）
-    return [pb(m.at ? '改面談時間' : '選面談時間', 'a=apick&id=' + id, (m.at ? '改面談時間 ' : '選面談時間 ') + id)];
+  const live = ['排程中', '進行中', '待驗收'].indexOf(st) >= 0, now = nowLocal();
+  if (mine && live && m.at && m.at > now)                // 申請人：面談時間等他確認；確認過了、時間還沒到也能說要改
+    return m.ok === false ? meetAskActs(rec) : [pb('面談要改時間', 'a=cno&id=' + id + '&at=' + m.at, id + ' 面談要改時間')];
   if (!me || me.role !== 'executor') return [];
   if (st === '已核准') return [pb('排程', 'a=plan&id=' + id, '排程 ' + id)];
-  if (st === '排程中') return [pb('開始進行', 'a=status&s=進行中&id=' + id, id + ' 進行中'), pb('重新排程', 'a=plan&id=' + id, '排程 ' + id)];
-  if (st === '進行中') return [pb('待驗收', 'a=status&s=待驗收&id=' + id, id + ' 待驗收')];
-  if (st === '待驗收') return [pb('結案', 'a=status&s=已結案&id=' + id, id + ' 結案')];
-  return [];
+  const acts = st === '排程中' ? [pb('開始進行', 'a=status&s=進行中&id=' + id, id + ' 進行中'), pb('重新排程', 'a=plan&id=' + id, '排程 ' + id)]
+    : st === '進行中' ? [pb('待驗收', 'a=status&s=待驗收&id=' + id, id + ' 待驗收')]
+    : st === '待驗收' ? [pb('結案', 'a=status&s=已結案&id=' + id, id + ' 結案')] : [];
+  if (live && !(m.at && m.ok !== false && m.at <= now)) { // 數位發展部：選／改面談時間（約好的面談過了就不給）；還沒選排最前面
+    const b = pb(m.at ? '改面談時間' : '選面談時間', 'a=xpick&id=' + id, (m.at ? '改面談時間 ' : '選面談時間 ') + id);
+    if (m.at) acts.push(b); else acts.unshift(b);
+  }
+  return acts;
+}
+/* 申請人確認面談時間的兩顆按鈕（帶上時間：按到舊卡片不會確認到改過的時間） */
+function meetAskActs(rec) {
+  const at = rec.meet.at;
+  return [pb('可以', 'a=cok&id=' + rec.id + '&at=' + at, rec.id + ' 面談 ' + meetText(at) + ' 可以'), pb('這個時間不行', 'a=cno&id=' + rec.id + '&at=' + at, rec.id + ' 面談 ' + meetText(at) + ' 不行')];
 }
 /* ---------- 卡片樣式（設計規格：design/LINE全套個性設計規格.md） ---------- */
 const SITE = 'https://bkemkt006-sudo.github.io/digital-dept/';
@@ -186,9 +201,9 @@ function bubble(rec, v) {
   const s = rec.summary || {}, p = rec.plan, rv = rec.review, back = rec.status === '退回';
   const st = stepsOf(rec), t = TONE[rec.status] || TONE['已結案'];
   const rows = [], m = rec.status !== '已結案' && rec.meet || {};
-  if (m.at) rows.push(kv('面談', meetText(m.at)));
-  else if (m.no) rows.push(kv('面談', '排程期間都不行，待聯絡'));
-  else if (p && p.start && ['排程中', '進行中', '待驗收'].indexOf(rec.status) >= 0) rows.push(kv('面談', '待申請人選時間'));
+  if (m.at) rows.push(kv('面談', meetText(m.at) + (m.ok === false ? '（待確認）' : '')));
+  else if (m.no) rows.push(kv('面談', '時間不行，待重選'));
+  else if (p && p.start && ['排程中', '進行中', '待驗收'].indexOf(rec.status) >= 0) rows.push(kv('面談', '待數位發展部選時間'));
   if (p && p.start) { rows.push(kv('排程', md(p.start) + '～' + md(p.end))); rows.push(kv('負責', callName(p.owner))); }
   if (back && rv && rv.note) rows.push(kv('退回原因', rv.note));
   if (rec.status === '待主管審核' && rec.lastReject && rec.lastReject.note) rows.push(kv('上次退回', rec.lastReject.note + '（' + (rec.lastReject.by ? callName(rec.lastReject.by) + '退回，' : '') + '已修改重送）'));
@@ -214,7 +229,7 @@ function bubble(rec, v) {
     foot.push(softBtn({ type: 'uri', label: '看詳細・審核', uri: 'https://liff.line.me/' + LIFF_ID + '/track.html?id=' + encodeURIComponent(rec.id) }, '#16A34A', '#FFFFFF'));
     foot.push({ type: 'box', layout: 'horizontal', spacing: 'sm', contents: [softBtn(acts[0], '#DCFCE7', '#166534'), softBtn(acts[1], '#FEE2E2', '#B91C1C')] });
   } else if (acts.length >= 2) {                        // 前兩顆並排，其他另起一行
-    const red = acts[1].label === '退回';
+    const red = acts[1].label === '退回' || acts[1].label === '這個時間不行';
     foot.push({ type: 'box', layout: 'horizontal', spacing: 'sm', contents: [softBtn(acts[0], '#16A34A', '#FFFFFF'), softBtn(acts[1], red ? '#FEE2E2' : '#DCFCE7', red ? '#B91C1C' : INK)] });
     acts.slice(2).forEach(a => foot.push(softBtn(a, '#ECFDF3', '#166534')));
   } else if (acts.length === 1) foot.push(softBtn(acts[0], '#16A34A', '#FFFFFF'));
@@ -281,7 +296,7 @@ function guideMsg() {
     step('2', '填需求單', ['點圖文選單「填需求單」。', '從 LINE 打開，申請人會自動帶好，填完內容按「送出申請」。'],
       [softBtn({ type: 'uri', label: '填需求單', uri: 'https://liff.line.me/' + LIFF_ID }, '#16A34A', '#FFFFFF')]),
     step('3', '主管審核', ['送出後依序給部門主管、數位發展部主管審核。', '輪到誰，誰的 LINE 就會收到卡片，按「核准」才往下一關。', '被退回會通知你原因，按「修改後重送」改好再送，回到退回的人那裡審。']),
-    step('4', '排程與通知', ['全部核准後由數位發展部排程。', '排好會請你在排程期間內選面談時間（每張單都會面談）。', '排好、開始、完成都會在 LINE 通知你。', '想知道最快哪天能開工，按「排程空檔」。'], [msgBtn('排程空檔')]),
+    step('4', '排程與通知', ['全部核准後由數位發展部排程。', '排好後數位發展部會選一個面談時間請你確認（每張單都會面談）；時間不行就按「這個時間不行」，會再選一個給你。', '開始、完成都會在 LINE 通知你。', '想知道最快哪天能開工，按「排程空檔」。'], [msgBtn('排程空檔')]),
     step('5', '查進度', ['「查進度」：看你的申請走到哪一關。', '「待辦審核」：只列要你處理的單（主管審核用）。'],
       [softBtn({ type: 'uri', label: '看動畫教學', uri: SITE + 'guide.html' }, '#16A34A', '#FFFFFF'), msgBtn('查進度')].map((b, i) => i ? Object.assign(b, { margin: 'sm' }) : b))
   ];
@@ -323,6 +338,40 @@ function scheduleCard(noFoot) {
 }
 /* 排程表（並排在數位發展部主管的審核卡右邊，不放「填需求單」） */
 function scheduleBubble() { const b = scheduleCard(true).contents; delete b.footer; delete b.styles.footer; return b; }
+/* 「排程空檔」的回覆：左邊排程日曆、右邊面談日曆（兩個分開，面談不占排程空檔） */
+function scheduleMsg(v) {
+  const s = scheduleCard();
+  return { type: 'flex', altText: s.altText + '；右滑看面談日曆', contents: { type: 'carousel', contents: [s.contents, meetCalBubble(v)] } };
+}
+/* 面談日曆：這週起四週（週一到週五），每天還能約幾個時段；顏色用黃綠跟排程日曆分開。
+   數位發展部自己看的那張多一顆「編輯」：開面談日曆頁，點時段標「有事」 */
+function meetCalBubble(v) {
+  const exec = !!(v && v.me && v.me.role === 'executor'), map = meetSlotMap(''), days = meetCalDays();
+  const free = d => MEET_SLOTS.filter(t => map.state(d + 'T' + t) === 'free');
+  let first = '';
+  days.some(d => { const f = free(d); if (f.length) first = d + 'T' + f[0]; return !!first; });
+  const cell = d => {
+    const n = free(d).length, past = MEET_SLOTS.every(t => map.state(d + 'T' + t) === 'past');
+    const b = { type: 'box', layout: 'vertical', flex: 1, cornerRadius: '4px', paddingTop: '4px', paddingBottom: '4px', backgroundColor: past ? PAPER : n ? '#FFFFFF' : '#E5E7EB', contents: [
+      { type: 'text', text: md(d), size: 'xxs', align: 'center', color: past ? '#C9C2B6' : n ? INK : '#6B7280' },
+      { type: 'text', text: past ? '—' : n ? n + ' 格' : '滿', size: 'xxs', align: 'center', color: past ? '#C9C2B6' : n ? '#3F6212' : '#6B7280', weight: past ? 'regular' : 'bold' }] };
+    if (!past && n) { b.borderWidth = '1px'; b.borderColor = '#BEF264'; }
+    return b;
+  };
+  const weeks = [{ type: 'box', layout: 'horizontal', spacing: 'xs', contents: ['一', '二', '三', '四', '五'].map(w => ({ type: 'text', text: w, size: 'xxs', align: 'center', color: MUTED, flex: 1 })) }];
+  for (let i = 0; i < days.length; i += 5) weeks.push({ type: 'box', layout: 'horizontal', spacing: 'xs', contents: days.slice(i, i + 5).map(cell) });
+  const url = 'https://liff.line.me/' + LIFF_ID + '/meet.html';
+  return { type: 'bubble', size: 'mega',
+    styles: { body: { backgroundColor: PAPER }, footer: { backgroundColor: PAPER, separator: true, separatorColor: '#D9F99D' } },
+    header: { type: 'box', layout: 'vertical', paddingAll: '0px', contents: [topBar('#84CC16'), headRow('#F7FEE7', '#3F6212', '面談日曆', '週一～週五')] },
+    body: { type: 'box', layout: 'vertical', spacing: 'xs', paddingAll: '14px', contents: [
+      { type: 'text', text: '最近可約', size: 'xs', color: MUTED },
+      { type: 'text', text: first ? meetText(first) : '這四週都約滿了', size: 'xl', weight: 'bold', color: '#3F6212' },
+      { type: 'text', text: '面談時間由數位發展部選，選好會在 LINE 請申請人確認。', size: 'xs', color: '#374151', wrap: true, margin: 'sm' },
+      { type: 'box', layout: 'vertical', spacing: 'xs', margin: 'md', contents: weeks },
+      { type: 'text', text: '數字＝那天還能約幾個時段，灰色＝約滿或有事', size: 'xxs', color: MUTED, margin: 'sm', wrap: true }] },
+    footer: { type: 'box', layout: 'vertical', paddingAll: '10px', contents: [softBtn({ type: 'uri', label: exec ? '編輯（標有事）' : '看每個時段', uri: url + (exec ? '?edit=1' : '') }, '#65A30D', '#FFFFFF')] } };
+}
 
 /* 排程選日期卡：phase＝'1/2' 選開始日、'2/2' 選結束日；head 給了就換標題（約面談用） */
 function planCard(id, phase, title, hintLabel, hintValue, dateAction, head) {
@@ -336,71 +385,80 @@ function planCard(id, phase, title, hintLabel, hintValue, dateAction, head) {
         { type: 'text', text: hintValue, size: 'sm', weight: 'bold', color: '#166534', flex: 4 }] }] },
     footer: { type: 'box', layout: 'vertical', paddingAll: '10px', contents: [{ type: 'button', style: 'primary', color: '#16A34A', height: 'sm', action: dateAction }] } } };
 }
-/* 選面談時間 1/2（排好就推給申請人；查進度卡「選／改面談時間」也是這張）：排程期間的日曆，週一到週五；
-   排程期間外、已過的日子不能點，• ＝那天已經有別張單的面談；都不行按「這幾天都不行」通知數位發展部 */
+/* 數位發展部選面談時間 1/2（排程完接著出這張；查進度卡「選／改面談時間」、申請人說不行後的「再選面談時間」也是這張）：
+   面談日曆這四週的週一到週五，不限排程期間；已過、約滿、整天標有事的日子不能點，• ＝那天已經有別張單的面談 */
 function meetPickCard(rec) {
-  const s = rec.summary || {}, p = rec.plan || {}, cur = rec.meet && rec.meet.at, can = {}, met = meetsByDay(rec.id);
-  meetDays(rec).forEach(d => { can[d] = (met[d] || []).length < MEET_SLOTS.length; });   // 那天時段全被約走也不能點
-  const days = Object.keys(can).filter(d => can[d]).length;
-  const dow = d => { const q = d.split('-'); return new Date(Date.UTC(+q[0], +q[1] - 1, +q[2])).getUTCDay(); };
+  const s = rec.summary || {}, p = rec.plan || {}, m = rec.meet || {}, cur = m.at, map = meetSlotMap(rec.id), days = meetCalDays();
+  const free = d => MEET_SLOTS.filter(t => map.state(d + 'T' + t) === 'free').length;
   const cell = d => {
-    const on = can[d], pick = cur && cur.slice(0, 10) === d;
+    const on = free(d) > 0, pick = cur && cur.slice(0, 10) === d, dot = on && MEET_SLOTS.some(t => map.met[d + 'T' + t]);
     const b = { type: 'box', layout: 'vertical', flex: 1, cornerRadius: '6px', paddingTop: '7px', paddingBottom: '7px',
       backgroundColor: pick ? '#16A34A' : on ? '#F0FDF4' : PAPER,
-      contents: [{ type: 'text', text: md(d) + (on && met[d] ? '•' : ''), size: 'xs', align: 'center', color: pick ? '#FFFFFF' : on ? '#166534' : '#D1D5DB', weight: on ? 'bold' : 'regular' }] };
-    if (on) { b.action = pb(md(d), 'a=mday&id=' + rec.id + '&d=' + d, '面談日期 ' + md(d) + '（' + weekday(d) + '）'); if (!pick) { b.borderWidth = '1px'; b.borderColor = '#86EFAC'; } }
+      contents: [{ type: 'text', text: md(d) + (dot ? '•' : ''), size: 'xs', align: 'center', color: pick ? '#FFFFFF' : on ? '#166534' : '#D1D5DB', weight: on ? 'bold' : 'regular' }] };
+    if (on) { b.action = pb(md(d), 'a=xday&id=' + rec.id + '&d=' + d, '面談日期 ' + md(d) + '（' + weekday(d) + '）'); if (!pick) { b.borderWidth = '1px'; b.borderColor = '#86EFAC'; } }
     return b;
   };
   const weeks = [{ type: 'box', layout: 'horizontal', spacing: 'xs', contents: ['一', '二', '三', '四', '五'].map(w => ({ type: 'text', text: w, size: 'xxs', align: 'center', color: MUTED, flex: 1 })) }];
-  const from = Object.keys(can).sort()[0] || p.start;   // 從第一個能選的日子那週開始（排程很長、開始日已過時也看得到）
-  for (let mon = addDays(from, -((dow(from) + 6) % 7)), w = 0; mon <= p.end && w < 6; mon = addDays(mon, 7), w++)
-    weeks.push({ type: 'box', layout: 'horizontal', spacing: 'xs', contents: [0, 1, 2, 3, 4].map(i => cell(addDays(mon, i))) });
-  const info = [kv('需求', s.title || '（無標題）'), kv('排程', md(p.start) + '～' + md(p.end))].concat(p.owner ? [kv('負責', callName(p.owner))] : []).concat(cur ? [kv('目前', meetText(cur))] : []);
-  return { type: 'flex', altText: rec.id + (cur ? ' 改面談時間' : ' 已排程 ' + md(p.start) + '～' + md(p.end) + '，請選面談時間'), sender: SENDER.schedule, contents: { type: 'bubble', size: 'mega',
+  for (let i = 0; i < days.length; i += 5) weeks.push({ type: 'box', layout: 'horizontal', spacing: 'xs', contents: days.slice(i, i + 5).map(cell) });
+  const info = [kv('需求', s.title || '（無標題）'), kv('申請', ((s.dept || '') + ' ' + callName(s.name)).trim())].concat(p.start ? [kv('排程', md(p.start) + '～' + md(p.end))] : [])
+    .concat(cur ? [kv('目前', meetText(cur) + (m.ok === false ? '（待確認）' : ''))] : m.no && m.was ? [kv('上次', meetText(m.was) + ' 申請人不行')] : []);
+  return { type: 'flex', altText: rec.id + (cur ? ' 改面談時間' : ' 請選面談時間'), sender: SENDER.schedule, contents: { type: 'bubble', size: 'mega',
     styles: { body: { backgroundColor: PAPER }, footer: { backgroundColor: PAPER, separator: true, separatorColor: '#D1FAE5' } },
     header: { type: 'box', layout: 'vertical', paddingAll: '0px', contents: [topBar('#16A34A'), headRow('#ECFDF3', '#166534', (cur ? '改' : '選') + '面談・1/2 選日期', rec.id)] },
     body: { type: 'box', layout: 'vertical', spacing: 'sm', paddingAll: '14px', contents: [
       { type: 'box', layout: 'vertical', spacing: 'xs', backgroundColor: '#F0FDF4', cornerRadius: '8px', paddingAll: '10px', contents: info },
-      { type: 'text', text: days ? (cur ? '點一天改面談日期' : '已排程！每張單都會面談，請點一天選面談日期') : '排程期間已經沒有可以選的日子，請按下面「這幾天都不行」', weight: 'bold', size: 'sm', color: INK, wrap: true, margin: 'md' },
+      { type: 'text', text: !days.some(d => free(d)) ? '這四週沒有可約的時段，請到面談日曆取消幾個「有事」' : cur ? '點一天改面談日期' : '接著選面談時間：點一天', weight: 'bold', size: 'sm', color: INK, wrap: true, margin: 'md' },
       { type: 'box', layout: 'vertical', spacing: 'xs', margin: 'sm', contents: weeks },
-      { type: 'text', text: '只能選排程期間的平日，• ＝那天已有其他面談', size: 'xxs', color: MUTED, wrap: true, margin: 'sm' }] },
-    footer: { type: 'box', layout: 'vertical', paddingAll: '10px', contents: [{ type: 'button', style: 'link', color: '#B91C1C', height: 'sm', action: pb('這幾天都不行', 'a=mno&id=' + rec.id, rec.id + ' 排程期間都不能面談') }] } } };
+      { type: 'text', text: '灰色＝已過、約滿或你標了有事，• ＝那天已有其他面談。選好會請申請人確認。', size: 'xxs', color: MUTED, wrap: true, margin: 'sm' }] },
+    footer: { type: 'box', layout: 'vertical', paddingAll: '10px', contents: [{ type: 'button', style: 'link', color: '#65A30D', height: 'sm',
+      action: { type: 'uri', label: '面談日曆（標有事）', uri: 'https://liff.line.me/' + LIFF_ID + '/meet.html?edit=1' } }] } } };
 }
-/* 選面談時間 2/2：點時段（已過的、別張單約走的變灰不能點） */
+/* 數位發展部選面談時間 2/2：點時段（已過的、別張單約走的、標了有事的變灰不能點） */
 function meetTimeCard(rec, d) {
-  const taken = meetsByDay(rec.id)[d] || [], now = nowLocal(), cur = rec.meet && rec.meet.at;
+  const map = meetSlotMap(rec.id), cur = rec.meet && rec.meet.at;
   const btn = t => {
-    const at = d + 'T' + t, busy = taken.indexOf(t) >= 0;
-    if (busy || at <= now) return { type: 'box', layout: 'vertical', flex: 1, backgroundColor: '#F3F4F6', cornerRadius: '8px', paddingTop: '9px', paddingBottom: '9px', paddingStart: '10px', paddingEnd: '10px', justifyContent: 'center', alignItems: 'center',
-      contents: [{ type: 'text', text: t + (busy ? ' 已約' : ''), size: 'xs', align: 'center', color: '#9CA3AF', wrap: true }] };
-    return softBtn(pb(t, 'a=mtime&id=' + rec.id + '&at=' + at, '面談 ' + md(d) + '（' + weekday(d) + '）' + t), at === cur ? '#16A34A' : '#DCFCE7', at === cur ? '#FFFFFF' : '#166534');
+    const at = d + 'T' + t, st = map.state(at);
+    if (st !== 'free') return { type: 'box', layout: 'vertical', flex: 1, backgroundColor: '#F3F4F6', cornerRadius: '8px', paddingTop: '9px', paddingBottom: '9px', paddingStart: '10px', paddingEnd: '10px', justifyContent: 'center', alignItems: 'center',
+      contents: [{ type: 'text', text: t + (st === 'meet' ? ' 已約' : st === 'busy' ? ' 有事' : ''), size: 'xs', align: 'center', color: '#9CA3AF', wrap: true }] };
+    return softBtn(pb(t, 'a=xtime&id=' + rec.id + '&at=' + at, '面談 ' + md(d) + '（' + weekday(d) + '）' + t), at === cur ? '#16A34A' : '#DCFCE7', at === cur ? '#FFFFFF' : '#166534');
   };
   const rows = [0, 3].map(i => ({ type: 'box', layout: 'horizontal', spacing: 'sm', contents: MEET_SLOTS.slice(i, i + 3).map(btn) }));
-  const link = (label, data, shown, color) => ({ type: 'button', style: 'link', color: color, height: 'sm', flex: 1, action: pb(label, data, shown) });
   return { type: 'flex', altText: rec.id + ' 面談：' + md(d) + '（' + weekday(d) + '）請選時段', sender: SENDER.schedule, contents: { type: 'bubble', size: 'mega',
     styles: { body: { backgroundColor: PAPER }, footer: { backgroundColor: PAPER, separator: true, separatorColor: '#D1FAE5' } },
     header: { type: 'box', layout: 'vertical', paddingAll: '0px', contents: [topBar('#16A34A'), headRow('#ECFDF3', '#166534', (cur ? '改' : '選') + '面談・2/2 選時段', rec.id)] },
     body: { type: 'box', layout: 'vertical', spacing: 'sm', paddingAll: '14px', contents: [
       { type: 'text', text: md(d) + '（' + weekday(d) + '）', size: 'xl', weight: 'bold', color: '#166534' }].concat(rows).concat([
-      { type: 'text', text: '灰色＝已過或被別張單約走', size: 'xxs', color: MUTED, margin: 'sm' }]) },
-    footer: { type: 'box', layout: 'horizontal', spacing: 'sm', paddingAll: '10px', contents: [
-      link('換一天', 'a=apick&id=' + rec.id, '換一天', '#16A34A'), link('這幾天都不行', 'a=mno&id=' + rec.id, rec.id + ' 排程期間都不能面談', '#B91C1C')] } } };
+      { type: 'text', text: '灰色＝已過、別張單約走或你標了有事', size: 'xxs', color: MUTED, margin: 'sm' }]) },
+    footer: { type: 'box', layout: 'vertical', paddingAll: '10px', contents: [
+      { type: 'button', style: 'link', color: '#16A34A', height: 'sm', action: pb('換一天', 'a=xpick&id=' + rec.id, '換一天') }] } } };
 }
-/* 面談通知：ok＝申請人選好（推給數位發展部）、no＝申請人說都不行（推給數位發展部）、set＝數位發展部在後台改時間（推給申請人） */
-function meetDoneCard(rec, kind) {
-  const s = rec.summary || {}, p = rec.plan || {}, at = rec.meet && rec.meet.at, no = kind === 'no';
-  const head = { ok: '面談約好了', no: '都不能面談', set: '已幫你約面談' }[kind];   // 標題要短（小卡放不下）
-  const alt = { ok: '面談約好了', no: '排程期間都不能面談', set: '數位發展部幫你約了面談' }[kind];
-  const body = [{ type: 'text', text: s.title || '（無標題）', weight: 'bold', size: 'sm', color: INK, wrap: true, maxLines: 2 }];
-  if (at) body.push({ type: 'text', text: meetText(at), weight: 'bold', size: 'xl', color: '#166534', margin: 'md' });
-  body.push({ type: 'text', size: 'xs', color: '#374151', wrap: true, margin: at ? 'none' : 'md', text: no
-    ? callName(s.name) + ' 說排程期間（' + md(p.start) + '～' + md(p.end) + '）都不能面談，請聯絡他，或重新排程讓他重選。'
-    : kind === 'ok' ? '申請人：' + ((s.dept || '') + ' ' + callName(s.name)).trim() : '有問題請直接聯絡數位發展部。' });
-  const foot = [{ type: 'button', style: 'link', color: '#16A34A', height: 'sm', action: { type: 'uri', label: '看詳細', uri: 'https://liff.line.me/' + LIFF_ID + '/track.html?id=' + encodeURIComponent(rec.id) } }];
-  if (kind === 'set' && p.start) foot.unshift(softBtn(pb('改面談時間', 'a=apick&id=' + rec.id, '改面談時間 ' + rec.id)));
-  return { type: 'flex', altText: rec.id + ' ' + alt + (at ? '：' + meetText(at) : ''), sender: no ? SENDER.alert : SENDER.schedule, contents: { type: 'bubble', size: 'kilo',
+/* 面談請確認（數位發展部選好就推給申請人，排程期間也寫在這張，不另外推）：可以／這個時間不行 */
+function meetAskCard(rec) {
+  const s = rec.summary || {}, p = rec.plan || {}, at = rec.meet.at, a = meetAskActs(rec);
+  return { type: 'flex', altText: rec.id + (p.start ? ' 已排程 ' + md(p.start) + '～' + md(p.end) + '，' : ' ') + '面談 ' + meetText(at) + '，請確認可不可以', sender: SENDER.schedule, contents: { type: 'bubble', size: 'kilo',
     styles: { body: { backgroundColor: PAPER }, footer: { backgroundColor: PAPER, separator: true, separatorColor: '#D1FAE5' } },
-    header: { type: 'box', layout: 'vertical', paddingAll: '0px', contents: [topBar(no ? '#EF4444' : '#22C55E'), headRow(no ? '#FEE2E2' : '#ECFDF3', no ? '#B91C1C' : '#166534', head, rec.id)] },
+    header: { type: 'box', layout: 'vertical', paddingAll: '0px', contents: [topBar('#16A34A'), headRow('#ECFDF3', '#166534', '面談・請確認', rec.id)] },
+    body: { type: 'box', layout: 'vertical', spacing: 'sm', paddingAll: '14px', contents: [
+      { type: 'text', text: s.title || '（無標題）', weight: 'bold', size: 'sm', color: INK, wrap: true, maxLines: 2 },
+      { type: 'text', text: meetText(at), weight: 'bold', size: 'xl', color: '#166534', margin: 'md' },
+      { type: 'text', text: '這個時間面談可以嗎？不行的話數位發展部會再選一個給你。', size: 'xs', color: '#374151', wrap: true },
+      { type: 'box', layout: 'vertical', spacing: 'xs', margin: 'md', backgroundColor: '#F0FDF4', cornerRadius: '8px', paddingAll: '10px',
+        contents: (p.start ? [kv('排程', md(p.start) + '～' + md(p.end)), kv('負責', callName(p.owner))] : [kv('負責', callName(rec.meet.by))]) }] },
+    footer: { type: 'box', layout: 'vertical', spacing: 'xs', paddingAll: '10px', contents: [
+      { type: 'box', layout: 'horizontal', spacing: 'sm', contents: [softBtn(a[0], '#16A34A', '#FFFFFF'), softBtn(a[1], '#FEE2E2', '#B91C1C')] },
+      { type: 'button', style: 'link', color: '#16A34A', height: 'sm', action: { type: 'uri', label: '看詳細', uri: 'https://liff.line.me/' + LIFF_ID + '/track.html?id=' + encodeURIComponent(rec.id) } }] } } };
+}
+/* 申請人回覆後推給數位發展部：ok＝面談約好了、no＝這個時間不行（附「再選面談時間」） */
+function meetDoneCard(rec, kind) {
+  const s = rec.summary || {}, m = rec.meet || {}, no = kind === 'no', at = no ? m.was : m.at;
+  const body = [{ type: 'text', text: s.title || '（無標題）', weight: 'bold', size: 'sm', color: INK, wrap: true, maxLines: 2 }];
+  if (at) body.push({ type: 'text', text: meetText(at), weight: 'bold', size: 'xl', color: no ? '#B91C1C' : '#166534', margin: 'md', decoration: no ? 'line-through' : 'none' });
+  body.push({ type: 'text', size: 'xs', color: '#374151', wrap: true, text: no ? callName(s.name) + ' 這個時間不行，請再選一個面談時間。' : '申請人：' + ((s.dept || '') + ' ' + callName(s.name)).trim() + ' 確認可以' });
+  const foot = [{ type: 'button', style: 'link', color: '#16A34A', height: 'sm', action: { type: 'uri', label: '看詳細', uri: 'https://liff.line.me/' + LIFF_ID + '/track.html?id=' + encodeURIComponent(rec.id) } }];
+  if (no) foot.unshift(softBtn(pb('再選面談時間', 'a=xpick&id=' + rec.id, '再選面談時間 ' + rec.id), '#16A34A', '#FFFFFF'));
+  return { type: 'flex', altText: rec.id + (no ? ' 面談時間不行' : ' 面談約好了') + (at ? '：' + meetText(at) : ''), sender: no ? SENDER.alert : SENDER.schedule, contents: { type: 'bubble', size: 'kilo',
+    styles: { body: { backgroundColor: PAPER }, footer: { backgroundColor: PAPER, separator: true, separatorColor: '#D1FAE5' } },
+    header: { type: 'box', layout: 'vertical', paddingAll: '0px', contents: [topBar(no ? '#EF4444' : '#22C55E'), headRow(no ? '#FEE2E2' : '#ECFDF3', no ? '#B91C1C' : '#166534', no ? '面談時間不行' : '面談約好了', rec.id)] },
     body: { type: 'box', layout: 'vertical', spacing: 'sm', paddingAll: '14px', contents: body },
     footer: { type: 'box', layout: 'vertical', spacing: 'sm', paddingAll: '10px', contents: foot } } };
 }
@@ -601,12 +659,12 @@ function webBind(req) {
     return { ok: true, name: '', guess: all.length === 1 ? all[0] : '', choices: all.length >= 2 && all.length <= 4 ? all : [], role: '' };
   }
   if (req.action === 'unbindLine') return { ok: true, removed: unbindPerson(uid) };
-  if (req.action === 'lineAct') {                      // 主管在詳細頁核准或退回（不用在聊天室打字）；輪到他那一關才能審
+  if (req.action === 'lineAct') {                      // 詳細頁上的操作：主管核准或退回（輪到他那一關才能審）、申請人回覆面談時間可不可以
     const actor = actorOf(viewerOf(uid));
-    if (!actor) throw new Error('只有主管、數位發展部可以審核');
-    if (['approve', 'reject'].indexOf(req.op) < 0) throw new Error('不支援的操作');
+    if (!actor) throw new Error('請先在 LINE 圖文選單「綁定通知」綁定自己');
+    if (['approve', 'reject', 'meetOk', 'meetNo'].indexOf(req.op) < 0) throw new Error('不支援的操作');
     CacheService.getScriptCache().remove('st:' + uid);    // 不再等聊天室的退回原因
-    return update(actor, { id: req.id, op: req.op, payload: { note: req.note } });
+    return { ok: true, id: update(actor, { id: req.id, op: req.op, payload: { note: req.note, at: req.at } }).item.id };
   }
   if (req.action !== 'bindLine') throw new Error('不支援的操作');
   const name = String(req.name || '').trim();
@@ -690,7 +748,7 @@ function onText(ev, uid, raw) {
   if (/^(查進度|進度|我的申請)$/.test(t)) return showMine(ev, uid);
   if (/^(待辦|待辦審核|待審核)$/.test(t)) return showTodo(ev, uid);
   if (/^(說明|使用說明|教學)$/.test(t)) return lineReply(ev.replyToken, guideMsg());
-  if (/^(排程空檔|空檔|最快開工)$/.test(t)) return lineReply(ev.replyToken, scheduleCard());
+  if (/^(排程空檔|空檔|最快開工)$/.test(t)) return lineReply(ev.replyToken, scheduleMsg(viewerOf(uid)));
   return lineReply(ev.replyToken, helpMsg(viewerOf(uid)));
 }
 
@@ -729,21 +787,20 @@ function onPostback(ev, uid) {
       if (from && cur !== from) return lineReply(ev.replyToken, staleCard(id, cur));
       return act(ev, uid, id, 'status', { status: q.s });
     }
-    case 'apick':                                      // 申請人選面談：日曆 → 點一天 → 時段
-    case 'mday': {
-      const sh = sheet(), r = findRow(sh, id);
-      if (!r) throw new Error('找不到這張單');
-      const rec = JSON.parse(sh.getRange(r, COLS.length).getValue());
-      if (actor.name !== (rec.summary || {}).name) throw new Error('只有申請人可以選面談時間');
-      if (!rec.plan || !rec.plan.start || ['排程中', '進行中', '待驗收'].indexOf(rec.status) < 0) throw new Error('排程後、結案前才能選面談時間');
-      if (q.a === 'apick') return lineReply(ev.replyToken, meetPickCard(rec));
-      if (meetDays(rec).indexOf(q.d || '') < 0) throw new Error('請選排程期間內的平日');
+    case 'xpick':                                      // 數位發展部選面談：日曆 → 點一天 → 時段
+    case 'xday': {
+      if (actor.role !== 'executor') throw new Error('面談時間由數位發展部選，選好會請申請人確認');
+      const rec = loadRec(id);
+      if (['待主管審核', '退回', '已結案'].indexOf(rec.status) >= 0) throw new Error('主管核准後、結案前才能約面談');
+      if (q.a === 'xpick') return lineReply(ev.replyToken, meetPickCard(rec));
+      if (meetCalDays().indexOf(q.d || '') < 0) return lineReply(ev.replyToken, meetPickCard(rec));   // 舊卡片上已經過期的日子：給最新的日曆
       return lineReply(ev.replyToken, meetTimeCard(rec, q.d));
     }
-    case 'mtime': return act(ev, uid, id, 'meet', { at: q.at || '' });
-    case 'mno': return act(ev, uid, id, 'meetNo', {});
-    case 'meet': case 'mset': case 'mok': case 'mchg':  // 舊卡片上的按鈕（以前由數位發展部約面談）
-      return lineReply(ev.replyToken, noticeCard('info', '面談改成申請人自己選時間', '排程後申請人會在 LINE 收到選面談時間的卡片。', [QR_PROGRESS()], SENDER.schedule));
+    case 'xtime': return act(ev, uid, id, 'meet', { at: q.at || '' });
+    case 'cok': return act(ev, uid, id, 'meetOk', { at: q.at || '' });   // 申請人：面談時間可以／不行
+    case 'cno': return act(ev, uid, id, 'meetNo', { at: q.at || '' });
+    case 'apick': case 'mday': case 'mtime': case 'mno': case 'meet': case 'mset': case 'mok': case 'mchg':  // 舊卡片上的按鈕（以前由申請人自己選面談時間）
+      return lineReply(ev.replyToken, noticeCard('info', '面談改成數位發展部先選時間', '選好會在 LINE 請申請人確認可不可以。', [QR_PROGRESS()], SENDER.schedule));
   }
 }
 
@@ -759,10 +816,12 @@ function act(ev, uid, id, op, payload) {
   const card = {
     approve: () => noticeCard('ok', pre.id + ' 已核准', nx ? '已轉給 ' + callName(nx) + ' 審核' : '已轉給數位發展部排程', [QR_PROGRESS()], SENDER.approver),
     reject: () => noticeCard('warn', pre.id + ' 已退回', '原因：' + payload.note, [QR_PROGRESS()], SENDER.alert),
-    plan: () => noticeCard('ok', pre.id + ' 已排程', md(payload.start) + '～' + md(payload.end), [QR_PROGRESS()], SENDER.schedule),
+    plan: () => pre.meet && pre.meet.at ? noticeCard('ok', pre.id + ' 已排程', md(payload.start) + '～' + md(payload.end) + '，面談 ' + meetText(pre.meet.at) + ' 不變', [QR_PROGRESS()], SENDER.schedule)
+      : [noticeCard('ok', pre.id + ' 已排程', md(payload.start) + '～' + md(payload.end) + '，接著選面談時間（選好才會通知申請人）', null, SENDER.schedule), meetPickCard(pre)],   // 排程完接著選面談時間
     status: () => noticeCard('ok', pre.id + ' 已改為「' + payload.status + '」', '', [QR_PROGRESS()], SENDER.schedule),
-    meet: () => pre.meet ? noticeCard('ok', pre.id + ' 已約面談', meetText(pre.meet.at) + '，已通知數位發展部', [QR_PROGRESS()], SENDER.schedule) : noticeCard('info', pre.id + ' 已取消面談', '', [QR_PROGRESS()], SENDER.schedule),
-    meetNo: () => noticeCard('info', '已通知數位發展部', '會再跟你聯絡面談時間。', [QR_PROGRESS()], SENDER.schedule)
+    meet: () => pre.meet ? noticeCard('ok', pre.id + ' 面談 ' + meetText(pre.meet.at), pre.meet.ok ? '' : '已請 ' + callName((pre.summary || {}).name) + ' 確認可不可以', [QR_PROGRESS()], SENDER.schedule) : noticeCard('info', pre.id + ' 已取消面談', '', [QR_PROGRESS()], SENDER.schedule),
+    meetOk: () => noticeCard('ok', pre.id + ' 面談約好了', meetText(pre.meet.at) + '，已通知數位發展部', [QR_PROGRESS()], SENDER.schedule),
+    meetNo: () => noticeCard('info', '已通知數位發展部', '會再選一個面談時間請你確認。', [QR_PROGRESS()], SENDER.schedule)
   }[op]();
   if (!lineReply(ev.replyToken, card)) return;
   try { update(actor, req); } catch (err) { linePush(uid, noticeCard('warn', id + ' 沒有完成', String(err.message || err))); }
@@ -871,15 +930,16 @@ function lineNotify(rec, op, actor) {
     case 'reject': { const t = head + '\n已退回：' + ((rec.review || {}).note || '');
       own.forEach(u => linePush(u, withSender(cardFor(rec, { who: s.name, me: null }, t + '，可以修改後重送'), SENDER.alert))); send(boss, t, SENDER.alert); break; }
     case 'resubmit': if (rec.status === '待主管審核') toReviewer(head + '\n修改後重送，等你審核'); else toExec(); break;
-    case 'plan':                                         // 排好推給申請人：還沒約面談就推選面談時間卡（每張單都要面談）
-      if (rec.meet && rec.meet.at) send(own, head + '\n已排程：' + md(rec.plan.start) + '～' + md(rec.plan.end) + '（' + callName(rec.plan.owner) + '），面談 ' + meetText(rec.meet.at), SENDER.schedule);
-      else own.forEach(u => linePush(u, meetPickCard(rec)));
+    case 'plan':                                         // 排好：還沒約面談先不推，等數位發展部接著選好面談時間，排程和面談放同一張推（省一則）；重新排程（已經有面談）才單獨推
+      if (rec.meet && rec.meet.at) own.forEach(u => linePush(u, withSender(cardFor(rec, { who: s.name, me: USERS.find(x => x.name === s.name) || null },
+        head + '\n已排程：' + md(rec.plan.start) + '～' + md(rec.plan.end) + '（' + callName(rec.plan.owner) + '），面談 ' + meetText(rec.meet.at) + (rec.meet.ok === false ? '（待你確認）' : '')), SENDER.schedule)));
       break;
     case 'status': { const t = head + '\n狀態：' + rec.status; send(own, t, SENDER.schedule); if (rec.status === '已結案') send(boss, t, SENDER.schedule); break; }
-    case 'meet':                                         // 申請人選好 → 推給數位發展部；數位發展部在後台改 → 推給申請人
-      if (actor === s.name) toExecCard(meetDoneCard(rec, 'ok'));
-      else if (rec.meet) own.forEach(u => linePush(u, meetDoneCard(rec, 'set'))); else own.forEach(u => linePush(u, withSender(cardFor(rec, { who: s.name, me: null }, head + '\n面談取消，請重新選面談時間'), SENDER.schedule)));
+    case 'meet':                                         // 數位發展部選好面談時間 → 推給申請人確認；取消 → 告訴申請人
+      if (rec.meet && rec.meet.at) own.forEach(u => linePush(u, meetAskCard(rec)));
+      else send(own, head + '\n面談取消，數位發展部會再約時間', SENDER.schedule);
       break;
+    case 'meetOk': toExecCard(meetDoneCard(rec, 'ok')); break;   // 申請人回覆 → 推給數位發展部
     case 'meetNo': toExecCard(meetDoneCard(rec, 'no')); break;
   }
 }

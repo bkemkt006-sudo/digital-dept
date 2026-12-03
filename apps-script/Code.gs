@@ -32,6 +32,8 @@ function doPost(e) {
     if (req.action === 'schedule') return out(schedule());
     if (req.action === 'attach') return out(attach(req));
     if (req.action === 'draft') return out(draft(req));
+    if (req.action === 'meetCal') return out(meetCal(req));
+    if (req.action === 'meetBusy') return out(meetBusy(req));
     if (['whoami', 'bindLine', 'unbindLine', 'staffLogin', 'staffLogout', 'lineAct'].indexOf(req.action) >= 0 && typeof webBind === 'function') return out(webBind(req));
     const me = auth(req.pin);
     if (req.action === 'login') return out({ ok: true, name: me.name, role: me.role });
@@ -226,6 +228,8 @@ function track(req) {
     item.fields = (rec.fields || []).filter(f => exec || f.id !== 'files').map(f => ({ id: f.id, label: f.label, value: f.value, long: !!f.long }));   // 附件檔名只給數位發展部
     item.canReview = !!who && reviewerOf(rec) === who;
     item.canEdit = !!who && rec.status === '退回' && (rec.summary || {}).name === who;   // 申請人本人：修改後重送
+    { const m = rec.meet || {}, live = ['待主管審核', '退回', '已結案'].indexOf(rec.status) < 0;   // 申請人本人：ask＝面談時間等他確認、change＝確認過了還能說要改
+      item.meetAct = !exec && !!who && who === (rec.summary || {}).name && live && m.at && m.at > nowLocal() ? (m.ok === false ? 'ask' : 'change') : ''; }
     item.schedule = schedule();
     if (exec && rec.files) { item.fileList = rec.files.map(x => ({ name: x.name, size: x.size, url: x.url })); item.filesUrl = rec.filesUrl || ''; }
   }
@@ -255,21 +259,64 @@ function workday(s) { const p = s.split('-'), w = new Date(Date.UTC(+p[0], +p[1]
 function nowLocal() { return Utilities.formatDate(new Date(), Session.getScriptTimeZone() || 'Asia/Taipei', "yyyy-MM-dd'T'HH:mm"); }
 
 /* ---------- 面談（每張單都要、一律當面） ----------
-   排程後申請人在排程期間內自己選：週一到週五、下面這幾個時段；別張單已約走的時段不能選。面談不占排程空檔 */
-const MEET_SLOTS = ['09:30', '10:30', '11:30', '14:00', '15:00', '16:00'];
-/* 其他單已經約的面談：{ 'YYYY-MM-DD': ['14:00', …] }（結案、退回的不算） */
-function meetsByDay(exceptId) {
-  const out = {};
-  readAll().forEach(x => { const m = x.meet; if (x.id !== exceptId && m && m.at && ['已結案', '退回'].indexOf(x.status) < 0) (out[m.at.slice(0, 10)] = out[m.at.slice(0, 10)] || []).push(m.at.slice(11, 16)); });
+   排程後數位發展部接著選面談時間（週一到週五、下面這幾個時段，今天起都可以，不限排程期間）→ 申請人確認「可以」或「這個時間不行」→ 不行就回到數位發展部再選。
+   rec.meet：{ at, by, ok:false }＝待申請人確認、{ at, by, ok:true }＝約好了（舊單沒有 ok 也算約好）、{ at:'', no:true, was }＝申請人說不行，待數位發展部重選。
+   面談有自己的日曆（跟排程日曆分開、不占排程空檔）：別張單約走的、數位發展部標「有事」的時段不能選 */
+const MEET_SLOTS = ['09:30', '10:30', '11:30', '14:00', '15:00', '16:00'], MEET_WEEKS = 4, BUSY_KEY = 'meetBusy';
+/* 數位發展部標「有事」的時段：['YYYY-MM-DDTHH:mm', …]，存指令碼屬性；過去的日子自動丟掉 */
+function busyList() {
+  let a = [];
+  try { a = JSON.parse(PropertiesService.getScriptProperties().getProperty(BUSY_KEY) || '[]'); } catch (e) { }
+  const today = nowLocal().slice(0, 10);
+  return (Array.isArray(a) ? a : []).filter(x => typeof x === 'string' && x.slice(0, 10) >= today);
+}
+/* 每個時段的狀態：past＝已過、meet＝別張單約了（待確認的也算）、busy＝標了有事、free＝可約；exceptId＝正在選的那張單不算 */
+function meetSlotMap(exceptId) {
+  const now = nowLocal(), busy = {}, met = {};
+  busyList().forEach(a => { busy[a] = 1; });
+  readAll().forEach(x => { const m = x.meet; if (x.id !== exceptId && m && m.at && ['已結案', '退回'].indexOf(x.status) < 0) met[m.at] = x; });
+  return { now: now, met: met, busy: busy, state: at => at <= now ? 'past' : met[at] ? 'meet' : busy[at] ? 'busy' : 'free' };
+}
+/* 面談日曆的日子：這週一起 MEET_WEEKS 週的週一到週五（週末看的話從下週一起） */
+function meetCalDays() {
+  let d = nowLocal().slice(0, 10);
+  while (!workday(d)) d = addDays(d, 1);
+  const p = d.split('-'), mon = addDays(d, -((new Date(Date.UTC(+p[0], +p[1] - 1, +p[2])).getUTCDay() + 6) % 7)), out = [];
+  for (let i = 0; i < MEET_WEEKS * 7; i++) { const x = addDays(mon, i); if (workday(x)) out.push(x); }
   return out;
 }
-/* 可以選面談的日子：排程期間的週一到週五、今天以後（今天最後一個時段過了就不算）；最多看 6 週 */
-function meetDays(rec) {
-  const p = rec.plan || {}, out = [], now = nowLocal(), today = now.slice(0, 10), last = MEET_SLOTS[MEET_SLOTS.length - 1];
-  if (!p.start || !p.end) return out;
-  for (let d = p.start > today ? p.start : today, n = 0; d <= p.end && n < 42; d = addDays(d, 1), n++)
-    if (workday(d) && (d > today || (d === today && now.slice(11) < last))) out.push(d);
-  return out;
+/* 看面談日曆的人：後台的 PIN 或 LINE 身分；都沒有就是一般同仁（只看得到可約／不可約） */
+function meetViewer(req) {
+  if (req.pin) { try { return auth(req.pin); } catch (e) { } }
+  const uid = req.idToken && typeof lineIdTokenUser === 'function' ? lineIdTokenUser(req.idToken) : '';
+  return uid && typeof staffOf === 'function' ? staffOf(uid) : null;
+}
+/* 面談日曆（任何人）：每天每個時段 free／x（不可約）／past；數位發展部另外看得到 meet（哪張單、誰、確認了沒）和 busy（自己標的有事），edit＝可以編輯 */
+function meetCal(req) {
+  const me = meetViewer(req), exec = !!(me && me.role === 'executor'), map = meetSlotMap(''), nick = n => typeof callName === 'function' ? callName(n) : n;
+  return { ok: true, edit: exec, today: map.now.slice(0, 10), slots: MEET_SLOTS, days: meetCalDays().map(d => ({ d: d, s: MEET_SLOTS.map(t => {
+    const at = d + 'T' + t, st = map.state(at), x = map.met[at];
+    if (!exec) return { st: st === 'free' || st === 'past' ? st : 'x' };
+    if (x) return { st: 'meet', past: at <= map.now, id: x.id, who: nick((x.summary || {}).name), title: (x.summary || {}).title || '', ok: x.meet.ok !== false };
+    return { st: st };
+  }) })) };
+}
+/* 數位發展部編輯面談日曆：set＝標有事的時段、clear＝取消標記；已經約了面談的時段不能標（先改那張單的面談時間） */
+function meetBusy(req) {
+  const me = meetViewer(req);
+  if (!me || me.role !== 'executor') throw new Error('只有數位發展部可以編輯面談日曆');
+  const good = a => /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(a) && MEET_SLOTS.indexOf(a.slice(11)) >= 0 && workday(a.slice(0, 10));
+  const set = (Array.isArray(req.set) ? req.set : []).map(String).filter(good).slice(0, 200), clear = {};
+  (Array.isArray(req.clear) ? req.clear : []).forEach(a => { clear[String(a)] = 1; });
+  const lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try {
+    const map = meetSlotMap(''), hit = set.find(a => map.met[a]), all = {};
+    if (hit) throw new Error(meetText(hit) + ' 已經約了面談，要標有事請先改那張單的面談時間');
+    busyList().forEach(a => { if (!clear[a]) all[a] = 1; });
+    set.forEach(a => { if (a > map.now) all[a] = 1; });
+    PropertiesService.getScriptProperties().setProperty(BUSY_KEY, JSON.stringify(Object.keys(all).sort().slice(0, 400)));
+  } finally { lock.releaseLock(); }
+  return meetCal(req);
 }
 
 function publicView(rec) {
@@ -282,7 +329,7 @@ function publicView(rec) {
     chain: chain, stage: +rec.stage || 0, rejectAt: rec.rejectAt != null ? rec.rejectAt : null, call: call,
     review: rv ? { result: rv.result, at: rv.at, note: rv.result === '退回' ? rv.note : '' } : null,
     plan: p ? { owner: p.owner, start: p.start, end: p.end } : null,
-    meet: rec.meet && (rec.meet.at || rec.meet.no) ? { at: rec.meet.at || '', no: !!rec.meet.no } : null,   // no＝申請人說排程期間都不行
+    meet: rec.meet && (rec.meet.at || rec.meet.no) ? { at: rec.meet.at || '', no: !!rec.meet.no, ok: !!rec.meet.at && rec.meet.ok !== false } : null,   // ok＝申請人確認了；no＝申請人說這個時間不行，待重選
     files: (rec.files || []).length,                     // 附件只給數量，檔案只有數位發展部打得開
     lastReject: rec.status === '待主管審核' && rec.lastReject && rec.lastReject.note ? { by: rec.lastReject.by || '', note: rec.lastReject.note } : null,   // 修改後重送：上次為什麼退
     log: log
@@ -348,9 +395,7 @@ function update(me, req, dry) {
         if (['待主管審核', '退回'].indexOf(rec.status) >= 0) throw new Error('主管核准後才能排程');
         if (rec.status === '已結案') throw new Error('已結案的單不能再排程');
         rec.plan = { owner: String(p.owner || me.name).slice(0, 40), hours: String(p.hours || '').slice(0, 20), start: String(p.start || '').slice(0, 10), end: String(p.end || '').slice(0, 10) };
-        if (rec.status === '已核准') rec.status = '排程中';
-        { const m = rec.meet, d = m && m.at ? m.at.slice(0, 10) : '';   // 重新排程：面談不在新期間內（或之前說都不行）就清掉，請申請人重選
-          if (m && (m.no || (d && (d < rec.plan.start || d > rec.plan.end)))) { rec.meet = null; log('面談請申請人在新的排程期間內重選'); } }
+        if (rec.status === '已核准') rec.status = '排程中';   // 面談不綁排程期間：重新排程不動已經約的面談
         log('排程 ' + (rec.plan.start || '?') + '～' + (rec.plan.end || '?') + '，負責人 ' + rec.plan.owner);
         break;
       case 'status':
@@ -359,32 +404,37 @@ function update(me, req, dry) {
         if (EXEC_STATUS.indexOf(p.status) < 0) throw new Error('狀態不正確');
         rec.status = p.status; log('狀態改為「' + p.status + '」');
         break;
-      /* 面談：申請人在排程期間內選時間（at＝YYYY-MM-DDTHH:mm）；數位發展部可以在後台直接改（空字串＝取消）；
-         meetNo＝申請人說排程期間都不行，通知數位發展部聯絡 */
+      /* 面談：數位發展部選時間（at＝YYYY-MM-DDTHH:mm，空字串＝取消）→ 申請人 meetOk＝可以、meetNo＝這個時間不行（回到數位發展部再選）。
+         申請人就是數位發展部自己的單不用確認 */
       case 'meet': {
-        const own = me.role !== 'executor' && me.name === (rec.summary || {}).name;
-        if (me.role !== 'executor' && !own) throw new Error('只有申請人可以選面談時間');
+        if (me.role !== 'executor') throw new Error('面談時間由數位發展部選，選好會請申請人確認');
         if (['待主管審核', '退回', '已結案'].indexOf(rec.status) >= 0) throw new Error('主管核准後、結案前才能約面談');
-        const at = String(p.at || '').slice(0, 16);
-        if (at && !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(at)) throw new Error('面談時間格式不對');
-        if (own) {
-          if (!rec.plan || !rec.plan.start) throw new Error('排程後才能選面談時間');
-          if (!at) throw new Error('請選面談時間');
-          if (meetDays(rec).indexOf(at.slice(0, 10)) < 0) throw new Error('請選排程期間內的平日（' + rec.plan.start.slice(5).replace('-', '/') + '～' + rec.plan.end.slice(5).replace('-', '/') + '）');
-          if (MEET_SLOTS.indexOf(at.slice(11)) < 0) throw new Error('請選卡片上的時段');
-          if (at <= nowLocal()) throw new Error('這個時間已經過了');
-          if ((meetsByDay(rec.id)[at.slice(0, 10)] || []).indexOf(at.slice(11)) >= 0) throw new Error('這個時段剛被別張單約走了，請換一個');
-        }
-        rec.meet = at ? { at: at, by: me.name } : null;
-        log(at ? (own ? '選面談時間 ' : '約面談 ') + meetText(at) : '取消面談');
+        const at = String(p.at || '').slice(0, 16), old = rec.meet || {};
+        if (!at) { if (!old.at && !old.no) throw new Error('這張單還沒有約面談'); rec.meet = null; log('取消面談'); break; }
+        if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(at)) throw new Error('面談時間格式不對');
+        if (!workday(at.slice(0, 10)) || MEET_SLOTS.indexOf(at.slice(11)) < 0) throw new Error('面談請選週一到週五的固定時段（' + MEET_SLOTS.join('、') + '）');
+        if (at === old.at) throw new Error('面談已經是這個時間');
+        const st = meetSlotMap(rec.id).state(at);
+        if (st === 'past') throw new Error('這個時間已經過了');
+        if (st === 'meet') throw new Error('這個時段別張單已經約了面談，請換一個');
+        if (st === 'busy') throw new Error('這個時段你標了有事，請換一個，或先到面談日曆取消標記');
+        const self = me.name === (rec.summary || {}).name;
+        rec.meet = { at: at, by: me.name, ok: self };
+        log('約面談 ' + meetText(at) + (self ? '' : '，待申請人確認'));
         break;
       }
-      case 'meetNo':
+      case 'meetOk': case 'meetNo': {
+        const m = rec.meet || {};
         if (me.name !== (rec.summary || {}).name) throw new Error('只有申請人可以回覆面談時間');
-        if (!rec.plan || ['待主管審核', '退回', '已結案'].indexOf(rec.status) >= 0) throw new Error('排程後才能選面談時間');
-        rec.meet = { at: '', no: true };
-        log('排程期間都不能面談');
+        if (!m.at || ['待主管審核', '退回', '已結案'].indexOf(rec.status) >= 0) throw new Error('目前沒有要確認的面談時間');
+        if (p.at && String(p.at) !== m.at) throw new Error('面談時間已經改成 ' + meetText(m.at) + '，請看最新的通知');   // 舊卡片上的按鈕
+        if (m.at <= nowLocal()) throw new Error('這個面談時間已經過了');
+        if (req.op === 'meetOk') {
+          if (m.ok !== false) throw new Error('這個面談時間已經確認過了');
+          m.ok = true; log('面談時間可以 ' + meetText(m.at));
+        } else { rec.meet = { at: '', no: true, was: m.at }; log('面談時間不行 ' + meetText(m.at)); }
         break;
+      }
       case 'comment':
         if (!note) throw new Error('請輸入內容');
         log('留言');

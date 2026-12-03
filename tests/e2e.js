@@ -39,6 +39,8 @@ const form = t => ({ fields: [{ id: 'now', label: '現況與問題', value: '現
 const pushTo = (e, uid) => e.state.pushes.filter(p => p.to === uid);
 const lastReply = e => e.state.replies[e.state.replies.length - 1];
 const alt = m => m.altText || m.text || '';
+const slotOf = (cal, at) => (cal.days.find(x => x.d === at.slice(0, 10)) || { s: [] }).s[cal.slots.indexOf(at.slice(11))] || {};   // 面談日曆上某個時段
+const freeOf = cal => { const out = []; cal.days.forEach(x => x.s.forEach((v, k) => { if (v.st === 'free') out.push(x.d + 'T' + cal.slots[k]); })); return out; };
 
 /* 1. 內建 selfTest */
 sec('1. 內建 selfTest（repo 自帶的後端自測）');
@@ -124,23 +126,56 @@ const A = e.user('邱昱華', '邱昱華'), B = e.user('高苗琳', '苗琳 Miao
   n0 = e.state.pushes.length;
   e.pb(D.uid, 'a=pend&id=' + id, { date: d1 });
   ok('排程完成 → 排程中 ' + d0 + '～' + d1, e.rec(id).status === '排程中' && e.rec(id).plan.start === d0 && e.rec(id).plan.end === d1);
-  ok('排程後只推「選面談」卡給申請人', e.state.pushes.length === n0 + 1 && e.state.pushes[n0].to === A.uid && /選面談・1\/2/.test(JSON.stringify(e.state.pushes[n0])));
+  ok('排程完接著回「選面談日期」卡給數位發展部，還不推申請人', e.state.pushes.length === n0 && lastReply(e).messages.length === 2 && /選面談・1\/2/.test(JSON.stringify(lastReply(e).messages[1])), e.state.pushes.length - n0 + ' 則推播');
   const sch2 = e.post({ action: 'schedule' });
   ok('排程空檔：最快可開始往後推到排程結束後', sch2.earliest > d1 && sch2.busy.length > 0, sch2.earliest);
 
-  // 面談
-  const days = e.run('meetDays(' + JSON.stringify(e.rec(id)) + ')');
-  ok('可選面談日都是排程期間內的平日', days.length > 0 && days.every(d => d >= d0 && d <= d1 && e.run('workday("' + d + '")')), days.join(','));
-  e.pb(B.uid, 'a=mday&id=' + id + '&d=' + days[0]);
-  ok('別人不能選面談', /只有申請人/.test(JSON.stringify(lastReply(e))));
-  e.pb(A.uid, 'a=mday&id=' + id + '&d=' + days[0]);
+  // 面談：數位發展部選 → 申請人確認；不行就回到數位發展部再選
+  const cal = e.post({ action: 'meetCal' }), frees = freeOf(cal);
+  ok('面談日曆：四週平日、每天六個時段、一般人不能編輯', cal.ok && cal.edit === false && cal.days.length === 20 && cal.days.every(x => x.s.length === 6 && e.run('workday("' + x.d + '")')));
+  const at1 = frees.filter(a => a.slice(0, 10) > d1 && a.slice(11) === '14:00')[0], dOut = at1.slice(0, 10);   // 故意挑排程期間外的日子
+  e.pb(A.uid, 'a=xday&id=' + id + '&d=' + dOut);
+  ok('申請人不能自己選面談時間', /由數位發展部選/.test(JSON.stringify(lastReply(e))));
+  e.pb(D.uid, 'a=xday&id=' + id + '&d=' + dOut);
   ok('選面談 2/2 時段卡', /選面談・2\/2/.test(JSON.stringify(lastReply(e))));
+  e.pb(D.uid, 'a=xtime&id=' + id + '&at=' + dOut + 'T13:00');
+  ok('不是固定時段被擋', !e.rec(id).meet);
   n0 = e.state.pushes.length;
-  e.pb(A.uid, 'a=mtime&id=' + id + '&at=' + days[0] + 'T14:00');
-  ok('面談約好 ' + days[0] + ' 14:00', (e.rec(id).meet || {}).at === days[0] + 'T14:00');
-  ok('面談約好推給數位發展部', e.state.pushes.length === n0 + 1 && e.state.pushes[n0].to === D.uid);
-  e.pb(A.uid, 'a=mtime&id=' + id + '&at=' + days[0] + 'T13:00');
-  ok('不是卡片上的時段被擋', e.rec(id).meet.at === days[0] + 'T14:00');
+  e.pb(D.uid, 'a=xtime&id=' + id + '&at=' + at1);
+  ok('數位發展部選好（排程期間外的平日也可以）→ 待申請人確認', (e.rec(id).meet || {}).at === at1 && e.rec(id).meet.ok === false, JSON.stringify(e.rec(id).meet));
+  { const p = e.state.pushes.slice(n0), j = JSON.stringify(p[0] || '');
+    ok('只推一張「面談・請確認」給申請人：有排程期間、可以／這個時間不行', p.length === 1 && p[0].to === A.uid && /面談・請確認/.test(j) && /"label":"可以"/.test(j) && /"label":"這個時間不行"/.test(j) && /已排程/.test(j)); }
+  { const tk = e.post({ action: 'track', id: id, idToken: A.tok }).item;
+    ok('看詳細頁：申請人看到待確認、可以回覆', tk.meet.at === at1 && tk.meet.ok === false && tk.meetAct === 'ask');
+    ok('看詳細頁：別人不能回覆面談', !e.post({ action: 'track', id: id, idToken: B.tok }).item.meetAct && !e.post({ action: 'track', id: id, idToken: D.tok }).item.meetAct); }
+  e.pb(B.uid, 'a=cok&id=' + id + '&at=' + at1);
+  ok('別人不能代申請人回覆', e.rec(id).meet.ok === false);
+  e.pb(A.uid, 'a=cok&id=' + id + '&at=' + dOut + 'T15:00');
+  ok('舊卡片（時間對不上）不會確認', e.rec(id).meet.ok === false && /已經改成/.test(JSON.stringify(lastReply(e))));
+  e.pb(A.uid, 'a=mno&id=' + id);
+  ok('更舊的卡片（申請人自己選面談）只回說明、不動單子', e.rec(id).meet.at === at1 && /數位發展部先選時間/.test(JSON.stringify(lastReply(e))));
+  n0 = e.state.pushes.length;
+  e.pb(A.uid, 'a=cno&id=' + id + '&at=' + at1);
+  { const p = e.state.pushes.slice(n0), j = JSON.stringify(p[0] || '');
+    ok('申請人按「這個時間不行」→ 回到數位發展部：紅色卡有「再選面談時間」', e.rec(id).meet.no === true && e.rec(id).meet.was === at1 && p.length === 1 && p[0].to === D.uid && /面談時間不行/.test(j) && /再選面談時間/.test(j)); }
+  e.text(D.uid, '待辦');
+  ok('數位發展部待辦卡：面談「時間不行，待重選」、有「選面談時間」鈕', /時間不行，待重選/.test(JSON.stringify(lastReply(e))) && /"label":"選面談時間"/.test(JSON.stringify(lastReply(e))));
+  e.pb(D.uid, 'a=xpick&id=' + id);
+  ok('再選：日期卡寫上次哪個時間申請人不行', /申請人不行/.test(JSON.stringify(lastReply(e))));
+  const at2 = frees.filter(a => a.slice(0, 10) === dOut && a.slice(11) === '10:30')[0];
+  n0 = e.state.pushes.length;
+  e.pb(D.uid, 'a=xtime&id=' + id + '&at=' + at2);
+  ok('再選一個時間 → 又推給申請人確認', e.rec(id).meet.at === at2 && e.rec(id).meet.ok === false && e.state.pushes.length === n0 + 1 && e.state.pushes[n0].to === A.uid);
+  e.text(A.uid, '查進度');
+  ok('申請人查進度卡：面談待確認、有 可以／這個時間不行', /（待確認）/.test(JSON.stringify(lastReply(e))) && /a=cok&id=/.test(JSON.stringify(lastReply(e))));
+  n0 = e.state.pushes.length;
+  e.pb(A.uid, 'a=cok&id=' + id + '&at=' + at2);
+  ok('申請人按「可以」→ 約好、推「面談約好了」給數位發展部', e.rec(id).meet.ok === true && e.state.pushes.length === n0 + 1 && e.state.pushes[n0].to === D.uid && /面談約好了/.test(JSON.stringify(e.state.pushes[n0])));
+  e.pb(A.uid, 'a=cok&id=' + id + '&at=' + at2);
+  ok('重按「可以」不會再推一次', e.state.pushes.length === n0 + 1 && /已經確認過/.test(JSON.stringify(lastReply(e))));
+  { const pub = slotOf(e.post({ action: 'meetCal', idToken: A.tok }), at2), mine = slotOf(e.post({ action: 'meetCal', idToken: D.tok }), at2);
+    ok('面談日曆：這個時段大家只看到不可約；數位發展部看到哪張單、誰、已確認', pub.st === 'x' && !pub.id && mine.st === 'meet' && mine.id === id && mine.ok === true && !!mine.who, JSON.stringify([pub, mine])); }
+  ok('確認過了、時間還沒到：申請人還能說要改', e.post({ action: 'track', id: id, idToken: A.tok }).item.meetAct === 'change');
 
   // 進度
   e.pb(D.uid, 'a=status&s=待驗收&id=' + id);
@@ -155,9 +190,9 @@ const A = e.user('邱昱華', '邱昱華'), B = e.user('高苗琳', '苗琳 Miao
   e.pb(D.uid, 'a=status&s=進行中&id=' + id);
   ok('已結案不能被舊卡片改回進行中', e.rec(id).status === '已結案');
   const total = e.state.pushes.length;
-  notes.push('一張三關的單從送出到結案，實際推播 ' + total + ' 則（交接文件估約 10 則）');
-  ok('整張單推播數 ≤ 12', total <= 12, total + ' 則');
-  ok('紀錄完整（送出、核准×2、排程、面談、狀態×3）', e.rec(id).log.length === 8, e.rec(id).log.map(l => l.action).join(' / '));
+  notes.push('一張三關的單從送出到結案，含一次「面談時間不行→重選」，實際推播 ' + total + ' 則（面談一次就可以的話少 2 則）');
+  ok('整張單推播數 = 13（面談一次就可以＝11，跟改之前一樣）', total === 13, total + ' 則');
+  ok('紀錄完整（送出、核准×2、排程、約面談、不行、再約、可以、狀態×3）', e.rec(id).log.length === 11, e.rec(id).log.map(l => l.action).join(' / '));
 }
 
 /* 3. 退回 → 修改後重送 */
@@ -191,16 +226,30 @@ sec('3. 退回 → 修改後重送');
   ok('重送後不能再重送', e.post({ action: 'submit', editId: id, idToken: A.tok, data: form({ title: 'x' }) }).ok === false);
   e.pb(C.uid, 'a=approve&id=' + id);
   ok('重送後核准 → 已核准', e.rec(id).status === '已核准');
-  // 說都不行
+  // 後台排程、約面談；申請人在看詳細頁回覆；重新排程不動面談
   e.pb(D.uid, 'a=plan&id=' + id);
   const d0 = e.post({ action: 'schedule' }).earliest, d1 = e.run('addDays("' + d0 + '", 4)');
   e.pb(D.uid, 'a=pstart&id=' + id, { date: d0 }); e.pb(D.uid, 'a=pend&id=' + id, { date: d1 });
+  const calx = e.post({ action: 'meetCal', pin: 'exec-pin-1' }), fr = freeOf(calx);
+  ok('後台 PIN（數位發展部）看面談日曆：可以編輯', calx.ok && calx.edit === true);
   n0 = e.state.pushes.length;
-  e.pb(A.uid, 'a=mno&id=' + id);
-  ok('「這幾天都不行」→ 記錄並推紅色卡給數位發展部', e.rec(id).meet.no === true && e.state.pushes.length === n0 + 1 && e.state.pushes[n0].to === D.uid && /都不能面談/.test(JSON.stringify(e.state.pushes[n0])));
+  const mu = e.post({ action: 'update', pin: 'exec-pin-1', id: id, op: 'meet', payload: { at: fr[0] } });
+  ok('後台約面談 → 待確認、推請確認卡給申請人', mu.ok && mu.item.meet.ok === false && e.state.pushes.length === n0 + 1 && e.state.pushes[n0].to === A.uid, JSON.stringify(mu).slice(0, 200));
+  ok('後台約同一個時間被擋', e.post({ action: 'update', pin: 'exec-pin-1', id: id, op: 'meet', payload: { at: fr[0] } }).ok === false);
+  ok('別人不能在看詳細頁代答', e.post({ action: 'lineAct', idToken: B.tok, id: id, op: 'meetOk', at: fr[0] }).ok === false && e.rec(id).meet.ok === false);
   n0 = e.state.pushes.length;
-  const up = e.post({ action: 'update', pin: 'exec-pin-1', id: id, op: 'plan', payload: { owner: '謝道昇', start: d0, end: e.run('addDays("' + d1 + '", 7)') } });
-  ok('後台重新排程 → 面談清掉、再推選面談卡', up.ok && e.rec(id).meet === null && e.state.pushes.length === n0 + 1 && e.state.pushes[n0].to === A.uid);
+  const no = e.post({ action: 'lineAct', idToken: A.tok, id: id, op: 'meetNo', at: fr[0] });
+  ok('申請人在看詳細頁按「這個時間不行」→ 推給數位發展部', no.ok && e.rec(id).meet.no === true && e.state.pushes.length === n0 + 1 && e.state.pushes[n0].to === D.uid, JSON.stringify(no));
+  ok('看詳細頁的操作不回傳整張單', !no.item);
+  n0 = e.state.pushes.length;
+  let up = e.post({ action: 'update', pin: 'exec-pin-1', id: id, op: 'plan', payload: { owner: '謝道昇', start: d0, end: e.run('addDays("' + d1 + '", 7)') } });
+  ok('重新排程：還沒有面談時間就不推申請人、面談狀態不動', up.ok && e.rec(id).meet.no === true && e.state.pushes.length === n0, e.state.pushes.length - n0 + ' 則');
+  e.post({ action: 'update', pin: 'exec-pin-1', id: id, op: 'meet', payload: { at: fr[1] } });
+  const yes = e.post({ action: 'lineAct', idToken: A.tok, id: id, op: 'meetOk', at: fr[1] });
+  ok('再約一個 → 申請人在看詳細頁按「可以」', yes.ok && e.rec(id).meet.ok === true && e.rec(id).meet.at === fr[1], JSON.stringify(yes));
+  n0 = e.state.pushes.length;
+  up = e.post({ action: 'update', pin: 'exec-pin-1', id: id, op: 'plan', payload: { owner: '謝道昇', start: d0, end: e.run('addDays("' + d1 + '", 9)') } });
+  ok('約好後重新排程：面談不變，推一則排程通知給申請人', up.ok && e.rec(id).meet.at === fr[1] && e.rec(id).meet.ok === true && e.state.pushes.length === n0 + 1 && e.state.pushes[n0].to === A.uid && /面談/.test(alt(e.state.pushes[n0].messages[0])));
   notes.push('退回重送這張單到目前推播 ' + (e.state.pushes.length - p0) + ' 則');
 }
 
@@ -240,6 +289,11 @@ sec('5. 聊天室指令、卡片格式');
   ok('加好友回選單卡', /選單/.test(alt(lastReply(e).messages[0])));
   e.text(Z.uid, '待辦');
   ok('沒綁定按待辦 → 還沒綁定卡', /還沒綁定/.test(alt(lastReply(e).messages[0])));
+  e.text(D.uid, '排程空檔');
+  { const m = lastReply(e).messages[0], j = JSON.stringify(m);
+    ok('排程空檔：排程日曆、面談日曆兩張分開；數位發展部的面談日曆有「編輯」', m.contents.type === 'carousel' && m.contents.contents.length === 2 && /排程空檔/.test(j) && /面談日曆/.test(j) && /編輯（標有事）/.test(j) && /meet\.html\?edit=1/.test(j)); }
+  e.text(A.uid, '排程空檔');
+  ok('排程空檔：同仁的面談日曆沒有「編輯」', !/編輯/.test(JSON.stringify(lastReply(e))) && /看每個時段/.test(JSON.stringify(lastReply(e))));
   e.text(D.uid, '待辦');
   ok('數位發展部待辦：列出待排程／進行中', /待排程、進行中/.test(JSON.stringify(lastReply(e).messages.map(alt))));
   const idx = e.state.sheets['需求'].rows[1][0];
@@ -261,13 +315,34 @@ sec('6. 網頁後台（PIN 登入、清單、更新）');
 {
   ok('錯的 PIN 被擋', e.post({ action: 'login', pin: 'x' }).ok === false);
   ok('主管 PIN 登入', e.post({ action: 'login', pin: 'boss-pin-1' }).role === 'approver');
-  const l = e.post({ action: 'list', pin: 'exec-pin-1' });
+  const l = e.post({ action: 'list', pin: 'exec-pin-1' }), id0 = l.items.filter(x => x.status === '排程中')[0].id;
   ok('清單有全部的單、不含上傳金鑰', l.ok && l.items.length === e.state.sheets['需求'].rows.length - 1 && l.items.every(x => !x.upload));
   const s = e.post({ action: 'submit', prefix: 'DD', data: form({ dept: '財務部', name: '葉雅菁', manager: '劉怡伶', type: '其他', pri: '一般', title: '後台代審' }) });
   const ap = e.post({ action: 'update', pin: 'boss-pin-1', id: s.id, op: 'approve', payload: { note: '', pri: '高' } });
   ok('黃淑芬代審一次核准到底、可改優先等級', ap.ok && ap.item.status === '已核准' && ap.item.summary.pri === '高' && /代 劉怡伶/.test(ap.item.log[1].action), JSON.stringify(ap).slice(0, 200));
   ok('數位發展部 PIN 不能核准', e.post({ action: 'update', pin: 'exec-pin-1', id: s.id, op: 'approve', payload: {} }).ok === false);
-  ok('後台直接約面談（不受排程期間限制）', e.post({ action: 'update', pin: 'exec-pin-1', id: s.id, op: 'meet', payload: { at: '2027-01-05T13:00' } }).ok === true);
+  { const upd = at => e.post({ action: 'update', pin: 'exec-pin-1', id: s.id, op: 'meet', payload: { at: at } });
+    const mine = e.post({ action: 'meetCal', pin: 'exec-pin-1' }), boss = e.post({ action: 'meetCal', pin: 'boss-pin-1' }), fr = freeOf(mine);
+    let taken = ''; mine.days.forEach(x => x.s.forEach((v, k) => { if (v.st === 'meet' && !v.past) taken = x.d + 'T' + mine.slots[k]; }));
+    ok('主管 PIN 看面談日曆：不能編輯、看不到是哪張單', boss.edit === false && boss.days.every(x => x.s.every(v => !v.id)) && slotOf(boss, taken).st === 'x', taken);
+    ok('後台約面談：不是固定時段被擋', upd(fr[0].slice(0, 10) + 'T13:00').ok === false);
+    ok('後台約面談：週末被擋', upd('2027-01-09T14:00').ok === false);
+    ok('後台約面談：別張單約走的時段被擋', /別張單/.test(upd(taken).error || ''));
+    const b1 = e.post({ action: 'meetBusy', pin: 'exec-pin-1', set: [fr[0], fr[1], 'x', '2027-01-09T14:00'] });
+    ok('標有事：自己看到「有事」、大家看到不可約', b1.ok && slotOf(b1, fr[0]).st === 'busy' && slotOf(b1, fr[1]).st === 'busy' && slotOf(e.post({ action: 'meetCal' }), fr[0]).st === 'x', JSON.stringify(b1).slice(0, 120));
+    ok('標有事：亂填的、週末的不會存進去', e.run('busyList().length') === 2);
+    ok('標了有事的時段不能約面談', /有事/.test(upd(fr[0]).error || ''));
+    ok('已經約了面談的時段不能標有事', e.post({ action: 'meetBusy', pin: 'exec-pin-1', set: [taken] }).ok === false);
+    ok('主管、同仁、沒身分的人都不能編輯面談日曆', e.post({ action: 'meetBusy', pin: 'boss-pin-1', set: [fr[2]] }).ok === false && e.post({ action: 'meetBusy', idToken: A.tok, set: [fr[2]] }).ok === false && e.post({ action: 'meetBusy', set: [fr[2]] }).ok === false && e.run('busyList().length') === 2);
+    const b2 = e.post({ action: 'meetBusy', idToken: D.tok, clear: [fr[0]] });
+    ok('從 LINE 打開（數位發展部身分）取消標記', b2.ok && b2.edit === true && slotOf(b2, fr[0]).st === 'free' && slotOf(b2, fr[1]).st === 'busy');
+    ok('取消標記後可以約面談', upd(fr[0]).ok === true && e.rec(s.id).meet.at === fr[0]);
+    e.text(D.uid, '排程空檔');
+    const pick = JSON.stringify(e.run('meetTimeCard(' + JSON.stringify(e.rec(id0)) + ', "' + fr[1].slice(0, 10) + '")'));
+    ok('選時段卡：有事、已約的時段變灰', / 有事/.test(pick) && (fr[0].slice(0, 10) !== fr[1].slice(0, 10) || / 已約/.test(pick)));
+    ok('取消面談', upd('').ok === true && e.rec(s.id).meet === null);
+    ok('沒有面談不能再取消', upd('').ok === false);
+    e.post({ action: 'meetBusy', pin: 'exec-pin-1', clear: [fr[1]] }); }
   ok('未知動作', e.post({ action: 'nope', pin: 'exec-pin-1' }).error === '未知的動作');
   ok('壞掉的 JSON', JSON.parse(e.sandbox.doPost({ postData: { contents: '{' } }).text).error === '格式錯誤');
 }
@@ -321,12 +396,22 @@ sec('9. 時間邊界');
   ok('週五下班後最快可開始＝下週一 ' + s.earliest, s.earliest === '2026-12-07');
   t.post({ action: 'update', pin: 'boss-pin-1', id: a.id, op: 'approve', payload: {} });
   t.post({ action: 'update', pin: 'exec-pin-1', id: a.id, op: 'plan', payload: { start: '2026-12-04', end: '2026-12-04' } });
-  const md = t.run('meetDays(' + JSON.stringify(t.rec(a.id)) + ')');
-  ok('排程只有今天、今天最後時段已過 → 沒有可選面談日（卡片會請他按「都不行」）', md.length === 0, md.join(','));
-  const card = JSON.stringify(t.run('meetPickCard(' + JSON.stringify(t.rec(a.id)) + ')'));
-  ok('這時選面談卡提示「已經沒有可以選的日子」', /已經沒有可以選的日子/.test(card));
-  const bad = lint(JSON.parse(card), 'meetPick-empty');
-  ok('沒有可選日的選面談卡結構正確', !bad.length, bad.join('；'));
+  const c9 = t.post({ action: 'meetCal' }), dayOf = d => c9.days.find(x => x.d === d);
+  ok('週五下班後：面談日曆今天的時段都算已過、下週一都可約', dayOf('2026-12-04').s.every(v => v.st === 'past') && dayOf('2026-12-07').s.every(v => v.st === 'free'));
+  ok('今天已過的時段不能約面談', t.post({ action: 'update', pin: 'exec-pin-1', id: a.id, op: 'meet', payload: { at: '2026-12-04T16:00' } }).ok === false);
+  let card = JSON.stringify(t.run('meetPickCard(' + JSON.stringify(t.rec(a.id)) + ')'));
+  ok('選面談日期卡：今天不能點、下週一能點', !/d=2026-12-04/.test(card) && /d=2026-12-07/.test(card));
+  t.post({ action: 'meetBusy', pin: 'exec-pin-1', set: freeOf(c9) });
+  card = JSON.stringify(t.run('meetPickCard(' + JSON.stringify(t.rec(a.id)) + ')'));
+  ok('四週全部標有事 → 選面談卡沒有能點的日子、提示去面談日曆取消', !/a=xday/.test(card) && /沒有可約的時段/.test(card));
+  { const bad = lint(JSON.parse(card), 'meetPick-empty').concat(lint(t.run('scheduleMsg(null)'), 'sched-full'));
+    ok('沒有可約時段時，選面談卡、面談日曆卡結構正確', !bad.length, bad.join('；')); }
+  ok('面談日曆卡寫「這四週都約滿了」', /這四週都約滿了/.test(JSON.stringify(t.run('scheduleMsg(null)'))));
+  t.state.now = '2026-12-05T02:00:00Z';   // 週六
+  ok('週末看面談日曆：從下週一開始', t.post({ action: 'meetCal' }).days[0].d === '2026-12-07');
+  t.state.now = '2027-02-01T02:00:00Z';
+  ok('過期的「有事」自動丟掉', t.run('busyList().length') === 0);
+  t.state.now = '2026-12-04T09:00:00Z';
   const x = t.post({ action: 'update', pin: 'exec-pin-1', id: b.id, op: 'plan', payload: {} });
   ok('未核准排程被擋', x.ok === false);
   t.post({ action: 'update', pin: 'boss-pin-1', id: b.id, op: 'approve', payload: {} });

@@ -26,8 +26,9 @@
   const fmtD = s => s ? String(s).replace(/-/g,'/') : '';
   const meetT = at => at ? at.slice(5,7) + '/' + at.slice(8,10) + '（' + '日一二三四五六'.charAt(new Date(at.slice(0,10) + 'T00:00:00').getDay()) + '）' + at.slice(11,16) : '';   // 面談：12/04（四）14:00
   const fsz = n => !n ? '' : n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
-  const meetS = m => m && m.at ? meetT(m.at) : m && m.no ? '排程期間都不行，待聯絡' : '';
-  let CFG = null, ME = null, ITEMS = [], filter = '全部', q = '', dept = '', openId = null, timer = null, loading = false;
+  // 面談：數位發展部選時間 → 申請人確認（ok:false＝待確認）；no＝申請人說不行，待重選
+  const meetS = m => m && m.at ? meetT(m.at) + (m.ok === false ? '（待申請人確認）' : '') : m && m.no ? '申請人說' + (m.was ? ' ' + meetT(m.was) + ' ' : '這個時間') + '不行，待重選' : '';
+  let CFG = null, ME = null, ITEMS = [], MCAL = null, filter = '全部', q = '', dept = '', openId = null, timer = null, loading = false;   // MCAL＝面談日曆（哪些時段可約）
   const root = () => $('viewReq');
   const URL_ = () => ((CFG && CFG.backend) || {}).url || '';
   const toast = m => { const t = $('toast'); t.textContent = m; t.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('on'), 2400); };
@@ -109,8 +110,8 @@
     if(loading) return; loading = true;
     const rb = $('rqRefresh'); if(rb) rb.classList.add('spin');
     try{
-      const j = await call({action:'list', pin: store.get('dd-pin')});
-      ITEMS = j.items || []; ME = j.me || ME;
+      const [j, c] = await Promise.all([call({action:'list', pin: store.get('dd-pin')}), call({action:'meetCal', pin: store.get('dd-pin')}).catch(() => null)]);
+      ITEMS = j.items || []; ME = j.me || ME; MCAL = c || MCAL;
       kpis(); chips(); list(); if(openId) drawD();
       if(manual) toast('已更新');
     }catch(err){
@@ -170,16 +171,20 @@
     } else if(ME.role === 'executor' && i.status === '待主管審核'){
       act = '<div class="act-box muted"><h4>等 ' + esc(reviewerOf(i) || '主管') + ' 審核</h4><p class="note" style="margin:0">全部主管核准後才能排程執行。</p></div>';
     } else if(ME.role === 'executor' && !back && i.status !== '已結案'){
-      const mAt = (i.meet && i.meet.at) || '';
-      act = '<div class="act-box"><h4>面談</h4><p class="note" style="margin:0 0 10px">排程後申請人會在 LINE 選排程期間內的面談時間；這裡可以直接改（會通知申請人）。面談不占排程空檔。</p><div class="grid">' +
-        '<div class="fld"><label class="lbl" for="mAt">面談時間</label><input type="datetime-local" id="mAt" step="300" value="' + esc(mAt) + '"></div></div>' +
-        '<div class="actions"><button type="button" class="primary" data-op="meet">' + (mAt ? '改面談時間' : '約面談') + '</button>' + (mAt ? '<button type="button" class="ghost" data-op="meet" data-v="cancel">取消面談</button>' : '') + '</div>' +
-        '<h4 style="margin-top:18px">排程</h4><div class="grid">' +
+      const mAt = (i.meet && i.meet.at) || '', days = meetOpen();
+      // 排程完接著選面談時間：只列面談日曆上可約的時段（別張單約走、標了有事的不會出現）
+      const meetBox = !p.start ? '' : '<h4 style="margin-top:18px">面談</h4><p class="note" style="margin:0 0 10px">排程後接著選面談時間，選好會在 LINE 請申請人確認；他說不行會回到你這邊再選。面談不占排程空檔。</p><div class="grid">' +
+        '<div class="fld"><label class="lbl" for="mDay">面談日期</label><select id="mDay"><option value="">' + (days.length ? '請選日期' : '這四週沒有可約的時段') + '</option>' +
+          days.map(x => '<option value="' + x.d + '">' + esc(meetT(x.d + 'T00:00').slice(0, -5)) + '・' + x.t.length + ' 格</option>').join('') + '</select></div>' +
+        '<div class="fld"><label class="lbl" for="mTime">時段</label><select id="mTime" disabled><option value="">先選日期</option></select></div></div>' +
+        '<div class="actions"><button type="button" class="primary" data-op="meet">' + (mAt ? '改面談時間' : '約面談') + '</button>' + (mAt ? '<button type="button" class="ghost" data-op="meet" data-v="cancel">取消面談</button>' : '') +
+        '<button type="button" class="ghost" id="mCal">面談日曆（標有事）</button></div>';
+      act = '<div class="act-box"><h4>排程</h4><div class="grid">' +
         '<div class="fld"><label class="lbl" for="pOwner">負責人</label><input type="text" id="pOwner" value="' + esc(p.owner || ME.name) + '"></div>' +
         '<div class="fld"><label class="lbl" for="pHours">評估工時</label><input type="text" id="pHours" value="' + esc(p.hours || '') + '" placeholder="例：16 小時"></div>' +
         '<div class="fld"><label class="lbl" for="pStart">開始</label><input type="date" id="pStart" value="' + esc(p.start || '') + '"></div>' +
         '<div class="fld"><label class="lbl" for="pEnd">預計完成</label><input type="date" id="pEnd" value="' + esc(p.end || '') + '"></div></div>' +
-        '<div class="actions"><button type="button" class="primary" data-op="plan">' + (i.status === '已核准' ? '排入排程' : '更新排程') + '</button></div>' +
+        '<div class="actions"><button type="button" class="primary" data-op="plan">' + (i.status === '已核准' ? '排入排程' : '更新排程') + '</button></div>' + meetBox +
         (i.status !== '已核准' ? '<h4 style="margin-top:18px">進度</h4><div class="seg">' + ['排程中','進行中','待驗收','已結案'].map(x => '<button type="button" data-op="status" data-v="' + x + '" class="' + (x===i.status?'on ':'') + SKEY[x] + '">' + x + '</button>').join('') + '</div>' : '') + '</div>';
     }
     const waitM = p.start && ['排程中', '進行中', '待驗收'].includes(i.status);   // 每張單都要面談
@@ -188,7 +193,7 @@
       '<h3 class="d-title">' + esc(s.title) + '</h3><div class="d-sub">' + esc(s.dept) + '・' + esc(s.name) + '・主管 ' + esc(s.manager) + '・送出 ' + esc(fmt(i.created)) + '</div>' +
       '<ol class="prog' + (back ? ' back' : '') + '">' + sp.labels.map((x, k) => '<li class="' + (k < sp.at ? 'done' : k === sp.at ? 'cur' : '') + '"><span></span>' + esc(k === sp.back ? '退回' : x) + '</li>').join('') + '</ol>' +
       (i.review ? '<div class="d-review ' + (i.review.result === '退回' ? 'bad' : '') + '"><b>' + esc(i.review.by) + ' ' + esc(i.review.result) + '</b>　' + esc(fmt(i.review.at)) + (i.review.note ? '<p>' + esc(i.review.note) + '</p>' : '') + '</div>' : '') +
-      (meetS(i.meet) || waitM ? '<div class="d-plan"><div><span>面談</span><b>' + esc(meetS(i.meet) || '待申請人在 LINE 選時間') + '</b></div></div>' : '') +
+      (meetS(i.meet) || waitM ? '<div class="d-plan"><div><span>面談</span><b>' + esc(meetS(i.meet) || (ME.role === 'executor' ? '待你選時間' : '待數位發展部選時間')) + '</b></div></div>' : '') +
       (p.start || p.owner ? '<div class="d-plan"><div><span>負責人</span><b>' + esc(p.owner) + '</b></div><div><span>評估工時</span><b>' + esc(p.hours || '—') + '</b></div><div><span>排程</span><b>' + esc(fmtD(p.start) || '?') + '～' + esc(fmtD(p.end) || '?') + '</b></div></div>' : '') +
       ((i.files || []).length ? '<h4>附件 ' + i.files.length + ' 個</h4>' + (ME.role === 'executor'   // 檔案在數位發展部的雲端硬碟，沒有分享
         ? '<ul class="d-files" style="margin:0 0 14px;padding-left:18px">' + i.files.map(f => '<li><a href="' + esc(f.url) + '" target="_blank" rel="noopener">' + esc(f.name) + '</a> <span class="note">' + esc(fsz(f.size)) + '</span></li>').join('') + '</ul>' +
@@ -200,7 +205,18 @@
       '<div class="d-comment"><textarea id="cNote" rows="2" style="min-height:0" placeholder="留言（兩人都看得到）"></textarea><button type="button" data-op="comment">送出留言</button></div>';
     $('dClose').onclick = closeD;
     $('drawer').onclick = e => { const b = e.target.closest('[data-op]'); if(b) doOp(b, i); };
+    if($('mDay')) $('mDay').onchange = () => {
+      const d = meetOpen().find(x => x.d === $('mDay').value), s = $('mTime');
+      s.innerHTML = d ? d.t.map(t => '<option>' + t + '</option>').join('') : '<option value="">先選日期</option>'; s.disabled = !d;
+    };
+    if($('mCal')) $('mCal').onclick = () => {
+      window.open('meet.html?edit=1', '_blank');         // 不加 noopener：新分頁才帶得到這次登入的 PIN
+      window.addEventListener('focus', async function back(){ window.removeEventListener('focus', back); await loadCal(); if(openId) drawD(); });   // 標完有事回來：重讀可約的時段
+    };
   }
+  /* 面談日曆上還能約的日子和時段：[{ d:'YYYY-MM-DD', t:['09:30', …] }] */
+  function meetOpen(){ return ((MCAL || {}).days || []).map(x => ({ d: x.d, t: MCAL.slots.filter((t, k) => x.s[k].st === 'free') })).filter(x => x.t.length); }
+  async function loadCal(){ try{ MCAL = await call({action:'meetCal', pin: store.get('dd-pin')}); }catch(e){} }
 
   async function doOp(b, i){
     const op = b.dataset.op, payload = {};
@@ -209,16 +225,19 @@
       if(!payload.start || !payload.end){ FX.shake([$('pStart'), $('pEnd')].filter(x => !x.value)); toast('請選開始和預計完成日'); return; }
       if(payload.end < payload.start){ toast('預計完成日不能早於開始日'); return; } }
     if(op === 'status'){ payload.status = b.dataset.v; if(payload.status === i.status) return; }
-    if(op === 'meet'){ payload.at = b.dataset.v === 'cancel' ? '' : $('mAt').value.slice(0, 16);
-      if(b.dataset.v !== 'cancel' && !payload.at){ FX.shake([$('mAt')]); toast('請選面談時間'); return; } }
+    if(op === 'meet'){ payload.at = b.dataset.v === 'cancel' ? '' : $('mDay').value && $('mTime').value ? $('mDay').value + 'T' + $('mTime').value : '';
+      if(b.dataset.v !== 'cancel' && !payload.at){ FX.shake([$('mDay')]); toast('請選面談日期和時段'); return; } }
     if(op === 'comment'){ payload.note = $('cNote').value.trim(); if(!payload.note){ $('cNote').focus(); return; } }
     const label = b.textContent; b.disabled = true; b.classList.add('loading');
     try{
       const j = await call({action:'update', pin: store.get('dd-pin'), id: i.id, op, payload});
       const k = ITEMS.findIndex(x => x.id === i.id); if(k >= 0) ITEMS[k] = j.item;
+      if(op === 'meet') await loadCal();                // 面談日曆上這個時段被占走／放出來
       kpis(); chips(); list(); drawD();
-      const msg = {approve:'已核准', reject:'已退回', plan:'已排程', status:'進度已更新', comment:'已留言', meet: payload.at ? '已約面談，已通知申請人' : '已取消面談'}[op];
+      const needMeet = op === 'plan' && !(j.item.meet && j.item.meet.at);   // 排程完接著選面談時間
+      const msg = {approve:'已核准', reject:'已退回', plan: needMeet ? '已排程，接著選面談時間' : '已排程', status:'進度已更新', comment:'已留言', meet: payload.at ? '已請申請人確認面談時間' : '已取消面談'}[op];
       toast(msg);
+      if(needMeet && $('mDay')){ $('mDay').scrollIntoView({block:'center', behavior:'smooth'}); $('mDay').focus({preventScroll:true}); }
       if(op === 'approve' || (op === 'status' && payload.status === '已結案')) FX.burst(innerWidth - 200, 140, 110);
     }catch(err){ toast(err.message); b.disabled = false; b.classList.remove('loading'); b.textContent = label; }
   }

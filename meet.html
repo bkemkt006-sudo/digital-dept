@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>面談日曆｜數位發展部</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Noto+Sans+TC:wght@400;500;700&family=Noto+Serif+TC:wght@600;700&display=swap">
+<link rel="stylesheet" href="style.css">
+<script src="fx.js"></script>
+<style>
+/* 面談日曆：每週一張表（直＝時段、橫＝週一到週五）。跟排程日曆分開，面談不占排程空檔 */
+.mc-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+.mc-top .actions { margin: 0; }
+.mc-top button:disabled { opacity: .45; cursor: default; }
+.mc-lg { display: flex; gap: 12px; flex-wrap: wrap; font-size: 12.5px; color: var(--muted); }
+.mc-lg i { display: inline-block; width: 11px; height: 11px; border-radius: 2px; vertical-align: -1px; margin-right: 4px; }
+.mc-week { display: grid; grid-template-columns: 44px repeat(5, minmax(0, 1fr)); gap: 4px; margin-bottom: 18px; }
+.mc-week:last-of-type { margin-bottom: 0; }
+.mc-h { display: flex; flex-direction: column; align-items: center; min-width: 0; text-align: center; font-size: 12.5px; font-weight: 700; padding: 4px 0; border-radius: var(--r-sm); border: 0; background: none; color: var(--fg); font-family: var(--mono); }
+.mc-h small { display: block; font-weight: 400; color: var(--muted); font-family: var(--font); }
+.mc-h.past, .mc-h.past small { color: var(--line-strong); }
+.mc-t { font-size: 12px; color: var(--muted); font-family: var(--mono); display: flex; align-items: center; }
+.mc-c { min-height: 38px; border-radius: var(--r-sm); border: 1px solid transparent; font-size: 12px; line-height: 1.25; padding: 2px; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; overflow: hidden; background: none; color: var(--muted); font-family: var(--font); text-decoration: none; }
+.mc-c small { font-size: 10.5px; }
+.mc-c.free, .mc-lg i.free { background: var(--surface); border: 1px solid var(--accent); color: var(--accent); }
+.mc-c.x, .mc-lg i.x { background: var(--bg-soft); color: var(--muted); }
+.mc-c.busy, .mc-lg i.busy { background: var(--gold-soft); border: 1px solid var(--gold-line); color: var(--gold); font-weight: 700; }
+.mc-c.meet, .mc-lg i.meet { background: var(--accent); color: var(--accent-fg); font-weight: 700; }
+.mc-c.meet.wait, .mc-lg i.wait { background: var(--accent-soft); border: 1px dashed var(--accent); color: var(--accent); }
+.mc-c.past { opacity: .45; }
+.mc-c.past:not(.meet) { background: none; border-color: transparent; }
+.editing .mc-c.free, .editing .mc-c.busy, .editing .mc-h:not(.past) { cursor: pointer; }
+.editing .mc-c.free:hover, .editing .mc-c.busy:hover { box-shadow: 0 0 0 2px var(--accent-ring); }
+.editing .mc-h:not(.past) { background: var(--bg-soft); }
+.mc-c.chg { box-shadow: 0 0 0 2px var(--gold); }
+.mc-note { margin: 12px 0 0; font-size: 13px; color: var(--muted); }
+</style>
+</head>
+<body>
+<header class="hero"><div class="wrap"><canvas class="hero-ambient" aria-hidden="true"></canvas><div class="hero-top"><div class="eyebrow" id="org">Digital Development</div><button type="button" class="theme-toggle" data-theme-toggle aria-label="切換深淺色模式"></button></div><h1>面談日曆</h1></div></header>
+<main class="wrap" id="app">
+  <section class="card" id="box" data-reveal><p class="note" style="margin:0">讀取中…</p></section>
+</main>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script>
+(function(){
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const toast = m => { const t = $('toast'); t.textContent = m; t.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('on'), 2400); };
+  const W = '日一二三四五六', day = d => { const p = d.split('-'); return new Date(Date.UTC(+p[0], +p[1] - 1, +p[2])); };
+  const md = d => d.slice(5, 7) + '/' + d.slice(8, 10);
+  const wantEdit = new URLSearchParams(location.search).has('edit');
+  let C = {}, tok = '', pin = '', CAL = null, editing = false, chg = {};   // chg＝還沒儲存的變更：{ 'YYYY-MM-DDTHH:mm': true（標有事）／false（取消） }
+  try{ pin = localStorage.getItem('dd-pin') || sessionStorage.getItem('dd-pin') || ''; }catch(e){}
+
+  async function call(body){
+    const url = ((C.backend || {}).url || '').trim();
+    if(!url) throw new Error('系統尚未接上，請聯絡數位發展部');
+    const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 25000);
+    try{
+      const j = await (await fetch(url, { method:'POST', body: JSON.stringify(Object.assign(body, { idToken: tok || undefined, pin: pin || undefined })), signal: ctl.signal })).json();
+      if(!j.ok) throw new Error(j.error || '讀取失敗');
+      return j;
+    }catch(err){ throw new Error(err.name === 'AbortError' ? '連線逾時，請再試一次' : err.message); }
+    finally{ clearTimeout(t); }
+  }
+
+  /* 時段現在算不算「有事」：伺服器上的狀態加上還沒儲存的變更 */
+  const busyNow = (at, s) => at in chg ? chg[at] : s.st === 'busy';
+  const canMark = s => s.st === 'free' || s.st === 'busy';
+  function cell(d, t, s){
+    const at = d + 'T' + t;
+    if(s.st === 'meet') return '<a class="mc-c meet' + (s.ok ? '' : ' wait') + (s.past ? ' past' : '') + '" href="track.html?id=' + encodeURIComponent(s.id) + '" title="' + esc(s.id + ' ' + s.title) + '">' + esc(s.who) + (s.ok ? '' : '<small>待確認</small>') + '</a>';
+    if(s.st === 'past') return '<span class="mc-c past"></span>';
+    if(!CAL.edit) return '<span class="mc-c ' + (s.st === 'free' ? 'free' : 'x') + '">' + (s.st === 'free' ? '可約' : '不可') + '</span>';
+    const b = busyNow(at, s), tag = editing ? 'button type="button"' : 'span';
+    return '<' + tag + ' class="mc-c ' + (b ? 'busy' : 'free') + (at in chg ? ' chg' : '') + '" data-at="' + at + '"' + (editing ? ' aria-pressed="' + b + '"' : '') + '>' + (b ? '有事' : '') + '</' + tag.split(' ')[0] + '>';
+  }
+  function render(){
+    const days = CAL.days, weeks = [];
+    for(let i = 0; i < days.length; i += 5){
+      const wk = days.slice(i, i + 5);
+      weeks.push('<div class="mc-week"><span></span>' + wk.map(x => {
+        const past = x.s.every(s => s.st === 'past' || s.past), h = md(x.d) + '<small>' + W[day(x.d).getUTCDay()] + '</small>';
+        return editing && !past ? '<button type="button" class="mc-h" data-day="' + x.d + '" title="整天標有事／取消">' + h + '</button>' : '<span class="mc-h' + (past ? ' past' : '') + '">' + h + '</span>';
+      }).join('') + CAL.slots.map((t, k) => '<span class="mc-t">' + t + '</span>' + wk.map(x => cell(x.d, t, x.s[k])).join('')).join('') + '</div>');
+    }
+    const n = Object.keys(chg).length;
+    const legend = CAL.edit
+      ? '<span><i class="free"></i>可約</span><span><i class="busy"></i>有事</span><span><i class="meet"></i>面談約好</span><span><i class="wait"></i>面談待確認</span>'
+      : '<span><i class="free"></i>可約</span><span><i class="x"></i>不可約</span>';
+    const btns = !CAL.edit ? '' : editing
+      ? '<div class="actions"><button type="button" class="primary" id="saveB"' + (n ? '' : ' disabled') + '>儲存' + (n ? '（' + n + '）' : '') + '</button><button type="button" class="ghost" id="cancelB">取消</button></div>'
+      : '<div class="actions"><button type="button" class="primary" id="editB">編輯</button></div>';
+    $('box').className = 'card' + (editing ? ' editing' : '');
+    $('box').innerHTML = '<div class="mc-top"><div class="mc-lg">' + legend + '</div>' + btns + '</div>' + weeks.join('') +
+      '<p class="mc-note">' + (editing ? '點時段標「有事」，再點一次取消；點日期整天一起標。標了有事的時段選面談時不能選。'
+        : CAL.edit ? '面談（實心＝約好、虛線＝等申請人確認）點了可以看那張單。' : '面談時間由數位發展部選，選好會在 LINE 請申請人確認。') +
+      (wantEdit && !CAL.edit ? '<br>讀不到數位發展部的身分，只能看。請從 LINE「排程空檔」的面談日曆按「編輯」，或先登入後台。' : '') + '</p>';
+    if($('editB')) $('editB').onclick = () => { editing = true; render(); };
+    if($('cancelB')) $('cancelB').onclick = () => { editing = false; chg = {}; render(); };
+    if($('saveB')) $('saveB').onclick = save;
+  }
+  $('box').addEventListener('click', e => {
+    if(!editing) return;
+    const c = e.target.closest('[data-at]'), h = e.target.closest('[data-day]');
+    const flip = (at, s, to) => { if(to === (s.st === 'busy')) delete chg[at]; else chg[at] = to; };
+    if(c){ const d = CAL.days.find(x => x.d === c.dataset.at.slice(0, 10)), s = d.s[CAL.slots.indexOf(c.dataset.at.slice(11))]; flip(c.dataset.at, s, !busyNow(c.dataset.at, s)); render(); }
+    else if(h){ const d = CAL.days.find(x => x.d === h.dataset.day), list = CAL.slots.map((t, k) => [d.d + 'T' + t, d.s[k]]).filter(x => canMark(x[1]));
+      const to = !list.every(x => busyNow(x[0], x[1]));        // 整天都標了就全部取消，不然全部標
+      list.forEach(x => flip(x[0], x[1], to)); render(); }
+  });
+  async function save(){
+    const b = $('saveB'), set = Object.keys(chg).filter(a => chg[a]), clear = Object.keys(chg).filter(a => !chg[a]);
+    b.disabled = true; b.classList.add('loading'); b.textContent = '儲存中…';
+    try{ CAL = await call({ action:'meetBusy', set, clear }); chg = {}; editing = false; render(); toast('已儲存'); }
+    catch(err){ toast(err.message); render(); }
+  }
+
+  (async () => {
+    try{ C = await (await fetch('form.json?t=' + Date.now(), {cache:'no-store'})).json(); }catch(e){}
+    const m = C.meta || {};
+    FX.initHeroStage(FX.applyStyle(new URLSearchParams(location.search).get('style') || m.style || 'firefly'));
+    if(m.org) $('org').textContent = m.org;
+    FX.updateThemeBtns && FX.updateThemeBtns();
+    FX.reveal();
+    const load = async () => {
+      try{ CAL = await call({ action:'meetCal' }); editing = wantEdit && CAL.edit; render(); }
+      catch(err){ $('box').innerHTML = '<p style="margin:0 0 14px">' + esc(err.message) + '</p><div class="actions" style="margin:0"><button type="button" class="primary" id="againB">重新整理</button></div>'; $('againB').onclick = () => location.reload(); }
+    };
+    // 從 LINE 打開：帶 LINE 身分（數位發展部才看得到面談是誰、才能編輯）；讀不到身分照樣給大家看的版本。8 秒內又被導回這頁就不再初始化 LINE，避免來回跳
+    const lid = ((C.backend || {}).liffId || '').trim(), inLine = /\bLine\//i.test(navigator.userAgent), k = 'dd-meet-at', last = +(sessionStorage.getItem(k) || 0);
+    if(!lid || !inLine || Date.now() - last <= 8000) return load();
+    try{ sessionStorage.setItem(k, Date.now()); }catch(e){}
+    const go = () => liff.init({ liffId: lid }).then(() => { tok = liff.isLoggedIn() ? (liff.getIDToken() || '') : ''; }).catch(() => {}).then(load);
+    if(window.liff) go(); else { const s = document.createElement('script'); s.src = 'https://static.line-scdn.net/liff/edge/2/sdk.js'; s.onload = go; s.onerror = load; document.head.appendChild(s); }
+  })();
+})();
+</script>
+</body>
+</html>
