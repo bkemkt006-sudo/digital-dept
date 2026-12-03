@@ -93,3 +93,44 @@ function selfTest() {
   console.log(fails.length ? '失敗：' + fails.join('、') : '全部通過');
   if (fails.length) throw new Error('自測失敗：' + fails.join('、'));
 }
+
+/**
+ * 手機 LINE 實測「退回 → 修改後重送」用，不需要主管帳號。
+ * 在編輯器選 testReturn 按「執行」：建一張申請人是數位發展部（你）的測試單並退回，退回卡只推到你的 LINE。
+ * 這張單的審核關卡和部門主管都只放你自己，所以建立、退回、重送、之後你自己再核准或退回，都不會通知主管，也不寄信。
+ * 測完執行 testReturnClean 刪掉（單號不回收，舊卡片才不會按到新單）。
+ */
+const TEST_RETURN_KEY = 'test:return', TEST_RETURN_TITLE = '【測試】修改後重送，可刪';
+function testReturn() {
+  const ex = USERS.find(u => u.role === 'executor'), ap = USERS.find(u => u.role === 'approver');
+  if (!bindRows().some(b => b.name === ex.name)) throw new Error('先用手機 LINE 圖文選單「綁定通知」綁定「' + ex.name + '」，再執行一次');
+  if (!lineToken()) throw new Error('指令碼屬性沒有 LINE_TOKEN，推不出退回卡');
+  testReturnClean();
+  const F = (id, label, value, long) => ({ id: id, label: label, value: value, long: !!long });
+  let id;
+  QUIET = true;                                          // 建立時不通知、不寄信
+  try {
+    id = submit({ prefix: 'DD', data: {
+      summary: { dept: '數位發展部', name: ex.name, manager: ex.name, type: '其他', pri: '一般', title: TEST_RETURN_TITLE, due: '' },
+      fields: [F('dept', '申請部門', '數位發展部'), F('name', '申請人', ex.name), F('manager', '部門主管', ex.name), F('type', '需求類型', '其他'), F('title', '需求標題', TEST_RETURN_TITLE),
+        F('now', '現況與問題', '這是測試單：打開修改頁時，這段文字要已經帶好。', true), F('want', '期望結果', '改幾個字再按「修改後重送」。', true), F('pri', '優先等級', '一般'), F('ok', '確認', '已確認')] } }).id;
+    const sh = sheet(), r = findRow(sh, id), rec = JSON.parse(sh.getRange(r, COLS.length).getValue());
+    rec.chain = [ex.name]; rec.stage = 0; rec.test = true;   // 關卡只有你自己：重送後不會推給主管；test＝testReturnClean 只刪有這個記號的
+    sh.getRange(r, 1, 1, COLS.length).setValues([row(rec)]);
+  } finally { QUIET = false; }
+  PropertiesService.getScriptProperties().setProperty(TEST_RETURN_KEY, id);
+  update(ap, { id: id, op: 'reject', payload: { note: '測試退回：請補資料' } });   // 推退回卡（有「修改後重送」）給你
+  console.log('已建立並退回 ' + id + '。到手機 LINE 看退回通知，按「修改後重送」。測完執行 testReturnClean。');
+}
+function testReturnClean() {
+  const P = PropertiesService.getScriptProperties(), id = P.getProperty(TEST_RETURN_KEY);
+  if (!id) return;
+  const sh = sheet(), r = findRow(sh, id);
+  let mine = false; try { mine = !!r && JSON.parse(sh.getRange(r, COLS.length).getValue()).test === true; } catch (e) { }
+  if (mine) {                                            // 只刪 testReturn 建的那一張（重送時改了標題也認得）
+    try { const it = filesRoot().getFoldersByName(id); while (it.hasNext()) it.next().setTrashed(true); } catch (e) { }
+    sh.deleteRow(r);
+    console.log('已刪除測試單 ' + id);
+  }
+  P.deleteProperty(TEST_RETURN_KEY);
+}

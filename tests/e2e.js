@@ -336,6 +336,39 @@ sec('9. 時間邊界');
   notes.push('後台排程結束日早於開始日：' + (z.ok ? '後端照收' : '被擋：' + z.error));
 }
 
+/* 10. testReturn：沒有主管帳號也能在手機實測「退回 → 修改後重送」 */
+sec('10. testReturn（自己測退回重送，不吵主管）');
+{
+  const t = createEnv(repo, { notify: true });
+  const D2 = t.user('謝道昇'), C2 = t.user('黃淑芬');
+  let err = ''; try { t.run('testReturn()'); } catch (x) { err = x.message; }
+  ok('還沒綁定時擋下並提示先綁定', /綁定/.test(err), err);
+  t.post({ action: 'bindLine', idToken: D2.tok, name: '謝道昇' }); t.post({ action: 'bindLine', idToken: C2.tok, name: '黃淑芬' });
+  t.run('testReturn()');
+  const id = t.state.props['test:return'], r0 = t.rec(id);
+  ok('建立測試單 ' + id + '：退回狀態、關卡只有自己', r0.status === '退回' && JSON.stringify(r0.chain) === '["謝道昇"]' && r0.test === true);
+  ok('只推 1 則退回卡給謝道昇，有「修改後重送」連結', t.state.pushes.length === 1 && t.state.pushes[0].to === D2.uid && /修改後重送/.test(JSON.stringify(t.state.pushes[0])) && JSON.stringify(t.state.pushes[0]).indexOf('?edit=' + id) > 0);
+  ok('沒有推給黃淑芬、沒有寄信', !pushTo(t, C2.uid).length && !t.state.mails.length, t.state.mails.length + ' 封信');
+  ok('退回卡結構正確', !lintAll(t, 'testReturn').length, lintAll(t, 'testReturn').join('；'));
+  const dr = t.post({ action: 'draft', idToken: D2.tok, id: id });
+  ok('手機打開修改頁取得原內容（標題、現況、類型、優先）', dr.ok && ['title', 'now', 'type', 'pri'].every(k => dr.item.fields.some(f => f.id === k && f.value)), JSON.stringify(dr).slice(0, 200));
+  const rs = t.post({ action: 'submit', editId: id, idToken: D2.tok, data: form({ dept: '數位發展部', name: '謝道昇', manager: '黃淑芬', type: '其他', pri: '一般', title: '改過的標題' }) });
+  ok('重送成功、回到待審核，沒有多推任何人', rs.ok && t.rec(id).status === '待主管審核' && t.state.pushes.length === 1 && !t.state.mails.length, JSON.stringify(rs));
+  t.pb(D2.uid, 'a=reject&id=' + id); t.text(D2.uid, '資料不足');
+  ok('自己在 LINE 再退回一次也可以（一樣不吵主管）', t.rec(id).status === '退回' && !pushTo(t, C2.uid).length, t.rec(id).status + '／推給主管 ' + pushTo(t, C2.uid).length + ' 則');
+  t.post({ action: 'submit', editId: id, idToken: D2.tok, data: form({ title: '再改一次' }) }); t.pb(D2.uid, 'a=approve&id=' + id);
+  const toBoss = t.state.mails.filter(m => m.to === 'a@test').length;   // 核准時寄給數位發展部（自己）的「已核准」信不算
+  ok('自己核准到已核准，主管一樣沒收到任何推播或信', t.rec(id).status === '已核准' && !pushTo(t, C2.uid).length && !toBoss, t.rec(id).status + '／推給主管 ' + pushTo(t, C2.uid).length + ' 則／給主管的信 ' + toBoss);
+  t.run('testReturn()');
+  const id2 = t.state.props['test:return'];
+  ok('再執行一次：舊的刪掉、開新的一張，單號不回收', id2 !== id && !t.rec(id) && !!t.rec(id2), id + ' → ' + id2);
+  t.run('testReturnClean()');
+  ok('testReturnClean 刪乾淨', !t.rec(id2) && !('test:return' in t.state.props) && t.state.sheets['需求'].rows.length === 1);
+  const real = t.post({ action: 'submit', prefix: 'DD', data: form({ dept: '財務部', name: '葉雅菁', manager: '劉怡伶', type: '其他', pri: '一般', title: '真的單' }) });
+  t.state.props['test:return'] = real.id; t.run('testReturnClean()');
+  ok('testReturnClean 不會刪到真的單', !!t.rec(real.id));
+}
+
 console.log('\n════ 通過 ' + pass + '，失敗 ' + fails.length + ' ════');
 fails.forEach(f => console.log('  ✗ ' + f));
 console.log('\n備註：'); notes.forEach(n => console.log('  · ' + n));
