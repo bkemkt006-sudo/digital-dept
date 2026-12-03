@@ -74,7 +74,7 @@
   const routing = !!lstate && /^\/?(track|bind)\.html/.test(lstate);
   const manualRoute = () => location.replace(lstate.replace(/^\//, ''));
   const EDIT = (new URLSearchParams(location.search).get('edit') || (lstate && !routing ? new URLSearchParams(lstate.split('?')[1] || '').get('edit') : '') || '').trim().toUpperCase();
-  let EDITING = !!EDIT, KEEP = [];                      // 修改後重送：不讀、不存草稿；KEEP＝原本已經上傳的附件（保留）
+  let EDITING = !!EDIT, KEEP = [], EDIT_READY = false;  // 修改後重送：不讀、不存草稿；KEEP＝原本已經上傳的附件（保留）；EDIT_READY＝原內容帶入後才開始存「改到一半」
   const $ = id => document.getElementById(id);
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const pad = n => String(n).padStart(2,'0');
@@ -489,7 +489,7 @@
   }
 
   /* ---------- 草稿 ---------- */
-  function save(){ if(EDITING){ try{ localStorage.setItem('dd-edit-' + EDIT, JSON.stringify(collect())); }catch(e){} return; } try{ localStorage.setItem(DRAFT, JSON.stringify(collect())); }catch(e){} }
+  function save(){ if(EDITING){ if(EDIT_READY){ try{ localStorage.setItem('dd-edit2-' + EDIT, JSON.stringify(collect())); }catch(e){} } return; } try{ localStorage.setItem(DRAFT, JSON.stringify(collect())); }catch(e){} }
   function load(){
     let o; try{ o = JSON.parse(localStorage.getItem(DRAFT) || 'null') || JSON.parse(localStorage.getItem('dd-me') || 'null'); }catch(e){}   // 沒草稿就帶上次送出的部門、姓名、主管
     if(o && !EDITING) fill(o);
@@ -594,7 +594,7 @@
       try{ const j = await send(o); lastNo = j.id; lastName = summary(o).name; bound = !!j.bound; upKey = j.upKey || ''; again = !!j.resubmit; }
       catch(err){ toast(EDITING && /請從 LINE/.test(err.message) ? 'LINE 登入逾時，請重新整理頁面再送一次（剛剛改的會保留）' : '送出失敗：' + (err.name === 'AbortError' ? '連線逾時' : err.message) + '，請再按一次送出'); return; }
       finally{ sb.disabled = false; sb.classList.remove('loading'); sb.textContent = EDITING ? '修改後重送' : '送出申請'; }
-      try{ if(again) localStorage.removeItem('dd-edit-' + EDIT); else localStorage.removeItem(DRAFT); localStorage.setItem('dd-name', summary(o).name); localStorage.setItem('dd-last-id', lastNo);
+      try{ if(again) localStorage.removeItem('dd-edit2-' + EDIT); else localStorage.removeItem(DRAFT); localStorage.setItem('dd-name', summary(o).name); localStorage.setItem('dd-last-id', lastNo);
         const me = {}; ['department', 'applicant', 'manager'].forEach(t => { const f = fieldByType(t); if(f) me[f.id] = o[f.id]; }); localStorage.setItem('dd-me', JSON.stringify(me)); }catch(_){}
       const lb = $('lineBind'); if(lb){ lb.disabled = bound; lb.textContent = bound ? '已開啟 LINE 通知' : '綁定 LINE'; }
       $('tdate').textContent = today();
@@ -656,8 +656,8 @@
     if(!j || !j.ok){ quitEdit('<b>' + esc(EDIT) + ' 現在不能修改</b><span>' + esc((j && j.error) || '請稍後再試') + '</span>'); return; }
     const it = j.item, o = {};
     (it.fields || []).forEach(f => { o[f.id] = f.value; });
-    try{ const mine = JSON.parse(localStorage.getItem('dd-edit-' + EDIT) || 'null'); if(mine) Object.keys(mine).forEach(k => { if(['dept', 'name', 'manager'].indexOf(k) < 0) o[k] = mine[k]; }); }catch(e){}   // 上次改到一半（重新整理過）
-    fill(o);
+    try{ const mine = JSON.parse(localStorage.getItem('dd-edit2-' + EDIT) || 'null'); if(mine) Object.keys(mine).forEach(k => { if(['dept', 'name', 'manager'].indexOf(k) < 0) o[k] = mine[k]; }); }catch(e){}   // 上次改到一半（重新整理過）
+    fill(o); EDIT_READY = true;
     if(meLock){ if(meLock.depts.includes(it.summary.dept)) meLock.dept = it.summary.dept; applyMe(); drawMe(); }
     KEEP = it.files || []; drawFiles(); FX.enhanceAll && FX.enhanceAll();
     const rv = it.review || {};
