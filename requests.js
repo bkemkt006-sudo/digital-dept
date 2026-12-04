@@ -184,7 +184,7 @@
         '<div class="fld"><label class="lbl" for="pHours">評估工時</label><input type="text" id="pHours" value="' + esc(p.hours || '') + '" placeholder="例：16 小時"></div>' +
         '<div class="fld"><label class="lbl" for="pStart">開始</label><input type="date" id="pStart" value="' + esc(p.start || '') + '"></div>' +
         '<div class="fld"><label class="lbl" for="pEnd">預計完成</label><input type="date" id="pEnd" value="' + esc(p.end || '') + '"></div></div>' +
-        '<div class="actions"><button type="button" class="primary" data-op="plan">' + (i.status === '已核准' ? '排入排程' : '更新排程') + '</button></div>' + meetBox +
+        '<div class="actions"><button type="button" class="primary" data-op="plan">' + (i.status === '已核准' ? '排入排程' : '更新排程') + '</button><button type="button" class="ghost" id="pCal">排程日曆（標可不可以接）</button></div>' + meetBox +
         (i.status !== '已核准' ? '<h4 style="margin-top:18px">進度</h4><div class="seg">' + ['排程中','進行中','待驗收','已結案'].map(x => '<button type="button" data-op="status" data-v="' + x + '" class="' + (x===i.status?'on ':'') + SKEY[x] + '">' + x + '</button>').join('') + '</div>' : '') + '</div>';
     }
     const waitM = p.start && ['排程中', '進行中', '待驗收'].includes(i.status);   // 每張單都要面談
@@ -209,6 +209,7 @@
       const d = meetOpen().find(x => x.d === $('mDay').value), s = $('mTime');
       s.innerHTML = d ? d.t.map(t => '<option>' + t + '</option>').join('') : '<option value="">先選日期</option>'; s.disabled = !d;
     };
+    if($('pCal')) $('pCal').onclick = () => { window.open('schedule.html?edit=1', '_blank'); };   // 不加 noopener：新分頁才帶得到這次登入的 PIN
     if($('mCal')) $('mCal').onclick = () => {
       window.open('meet.html?edit=1', '_blank');         // 不加 noopener：新分頁才帶得到這次登入的 PIN
       window.addEventListener('focus', async function back(){ window.removeEventListener('focus', back); await loadCal(); if(openId) drawD(); });   // 標完有事回來：重讀可約的時段

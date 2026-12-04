@@ -291,9 +291,10 @@ sec('5. 聊天室指令、卡片格式');
   ok('沒綁定按待辦 → 還沒綁定卡', /還沒綁定/.test(alt(lastReply(e).messages[0])));
   e.text(D.uid, '排程空檔');
   { const m = lastReply(e).messages[0], j = JSON.stringify(m);
-    ok('排程空檔：排程日曆、面談日曆兩張分開；數位發展部的面談日曆有「編輯」', m.contents.type === 'carousel' && m.contents.contents.length === 2 && /排程空檔/.test(j) && /面談日曆/.test(j) && /編輯（標有事）/.test(j) && /meet\.html\?edit=1/.test(j)); }
+    ok('排程空檔：排程日曆、面談日曆兩張分開；數位發展部的面談日曆有「編輯」', m.contents.type === 'carousel' && m.contents.contents.length === 2 && /排程空檔/.test(j) && /面談日曆/.test(j) && /編輯（標有事）/.test(j) && /meet\.html\?edit=1/.test(j));
+    ok('排程空檔：數位發展部的排程日曆有「編輯（標可不可以接）」', /編輯（標可不可以接）/.test(JSON.stringify(m.contents.contents[0])) && /schedule\.html\?edit=1/.test(j)); }
   e.text(A.uid, '排程空檔');
-  ok('排程空檔：同仁的面談日曆沒有「編輯」', !/編輯/.test(JSON.stringify(lastReply(e))) && /看每個時段/.test(JSON.stringify(lastReply(e))));
+  ok('排程空檔：同仁的兩張日曆都沒有「編輯」，排程日曆是「填需求單」', !/編輯/.test(JSON.stringify(lastReply(e))) && /看每個時段/.test(JSON.stringify(lastReply(e))) && /填需求單/.test(JSON.stringify(lastReply(e).messages[0].contents.contents[0])));
   e.text(D.uid, '待辦');
   ok('數位發展部待辦：列出待排程／進行中', /待排程、進行中/.test(JSON.stringify(lastReply(e).messages.map(alt))));
   const idx = e.state.sheets['需求'].rows[1][0];
@@ -452,6 +453,49 @@ sec('10. testReturn（自己測退回重送，不吵主管）');
   const real = t.post({ action: 'submit', prefix: 'DD', data: form({ dept: '財務部', name: '葉雅菁', manager: '劉怡伶', type: '其他', pri: '一般', title: '真的單' }) });
   t.state.props['test:return'] = real.id; t.run('testReturnClean()');
   ok('testReturnClean 不會刪到真的單', !!t.rec(real.id));
+}
+
+/* 11. 排程日曆：每天空檔／可接小案／滿，數位發展部自己標 */
+sec('11. 排程日曆（空檔／可接小案／滿）');
+{
+  const t = createEnv(repo, { fakeDate: true });
+  t.state.now = '2026-12-07T02:00:00Z';   // 週一 10:00（台灣）
+  const D3 = t.user('謝道昇'), A3 = t.user('邱昱華');
+  t.post({ action: 'bindLine', idToken: D3.tok, name: '謝道昇' }); t.post({ action: 'bindLine', idToken: A3.tok, name: '邱昱華' });
+  const st = (s, d) => (s.days.find(x => x.d === d) || {}).st;
+  const s0 = t.post({ action: 'schedule' });
+  ok('沒有排程：最快可開始、小案最快都是明天，今天算已過', s0.earliest === '2026-12-08' && s0.small === '2026-12-08' && st(s0, '2026-12-07') === 'past' && st(s0, '2026-12-08') === 'free', JSON.stringify(s0).slice(0, 160));
+  ok('排程日曆 8 週（40 個平日），大家看的版本不能編輯', s0.days.length === 40 && s0.days[0].d === '2026-12-07' && s0.edit === false);
+  const a = t.post({ action: 'submit', prefix: 'DD', data: form({ dept: '財務部', name: '葉雅菁', manager: '劉怡伶', type: '其他', pri: '一般', title: '大案' }) });
+  t.post({ action: 'update', pin: 'boss-pin-1', id: a.id, op: 'approve', payload: {} });
+  t.post({ action: 'update', pin: 'exec-pin-1', id: a.id, op: 'plan', payload: { start: '2026-12-08', end: '2026-12-14' } });
+  const s1 = t.post({ action: 'schedule' }), m1 = t.post({ action: 'schedule', pin: 'exec-pin-1' });
+  ok('排了 12/08～12/14：這幾個平日預設是滿，最快可開始 12/15', ['2026-12-08', '2026-12-11', '2026-12-14'].every(d => st(s1, d) === 'full') && s1.earliest === '2026-12-15' && s1.small === '2026-12-15', JSON.stringify([s1.earliest, s1.small]));
+  ok('數位發展部看得到排到哪張單、可以編輯；大家看不到單號', m1.edit === true && JSON.stringify(m1.days.find(x => x.d === '2026-12-09').ids) === JSON.stringify([a.id]) && s1.days.every(x => !x.ids));
+  const p1 = t.post({ action: 'planMark', pin: 'exec-pin-1', set: { '2026-12-10': 'small', '2026-12-15': 'full', '2026-12-16': 'small', '2026-12-12': 'small', '2026-12-07': 'small', 'x': 'full', '2026-12-17': 'bogus' } });
+  ok('標記：12/10 可接小案、12/15 滿、12/16 可接小案 → 最快可開始 12/17、小案最快 12/10', p1.ok && st(p1, '2026-12-10') === 'small' && st(p1, '2026-12-15') === 'full' && st(p1, '2026-12-16') === 'small' && p1.earliest === '2026-12-17' && p1.small === '2026-12-10', JSON.stringify([p1.error, p1.earliest, p1.small]));
+  ok('週末、今天、亂填的日子和狀態都不存', Object.keys(JSON.parse(t.state.props.planMarks)).join() === '2026-12-10,2026-12-15,2026-12-16', t.state.props.planMarks);
+  ok('大家看到的跟數位發展部標的一樣', st(t.post({ action: 'schedule' }), '2026-12-10') === 'small' && st(t.post({ action: 'schedule' }), '2026-12-15') === 'full');
+  const p2 = t.post({ action: 'planMark', idToken: D3.tok, set: { '2026-12-10': 'full', '2026-12-15': 'free' } });
+  ok('從 LINE（數位發展部身分）改回預設：標記拿掉，之後跟著排程走', p2.ok && p2.edit === true && st(p2, '2026-12-10') === 'full' && st(p2, '2026-12-15') === 'free' && Object.keys(JSON.parse(t.state.props.planMarks)).join() === '2026-12-16' && p2.earliest === '2026-12-15' && p2.small === '2026-12-15');
+  ok('主管、同仁、沒身分的人都不能編輯排程日曆', t.post({ action: 'planMark', pin: 'boss-pin-1', set: { '2026-12-18': 'full' } }).ok === false && t.post({ action: 'planMark', idToken: A3.tok, set: { '2026-12-18': 'full' } }).ok === false && t.post({ action: 'planMark', set: { '2026-12-18': 'full' } }).ok === false && t.post({ action: 'schedule', idToken: A3.tok }).edit === false);
+  t.post({ action: 'planMark', pin: 'exec-pin-1', set: { '2026-12-11': 'small' } });
+  t.post({ action: 'update', pin: 'exec-pin-1', id: a.id, op: 'status', payload: { status: '已結案' } });
+  const s3 = t.post({ action: 'schedule' });
+  ok('案子結案後：沒標的日子變回空檔，標了可接小案的照舊', st(s3, '2026-12-09') === 'free' && st(s3, '2026-12-11') === 'small' && s3.earliest === '2026-12-08', JSON.stringify([st(s3, '2026-12-09'), st(s3, '2026-12-11'), s3.earliest]));
+  { const all = {}; s3.days.forEach(x => { if (x.st !== 'past') all[x.d] = 'full'; });
+    const s4 = t.post({ action: 'planMark', pin: 'exec-pin-1', set: all });
+    ok('8 週全部標滿：最快可開始往後找到第一個空檔', s4.ok && s4.earliest > s4.days[39].d && s4.small === s4.earliest, s4.earliest); }
+  t.text(D3.uid, '排程空檔');
+  { const m = t.state.replies[t.state.replies.length - 1].messages[0], j = JSON.stringify(m.contents.contents[0]);
+    t.post({ action: 'planMark', pin: 'exec-pin-1', set: { '2026-12-08': 'small' } });
+    t.text(A3.uid, '排程空檔');
+    const m2 = t.state.replies[t.state.replies.length - 1].messages[0], j2 = JSON.stringify(m2.contents.contents[0]);
+    ok('LINE 排程卡：全滿時灰色、沒有「小案最快」；有可接小案的日子時出現「小案最快」和黃色', /#E5E7EB/.test(j) && !/小案最快/.test(j) && /小案最快/.test(j2) && /#FEF3C7/.test(j2) && /小案最快 12\/08/.test(m2.altText), m2.altText);
+    const bad = lint(m, 'sched-exec').concat(lint(m2, 'sched-staff'));
+    ok('排程卡結構正確', !bad.length, bad.join('；')); }
+  t.state.now = '2027-04-01T02:00:00Z';
+  ok('過期的標記自動丟掉', t.run('Object.keys(planMarks()).length') === 0);
 }
 
 console.log('\n════ 通過 ' + pass + '，失敗 ' + fails.length + ' ════');

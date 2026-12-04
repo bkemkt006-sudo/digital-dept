@@ -304,11 +304,9 @@ function guideMsg() {
   return { type: 'flex', altText: '使用說明：綁定通知 → 填需求單 → 主管審核 → 排程與通知 → 查進度', contents: { type: 'carousel', contents: list } };
 }
 
-/* 排程空檔：最快可開始的日子＋從這週起四週（週一到週五）哪些天已經排了 */
-function scheduleCard(noFoot) {
-  const s = schedule(), busy = {}, dow = d => { const p = d.split('-'); return new Date(Date.UTC(+p[0], +p[1] - 1, +p[2])).getUTCDay(); };
-  (s.busy || []).forEach(d => { busy[d] = 1; });
-  let mon = addDays(s.today, -((dow(s.today) + 6) % 7));
+/* 排程空檔：最快可開始、小案最快＋從這週起四週（週一到週五）每天能不能接；數位發展部自己看的那張是「編輯」（開排程日曆頁點日子改） */
+function scheduleCard(noFoot, v) {
+  const s = schedule(), exec = !!(v && v.me && v.me.role === 'executor');
   const cell = (t, bg, fg, bold, line) => {
     const b = { type: 'box', layout: 'vertical', flex: 1, cornerRadius: '4px', paddingTop: '5px', paddingBottom: '5px', backgroundColor: bg,
       contents: [{ type: 'text', text: t, size: 'xxs', align: 'center', color: fg, weight: bold ? 'bold' : 'regular' }] };
@@ -316,31 +314,40 @@ function scheduleCard(noFoot) {
     return b;
   };
   const weeks = [{ type: 'box', layout: 'horizontal', spacing: 'xs', contents: ['一', '二', '三', '四', '五'].map(w => cell(w, PAPER, MUTED)) }];
-  // 綠＝最快可開始、米色（深）＝已排程、白底框線＝空檔、最快可開始之前的日子（含今天）淡掉；空檔和已排程要一眼分得出來
-  for (let w = 0; w < 4; w++, mon = addDays(mon, 7)) weeks.push({ type: 'box', layout: 'horizontal', spacing: 'xs', contents: [0, 1, 2, 3, 4].map(i => {
-    const d = addDays(mon, i);
+  // 綠＝最快可開始、白底框線＝空檔、黃＝可接小案、灰＝滿、今天以前淡掉；三種要一眼分得出來
+  const days = s.days.slice(0, 20);
+  for (let i = 0; i < days.length; i += 5) weeks.push({ type: 'box', layout: 'horizontal', spacing: 'xs', contents: days.slice(i, i + 5).map(x => {
+    const d = x.d;
     if (d === s.earliest) return cell(md(d), '#16A34A', '#FFFFFF', true);
-    if (busy[d]) return cell(md(d), '#D9C39A', INK, true);
-    if (d < s.earliest) return cell(md(d), PAPER, '#C9C2B6');
+    if (x.st === 'past') return cell(md(d), PAPER, '#C9C2B6');
+    if (x.st === 'small') return cell(md(d), '#FEF3C7', '#92400E', true, '#FCD34D');
+    if (x.st === 'full') return cell(md(d), '#E5E7EB', '#6B7280');
     return cell(md(d), '#FFFFFF', INK, false, '#D1FAE5');
   }) });
   const note = (s.lastEnd ? '目前排到 ' + md(s.lastEnd) : '目前沒有排程') + (s.queue ? '，前面還有 ' + s.queue + ' 張等審核或排程' : '');
-  return { type: 'flex', altText: '排程空檔：最快可開始 ' + md(s.earliest) + '（' + weekday(s.earliest) + '）', contents: { type: 'bubble', size: 'mega',
+  const small = s.small && s.small < s.earliest ? md(s.small) + '（' + weekday(s.small) + '）' : '';
+  const btn = exec ? softBtn({ type: 'uri', label: '編輯（標可不可以接）', uri: 'https://liff.line.me/' + LIFF_ID + '/schedule.html?edit=1' }, '#16A34A', '#FFFFFF')
+    : softBtn({ type: 'uri', label: '填需求單', uri: 'https://liff.line.me/' + LIFF_ID }, '#16A34A', '#FFFFFF');
+  return { type: 'flex', altText: '排程空檔：最快可開始 ' + md(s.earliest) + '（' + weekday(s.earliest) + '）' + (small ? '，小案最快 ' + small : ''), contents: { type: 'bubble', size: 'mega',
     styles: { body: { backgroundColor: PAPER }, footer: { backgroundColor: PAPER, separator: true, separatorColor: '#D1FAE5' } },
     header: { type: 'box', layout: 'vertical', paddingAll: '0px', contents: [topBar('#16A34A'), headRow('#ECFDF3', '#166534', '排程空檔', '週一～週五')] },
     body: { type: 'box', layout: 'vertical', spacing: 'xs', paddingAll: '14px', contents: [
       { type: 'text', text: '最快可開始', size: 'xs', color: MUTED },
-      { type: 'text', text: md(s.earliest) + '（' + weekday(s.earliest) + '）', size: 'xl', weight: 'bold', color: '#166534' },
+      { type: 'text', text: md(s.earliest) + '（' + weekday(s.earliest) + '）', size: 'xl', weight: 'bold', color: '#166534' }]
+      .concat(small ? [{ type: 'box', layout: 'baseline', spacing: 'sm', margin: 'sm', contents: [
+        { type: 'text', text: '小案最快', size: 'xs', color: '#92400E', flex: 0 },
+        { type: 'text', text: small, size: 'md', weight: 'bold', color: '#92400E', flex: 0 }] }] : [])
+      .concat([
       { type: 'text', text: note, size: 'xs', color: '#374151', wrap: true, margin: 'sm' },
       { type: 'box', layout: 'vertical', spacing: 'xs', margin: 'md', contents: weeks },
-      { type: 'text', text: '綠色＝最快可開始，米色＝已排程，白色＝空檔', size: 'xxs', color: MUTED, margin: 'sm', wrap: true }] },
-    footer: noFoot ? undefined : { type: 'box', layout: 'vertical', paddingAll: '10px', contents: [softBtn({ type: 'uri', label: '填需求單', uri: 'https://liff.line.me/' + LIFF_ID }, '#16A34A', '#FFFFFF')] } } };
+      { type: 'text', text: '綠＝最快可開始，白＝空檔，黃＝可接小案，灰＝滿', size: 'xxs', color: MUTED, margin: 'sm', wrap: true }]) },
+    footer: noFoot ? undefined : { type: 'box', layout: 'vertical', paddingAll: '10px', contents: [btn] } } };
 }
 /* 排程表（並排在數位發展部主管的審核卡右邊，不放「填需求單」） */
 function scheduleBubble() { const b = scheduleCard(true).contents; delete b.footer; delete b.styles.footer; return b; }
 /* 「排程空檔」的回覆：左邊排程日曆、右邊面談日曆（兩個分開，面談不占排程空檔） */
 function scheduleMsg(v) {
-  const s = scheduleCard();
+  const s = scheduleCard(false, v);
   return { type: 'flex', altText: s.altText + '；右滑看面談日曆', contents: { type: 'carousel', contents: [s.contents, meetCalBubble(v)] } };
 }
 /* 面談日曆：這週起四週（週一到週五），每天還能約幾個時段；顏色用黃綠跟排程日曆分開。

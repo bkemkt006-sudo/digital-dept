@@ -10,7 +10,7 @@
 <link rel="stylesheet" href="style.css">
 <script src="fx.js"></script>
 <style>
-/* 詳細頁的排程表：跟 LINE 排程卡同色（亮綠＝最快可開始、米色＝已排程、白框＝空檔） */
+/* 詳細頁的排程表：跟 LINE 排程卡同色（亮綠＝最快可開始、白框＝空檔、黃＝可接小案、灰＝滿） */
 .sched { border: 1px solid #D1FAE5; border-radius: 10px; padding: 12px 14px; background: #F0FDF4; margin-bottom: 18px; }
 .sched .sh { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; font-size: 13px; color: var(--muted); }
 .sched .sh b { font-size: 20px; color: #166534; }
@@ -18,12 +18,16 @@
 .sched .sg { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; }
 .sched .sg span { text-align: center; font-size: 12px; color: var(--muted); }
 .sched .sg i { font-style: normal; text-align: center; font-size: 12px; padding: 6px 0; border-radius: 5px; background: #fff; box-shadow: inset 0 0 0 1px #D1FAE5; color: #1F2937; }
-.sched .sg i.busy { background: #D9C39A; box-shadow: none; font-weight: 700; }
+.sched .sg i.busy { background: #E5E7EB; box-shadow: none; color: #6B7280; }
+.sched .sg i.small { background: #FEF3C7; box-shadow: inset 0 0 0 1px #FCD34D; color: #92400E; font-weight: 700; }
+.sched .sh .sm { color: #92400E; }
+.sched .sh .smw { display: inline-flex; align-items: baseline; gap: 10px; }
 .sched .sg i.first { background: #16A34A; box-shadow: none; color: #fff; font-weight: 700; }
 .sched .sg i.past { background: transparent; box-shadow: none; color: #C9C2B6; }
 .sched .sl { display: flex; gap: 14px; flex-wrap: wrap; margin-top: 8px; font-size: 12px; color: var(--muted); }
 .sched .sl i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; vertical-align: -1px; margin-right: 4px; background: #fff; box-shadow: inset 0 0 0 1px #D1FAE5; }
-.sched .sl i.busy { background: #D9C39A; box-shadow: none; }
+.sched .sl i.busy { background: #E5E7EB; box-shadow: none; }
+.sched .sl i.small { background: #FEF3C7; box-shadow: inset 0 0 0 1px #FCD34D; }
 .sched .sl i.first { background: #16A34A; box-shadow: none; }
 .d-files { margin: 0 0 14px; padding-left: 18px; }
 .d-others { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 0 0 14px; font-size: 13px; }
@@ -124,22 +128,18 @@
     const f = (i.fields || []).filter(x => same.indexOf(x.id) < 0 && x.value !== '' && x.value != null && !(Array.isArray(x.value) && !x.value.length));
     return '<h4>申請內容</h4><dl class="d-fields">' + f.map(x => '<div class="' + (x.long ? 'long' : '') + '"><dt>' + esc(x.label) + '</dt><dd>' + esc(showV(x.value)) + '</dd></div>').join('') + '</dl>' +
       (i.files ? '<h4>附件 ' + i.files + ' 個</h4>' + (i.fileList ? '<ul class="d-files">' + i.fileList.map(x => '<li><a href="' + esc(x.url) + '" target="_blank" rel="noopener">' + esc(x.name) + '</a> <span class="note">' + esc(fsz(x.size)) + '</span></li>').join('') + '</ul>' : '<p class="note">只有數位發展部看得到附件。</p>') : '') +
-      (i.schedule ? '<h4>目前排程</h4>' + calHTML(i.schedule) + '<p style="margin:-8px 0 18px"><a href="meet.html">面談日曆</a></p>' : '');
+      (i.schedule ? '<h4>目前排程</h4>' + calHTML(i.schedule) + '<p style="margin:-8px 0 18px"><a href="schedule.html">排程日曆</a>　<a href="meet.html">面談日曆</a></p>' : '');
   }
   function calHTML(s){
     const W = '日一二三四五六', at = d => { const p = d.split('-'); return new Date(Date.UTC(+p[0], +p[1] - 1, +p[2])); };
     const md = d => { const x = at(d); return (x.getUTCMonth() + 1) + '/' + x.getUTCDate(); };
     const add = (d, n) => { const x = at(d); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
-    const busy = new Set(s.busy || []), cells = [];
-    let mon = add(s.today, -((at(s.today).getUTCDay() + 6) % 7));
-    for(let w = 0; w < 4; w++, mon = add(mon, 7)) for(let k = 0; k < 5; k++){
-      const d = add(mon, k), c = d === s.earliest ? 'first' : busy.has(d) ? 'busy' : d < s.earliest ? 'past' : '';
-      cells.push('<i class="' + c + '">' + md(d) + '</i>');
-    }
+    const cells = (s.days || []).slice(0, 20).map(x => '<i class="' + (x.d === s.earliest ? 'first' : x.st === 'full' ? 'busy' : x.st) + '">' + md(x.d) + '</i>');
     const note = [s.lastEnd ? '目前排到 ' + md(s.lastEnd) : '目前沒有排程', s.queue ? '前面還有 ' + s.queue + ' 張等審核或排程' : ''].filter(Boolean).join('，');
-    return '<div class="sched"><div class="sh"><span>最快可開始</span><b>' + md(s.earliest) + '（' + W[at(s.earliest).getUTCDay()] + '）</b></div><p class="sn">' + esc(note) + '</p>' +
+    const wd = d => md(d) + '（' + W[at(d).getUTCDay()] + '）', small = s.small && s.small < s.earliest ? s.small : '';
+    return '<div class="sched"><div class="sh"><span>最快可開始</span><b>' + wd(s.earliest) + '</b>' + (small ? '<span class="smw"><span class="sm">小案最快</span><b class="sm">' + wd(small) + '</b></span>' : '') + '</div><p class="sn">' + esc(note) + '</p>' +
       '<div class="sg">' + '一二三四五'.split('').map(x => '<span>' + x + '</span>').join('') + cells.join('') + '</div>' +
-      '<div class="sl"><span><i class="first"></i>最快可開始</span><span><i class="busy"></i>已排程</span><span><i></i>空檔</span></div></div>';
+      '<div class="sl"><span><i class="first"></i>最快可開始</span><span><i></i>空檔</span><span><i class="small"></i>可接小案</span><span><i class="busy"></i>滿</span></div></div>';
   }
   function reviewBox(){
     return '<div class="act-box" id="rv"><h4>輪到你審核</h4>' +

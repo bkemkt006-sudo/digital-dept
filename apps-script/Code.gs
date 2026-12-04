@@ -29,7 +29,8 @@ function doPost(e) {
   try {
     if (req.action === 'submit') return out(submit(req));
     if (req.action === 'track') return out(track(req));
-    if (req.action === 'schedule') return out(schedule());
+    if (req.action === 'schedule') return out(schedule(req));
+    if (req.action === 'planMark') return out(planMark(req));
     if (req.action === 'attach') return out(attach(req));
     if (req.action === 'draft') return out(draft(req));
     if (req.action === 'meetCal') return out(meetCal(req));
@@ -236,21 +237,56 @@ function track(req) {
   if (others) item.others = others;                      // 同時有好幾張在跑：給清單切換
   return { ok: true, item: item };
 }
-/* ---------- 排程空檔（任何人，只給日期與件數，不給標題） ----------
-   一次做一張、只算週一到週五：最快可開始＝今天與「排程中／進行中」最晚結束日兩者較晚那天的下一個工作日 */
-function schedule() {
-  const tz = Session.getScriptTimeZone() || 'Asia/Taipei';
-  const today = Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd');
-  const items = readAll(), busy = {}, horizon = addDays(today, 42);
+/* ---------- 排程空檔（任何人，只給日期和每天能不能接，不給標題） ----------
+   只算週一到週五，每天三種：free＝空檔（可以開始新案子）、small＝可接小案、full＝滿（不接）。
+   預設照排程：「排程中／進行中」排到的日子是滿，其他是空檔；數位發展部在排程日曆點過的日子以他標的為準（存指令碼屬性 planMarks，過去的日子自動丟掉）。
+   最快可開始＝明天起第一個空檔；小案最快＝明天起第一個空檔或可接小案 */
+const PLAN_KEY = 'planMarks', PLAN_ST = ['free', 'small', 'full'], SCHED_WEEKS = 8;
+function planMarks() {
+  let o = {};
+  try { o = JSON.parse(PropertiesService.getScriptProperties().getProperty(PLAN_KEY) || '{}'); } catch (e) { }
+  const today = nowLocal().slice(0, 10), out = {};
+  Object.keys(o && typeof o === 'object' ? o : {}).forEach(d => { if (/^\d{4}-\d{2}-\d{2}$/.test(d) && d > today && PLAN_ST.indexOf(o[d]) >= 0) out[d] = o[d]; });
+  return out;
+}
+/* 排到的平日：{ 'YYYY-MM-DD': [單號…] }，last＝最晚結束日 */
+function planDays(items, today) {
+  const planned = {};
   let last = today;
   items.filter(x => ['排程中', '進行中'].indexOf(x.status) >= 0 && x.plan && x.plan.start && x.plan.end).forEach(x => {
     if (x.plan.end > last) last = x.plan.end;
-    for (let d = x.plan.start > today ? x.plan.start : today; d <= x.plan.end && d <= horizon; d = addDays(d, 1)) if (workday(d)) busy[d] = 1;
+    for (let d = x.plan.start > today ? x.plan.start : today, n = 0; d <= x.plan.end && n < 400; d = addDays(d, 1), n++) if (workday(d)) (planned[d] = planned[d] || []).push(x.id);
   });
-  let earliest = addDays(last, 1);
-  while (!workday(earliest)) earliest = addDays(earliest, 1);
-  return { ok: true, today: today, earliest: earliest, lastEnd: last > today ? last : '', busy: Object.keys(busy).sort(),
-    queue: items.filter(x => x.status === '待主管審核' || x.status === '已核准').length };
+  return { planned: planned, last: last };
+}
+function schedule(req) {
+  const today = nowLocal().slice(0, 10), items = readAll(), marks = planMarks(), p = planDays(items, today);
+  const st = d => d <= today ? 'past' : marks[d] || (p.planned[d] ? 'full' : 'free');
+  const first = ok => { for (let d = addDays(today, 1), n = 0; n < 2000; d = addDays(d, 1), n++) if (workday(d) && ok(st(d))) return d; return ''; };
+  const me = req ? meetViewer(req) : null, exec = !!(me && me.role === 'executor'), horizon = addDays(today, 42);
+  return { ok: true, today: today, earliest: first(s => s === 'free'), small: first(s => s === 'free' || s === 'small'), lastEnd: p.last > today ? p.last : '',
+    busy: Object.keys(p.planned).filter(d => d <= horizon).sort(),          // 舊網頁用（排到的日子）
+    days: meetCalDays(SCHED_WEEKS).map(d => { const o = { d: d, st: st(d) }; if (exec && p.planned[d]) o.ids = p.planned[d]; return o; }),
+    queue: items.filter(x => x.status === '待主管審核' || x.status === '已核准').length, edit: exec };
+}
+/* 數位發展部編輯排程日曆：set＝{ 'YYYY-MM-DD': 'free'／'small'／'full' }；跟照排程算的預設一樣就不存（之後跟著排程走） */
+function planMark(req) {
+  const me = meetViewer(req);
+  if (!me || me.role !== 'executor') throw new Error('只有數位發展部可以編輯排程日曆');
+  const set = req.set && typeof req.set === 'object' && !Array.isArray(req.set) ? req.set : {};
+  const lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try {
+    const today = nowLocal().slice(0, 10), marks = planMarks(), p = planDays(readAll(), today);
+    Object.keys(set).slice(0, 200).forEach(d => {
+      const s = String(set[d]);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || d <= today || !workday(d) || PLAN_ST.indexOf(s) < 0) return;
+      if (s === (p.planned[d] ? 'full' : 'free')) delete marks[d]; else marks[d] = s;
+    });
+    const keep = {};
+    Object.keys(marks).sort().slice(0, 300).forEach(d => { keep[d] = marks[d]; });
+    PropertiesService.getScriptProperties().setProperty(PLAN_KEY, JSON.stringify(keep));
+  } finally { lock.releaseLock(); }
+  return schedule(req);
 }
 /* 面談時間顯示：2026-12-04T14:00 → 12/04（四）14:00 */
 function meetText(at) { const s = String(at || ''), p = s.slice(0, 10).split('-'); return p[1] + '/' + p[2] + '（' + '日一二三四五六'.charAt(new Date(Date.UTC(+p[0], +p[1] - 1, +p[2])).getUTCDay()) + '）' + s.slice(11, 16); }
@@ -277,12 +313,12 @@ function meetSlotMap(exceptId) {
   readAll().forEach(x => { const m = x.meet; if (x.id !== exceptId && m && m.at && ['已結案', '退回'].indexOf(x.status) < 0) met[m.at] = x; });
   return { now: now, met: met, busy: busy, state: at => at <= now ? 'past' : met[at] ? 'meet' : busy[at] ? 'busy' : 'free' };
 }
-/* 面談日曆的日子：這週一起 MEET_WEEKS 週的週一到週五（週末看的話從下週一起） */
-function meetCalDays() {
+/* 面談日曆（weeks 給了就是排程日曆）的日子：這週一起 MEET_WEEKS 週的週一到週五（週末看的話從下週一起） */
+function meetCalDays(weeks) {
   let d = nowLocal().slice(0, 10);
   while (!workday(d)) d = addDays(d, 1);
   const p = d.split('-'), mon = addDays(d, -((new Date(Date.UTC(+p[0], +p[1] - 1, +p[2])).getUTCDay() + 6) % 7)), out = [];
-  for (let i = 0; i < MEET_WEEKS * 7; i++) { const x = addDays(mon, i); if (workday(x)) out.push(x); }
+  for (let i = 0; i < (weeks || MEET_WEEKS) * 7; i++) { const x = addDays(mon, i); if (workday(x)) out.push(x); }
   return out;
 }
 /* 看面談日曆的人：後台的 PIN 或 LINE 身分；都沒有就是一般同仁（只看得到可約／不可約） */

@@ -17,13 +17,18 @@
 .sched .sn { margin: 4px 0 10px; font-size: 13px; color: var(--muted); }
 .sched .sg { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 3px; }
 .sched .sg span { text-align: center; font-size: 12px; color: var(--muted); }
-.sched .sg i { font-style: normal; text-align: center; font-size: 12px; padding: 5px 0; border-radius: 4px; background: var(--surface-2); color: var(--muted); }
-.sched .sg i.busy { background: var(--accent); color: var(--accent-fg, #fff); }
+.sched .sg i { font-style: normal; text-align: center; font-size: 12px; padding: 5px 0; border-radius: 4px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--accent-ring); color: var(--fg); }
+.sched .sg i.busy { background: var(--bg-soft); box-shadow: none; color: var(--muted); }
+.sched .sg i.small { background: var(--gold-soft); color: var(--gold); box-shadow: inset 0 0 0 1px var(--gold-line); font-weight: 700; }
+.sched .sh .sm { color: var(--gold); }
+.sched .sh .smw { display: inline-flex; align-items: baseline; gap: 10px; }
 .sched .sg i.past { opacity: .45; }
-.sched .sg i.first { outline: 2px solid var(--accent); outline-offset: -2px; color: var(--fg); font-weight: 700; }
+.sched .sg i.first { background: var(--accent); box-shadow: none; color: var(--accent-fg, #fff); font-weight: 700; }
 .sched .sl { display: flex; gap: 14px; margin-top: 8px; font-size: 12px; color: var(--muted); }
-.sched .sl i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; vertical-align: -1px; margin-right: 4px; background: var(--surface-2); }
-.sched .sl i.busy { background: var(--accent); }
+.sched .sl i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; vertical-align: -1px; margin-right: 4px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--accent-ring); }
+.sched .sl i.busy { background: var(--bg-soft); box-shadow: none; }
+.sched .sl i.first { background: var(--accent); box-shadow: none; }
+.sched .sl i.small { background: var(--gold-soft); box-shadow: inset 0 0 0 1px var(--gold-line); }
 /* 附件（特效庫 #251 拖放上傳：拖進來框線亮起、圖示上浮；檔案列滑入；進度條跑完打勾） */
 .drop { display: flex; align-items: center; gap: 12px; padding: 14px 16px; border: 1.5px dashed var(--line); border-radius: 10px; background: var(--surface); cursor: pointer; transition: border-color .2s, background .2s; }
 .drop:hover, .drop.over { border-color: var(--accent); background: var(--accent-soft); }
@@ -71,7 +76,7 @@
   // 從 LINE 卡片「看詳細」進來（liff.line.me/…/track.html）時，直接轉到查進度頁
   // LINE 規定 liff.init 完成前不能改網址（會弄丟登入資訊），所以交給 liff.init 自己轉頁；轉不過去才手動轉
   const lstate = new URLSearchParams(location.search).get('liff.state');
-  const routing = !!lstate && /^\/?(track|bind|meet)\.html/.test(lstate);
+  const routing = !!lstate && /^\/?(track|bind|meet|schedule)\.html/.test(lstate);
   const manualRoute = () => location.replace(lstate.replace(/^\//, ''));
   const EDIT = (new URLSearchParams(location.search).get('edit') || (lstate && !routing ? new URLSearchParams(lstate.split('?')[1] || '').get('edit') : '') || '').trim().toUpperCase();
   let EDITING = !!EDIT, KEEP = [], EDIT_READY = false;  // 修改後重送：不讀、不存草稿；KEEP＝原本已經上傳的附件（保留）；EDIT_READY＝原內容帶入後才開始存「改到一半」
@@ -682,19 +687,16 @@
     const at = s => { const p = s.split('-'); return new Date(Date.UTC(+p[0], +p[1] - 1, +p[2])); };
     const md = s => { const d = at(s); return (d.getUTCMonth() + 1) + '/' + d.getUTCDate(); };
     const add = (s, n) => { const d = at(s); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
-    const busy = new Set(j.busy || []);
-    let mon = add(j.today, -((at(j.today).getUTCDay() + 6) % 7));
-    const cells = [];
-    for(let w = 0; w < 4; w++, mon = add(mon, 7)) for(let i = 0; i < 5; i++){
-      const d = add(mon, i);
-      cells.push('<i class="' + [busy.has(d) ? 'busy' : '', d < j.today ? 'past' : '', d === j.earliest ? 'first' : ''].join(' ').trim() + '">' + md(d) + '</i>');
-    }
+    // 每天三種：空檔、可接小案（黃）、滿（實心）；數位發展部在排程日曆標的
+    const cells = (j.days || []).slice(0, 20).map(x => '<i class="' + [x.st === 'full' ? 'busy' : x.st === 'small' ? 'small' : '', x.st === 'past' ? 'past' : '', x.d === j.earliest ? 'first' : ''].join(' ').trim() + '">' + md(x.d) + '</i>');
     const note = [j.lastEnd ? '目前排到 ' + md(j.lastEnd) : '目前沒有排程', j.queue ? '前面還有 ' + j.queue + ' 張等審核或排程' : ''].filter(Boolean).join('，');
+    const wd = s => md(s) + '（' + W[at(s).getUTCDay()] + '）', small = j.small && j.small < j.earliest ? j.small : '';
     const box = $('sched');
-    box.innerHTML = '<div class="sh"><span class="lbl" style="margin:0">最快可開始</span><b>' + md(j.earliest) + '（' + W[at(j.earliest).getUTCDay()] + '）</b></div>' +
+    box.innerHTML = '<div class="sh"><span class="lbl" style="margin:0">最快可開始</span><b>' + wd(j.earliest) + '</b>' +
+      (small ? '<span class="smw"><span class="lbl sm" style="margin:0">小案最快</span><b class="sm">' + wd(small) + '</b></span>' : '') + '</div>' +
       '<p class="sn">' + esc(note) + '</p>' +
       '<div class="sg">' + ['一','二','三','四','五'].map(x => '<span>' + x + '</span>').join('') + cells.join('') + '</div>' +
-      '<div class="sl"><span><i class="busy"></i>已排程</span><span><i></i>空檔</span></div>';
+      '<div class="sl"><span><i class="first"></i>最快可開始</span><span><i></i>空檔</span><span><i class="small"></i>可接小案</span><span><i class="busy"></i>滿</span></div>';
     box.hidden = false;
   }
   function liffToken(){ try{ return window.liff && liff.isLoggedIn() ? (liff.getIDToken() || '') : ''; }catch(e){ return ''; } }
