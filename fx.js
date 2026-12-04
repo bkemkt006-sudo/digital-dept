@@ -589,23 +589,23 @@
     hero.addEventListener('pointermove', onMove, {passive:true});
     hero.addEventListener('pointerleave', onLeave, {passive:true});
 
-    /* 手機沒有滑鼠：依手機左右歪、前後傾帶動光翼（拿手機的角度當中間點，慢慢跟著校正）。
-       iPhone 要使用者點一下才拿得到感測器權限，所以點頁首時才問 */
+    /* 手機沒有滑鼠：依手機左右歪、前後傾帶動光翼（拿手機的角度當中間點，慢慢跟著校正；歪 18 度就轉到底）。
+       iPhone 要使用者點一下才拿得到感測器權限：第一次點頁面任何地方時問 */
     let tiltBase = null, tiltOn = false;
     const onTilt = e => {
       if(e.gamma == null || e.beta == null) return;
-      tiltBase = tiltBase == null ? e.beta : tiltBase + (e.beta - tiltBase) * 0.01;
-      const gx = Math.max(-1, Math.min(1, e.gamma / 28)), gy = Math.max(-1, Math.min(1, (e.beta - tiltBase) / 28));
+      tiltBase = tiltBase == null ? e.beta : tiltBase + (e.beta - tiltBase) * 0.004;
+      const gx = Math.max(-1, Math.min(1, e.gamma / 18)), gy = Math.max(-1, Math.min(1, (e.beta - tiltBase) / 18));
       mxNorm = 0.5 + gx * 0.5; myNorm = 0.5 + gy * 0.5; tx = gx; ty = gy; hover = true;
     };
     const startTilt = () => { if(tiltOn) return; tiltOn = true; window.addEventListener('deviceorientation', onTilt, {passive:true}); };
     const askTilt = () => {
-      hero.removeEventListener('touchend', askTilt);
+      document.removeEventListener('touchend', askTilt);
       try{ DeviceOrientationEvent.requestPermission().then(s => { if(s === 'granted') startTilt(); }).catch(() => {}); }catch(e){}
     };
     const touchDev = window.matchMedia && matchMedia('(hover: none), (pointer: coarse)').matches;
     if(touchDev && 'DeviceOrientationEvent' in window){
-      if(typeof DeviceOrientationEvent.requestPermission === 'function') hero.addEventListener('touchend', askTilt, {passive:true});
+      if(typeof DeviceOrientationEvent.requestPermission === 'function') document.addEventListener('touchend', askTilt, {passive:true});
       else startTilt();
     }
 
@@ -865,7 +865,7 @@
       if(cardRaf) cancelAnimationFrame(cardRaf);
       hero.removeEventListener('pointermove', onMove);
       hero.removeEventListener('pointerleave', onLeave);
-      hero.removeEventListener('touchend', askTilt);
+      document.removeEventListener('touchend', askTilt);
       window.removeEventListener('deviceorientation', onTilt);
       window.removeEventListener('resize', resize);
       if(isFF){
