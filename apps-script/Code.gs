@@ -298,7 +298,7 @@ function nowLocal() { return Utilities.formatDate(new Date(), Session.getScriptT
    排程後數位發展部接著選面談時間（週一到週五、下面這幾個時段，今天起都可以，不限排程期間）→ 申請人確認「可以」或「這個時間不行」→ 不行就回到數位發展部再選。
    rec.meet：{ at, by, ok:false }＝待申請人確認、{ at, by, ok:true }＝約好了（舊單沒有 ok 也算約好）、{ at:'', no:true, was }＝申請人說不行，待數位發展部重選。
    面談有自己的日曆（跟排程日曆分開、不占排程空檔）：別張單約走的、數位發展部標「有事」的時段不能選 */
-const MEET_SLOTS = ['09:30', '10:30', '11:30', '14:00', '15:00', '16:00'], MEET_WEEKS = 4, BUSY_KEY = 'meetBusy';
+const MEET_SLOTS = ['09:00', '10:00', '11:00', '14:00', '15:00', '16:00'], MEET_WEEKS = 4, BUSY_KEY = 'meetBusy';
 /* 數位發展部標「有事」的時段：['YYYY-MM-DDTHH:mm', …]，存指令碼屬性；過去的日子自動丟掉 */
 function busyList() {
   let a = [];

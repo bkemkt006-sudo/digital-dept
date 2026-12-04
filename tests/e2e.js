@@ -162,7 +162,7 @@ const A = e.user('邱昱華', '邱昱華'), B = e.user('高苗琳', '苗琳 Miao
   ok('數位發展部待辦卡：面談「時間不行，待重選」、有「選面談時間」鈕', /時間不行，待重選/.test(JSON.stringify(lastReply(e))) && /"label":"選面談時間"/.test(JSON.stringify(lastReply(e))));
   e.pb(D.uid, 'a=xpick&id=' + id);
   ok('再選：日期卡寫上次哪個時間申請人不行', /申請人不行/.test(JSON.stringify(lastReply(e))));
-  const at2 = frees.filter(a => a.slice(0, 10) === dOut && a.slice(11) === '10:30')[0];
+  const at2 = frees.filter(a => a.slice(0, 10) === dOut && a.slice(11) === '10:00')[0];
   n0 = e.state.pushes.length;
   e.pb(D.uid, 'a=xtime&id=' + id + '&at=' + at2);
   ok('再選一個時間 → 又推給申請人確認', e.rec(id).meet.at === at2 && e.rec(id).meet.ok === false && e.state.pushes.length === n0 + 1 && e.state.pushes[n0].to === A.uid);

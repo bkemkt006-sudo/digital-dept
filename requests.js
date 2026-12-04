@@ -215,7 +215,7 @@
       window.addEventListener('focus', async function back(){ window.removeEventListener('focus', back); await loadCal(); if(openId) drawD(); });   // 標完有事回來：重讀可約的時段
     };
   }
-  /* 面談日曆上還能約的日子和時段：[{ d:'YYYY-MM-DD', t:['09:30', …] }] */
+  /* 面談日曆上還能約的日子和時段：[{ d:'YYYY-MM-DD', t:['09:00', …] }] */
   function meetOpen(){ return ((MCAL || {}).days || []).map(x => ({ d: x.d, t: MCAL.slots.filter((t, k) => x.s[k].st === 'free') })).filter(x => x.t.length); }
   async function loadCal(){ try{ MCAL = await call({action:'meetCal', pin: store.get('dd-pin')}); }catch(e){} }
 

@@ -69,7 +69,7 @@ function lineValidate() {
   const rec = { id: id, status: '待主管審核', chain: ['高苗琳', approverName()], stage: 0, summary: { title: '格式檢查', dept: '影音設計部', name: '邱昱華', manager: '高苗琳', type: '其他', pri: '一般', due: '2026-12-20' }, plan: null, review: null,
     fields: [{ id: 'now', label: '現況與問題', value: '格式檢查用的現況說明' }, { id: 'want', label: '期望結果', value: '格式檢查用的期望結果' }] };
   const d0 = addDays(nowLocal().slice(0, 10), 7), planned = Object.assign({}, rec, { status: '排程中', plan: { owner: ex.name, start: d0, end: addDays(d0, 4) } });
-  const day = meetCalDays().filter(d => d > nowLocal().slice(0, 10))[0], asked = Object.assign({}, planned, { meet: { at: day + 'T10:30', by: ex.name, ok: false } });
+  const day = meetCalDays().filter(d => d > nowLocal().slice(0, 10))[0], asked = Object.assign({}, planned, { meet: { at: day + 'T10:00', by: ex.name, ok: false } });
   const samples = {
     選單: helpMsg({ who: ex.name, me: ex }),
     待審核卡: withSender(cardFor(rec, { who: '高苗琳', me: null }), SENDER.approver),
