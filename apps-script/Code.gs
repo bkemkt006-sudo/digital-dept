@@ -35,7 +35,7 @@ function doPost(e) {
     if (req.action === 'draft') return out(draft(req));
     if (req.action === 'meetCal') return out(meetCal(req));
     if (req.action === 'meetBusy') return out(meetBusy(req));
-    if (['whoami', 'bindLine', 'unbindLine', 'staffLogin', 'staffLogout', 'lineAct', 'pcLogin', 'pcLogout'].indexOf(req.action) >= 0 && typeof webBind === 'function') return out(webBind(req));
+    if (['whoami', 'bindLine', 'unbindLine', 'staffLogin', 'staffLogout', 'lineAct', 'pcLogin', 'pcLogout', 'pcCode'].indexOf(req.action) >= 0 && typeof webBind === 'function') return out(webBind(req));
     const me = auth(req.pin);
     if (req.action === 'login') return out({ ok: true, name: me.name, role: me.role });
     if (req.action === 'list') return out({ ok: true, items: readAll().map(x => { delete x.upload; return x; }), me: { name: me.name, role: me.role } });
@@ -50,12 +50,12 @@ function doPost(e) {
     return out({ ok: false, error: String(err.message || err), needLogin: err.needLogin || undefined, needCode: err.needCode || undefined });
   }
 }
-/* 網頁上的身分：從 LINE 打開帶 idToken；電腦掃碼登入過帶 session（Line.gs sessionUid）。via＝liff／pc，沒有身分是空字串 */
+/* 網頁上的身分：從 LINE 打開帶 idToken；電腦登入過帶 session（Line.gs sessionUid）。via＝liff／pc（LINE 掃碼）／pcode（綁定碼），沒有身分是空字串 */
 function webId(req) {
   const u = req && req.idToken && typeof lineIdTokenUser === 'function' ? lineIdTokenUser(req.idToken) : '';
   if (u) return { uid: u, via: 'liff' };
   const s = req && req.session && typeof sessionUid === 'function' ? sessionUid(req.session) : '';
-  return { uid: s, via: s ? 'pc' : '' };
+  return { uid: s, via: !s ? '' : /^pin:/.test(s) ? 'pcode' : 'pc' };
 }
 function webUid(req) { return webId(req).uid; }
 
@@ -97,7 +97,7 @@ function submitAs(who, req, wid) {
   if (!s.title || !s.name || !s.dept) throw new Error('缺少必填資料');
   wid = wid || {};
   if (who !== String(s.name).trim() && typeof guarded === 'function' && guarded(s.name)) {
-    const e = new Error('用「' + s.name + '」送單要確認是本人：' + (wid.via === 'liff' ? '請先在 LINE 圖文選單「綁定通知」綁定自己' : '請先用 LINE 掃碼登入這台電腦'));
+    const e = new Error('用「' + s.name + '」送單要確認是本人：' + (wid.via === 'liff' ? '請先在 LINE 圖文選單「綁定通知」綁定自己' : '請在這台電腦輸入數位發展部給的綁定碼'));
     e.needLogin = true; throw e;
   }
   // 這個 LINE 還沒綁人就自動綁到申請人（綁滿、或申請人要綁定碼就略過，不擋送出）
@@ -427,7 +427,7 @@ function update(me, req, dry) {
     const p = req.payload || {};
     const now = new Date().toISOString();
     const note = String(p.note || '').slice(0, 2000);
-    const src = req.src || {};                             // 來源（呼叫的地方填）：via＝line（LINE 卡片）／liff（手機網頁）／pc（電腦掃碼登入）／pin（後台），uid＝按的那支 LINE
+    const src = req.src || {};                             // 來源（呼叫的地方填）：via＝line（LINE 卡片）／liff（手機網頁）／pc（電腦掃碼登入）／pcode（電腦綁定碼登入）／pin（後台），uid＝按的那支 LINE
     const log = (action) => rec.log.push({ at: now, by: me.name, action: action, note: note || undefined, via: src.via || undefined, uid: src.uid || undefined });
 
     switch (req.op) {

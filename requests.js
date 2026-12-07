@@ -157,20 +157,20 @@
   /* ---------- 明細抽屜 ---------- */
   function openD(id){ openId = id; drawD(); $('dBg').hidden = false; requestAnimationFrame(() => { $('dBg').classList.add('in'); $('drawer').classList.add('in'); }); $('drawer').setAttribute('aria-hidden','false'); $('drawer').focus({preventScroll:true}); }
   function closeD(){ openId = null; $('drawer').classList.remove('in'); $('dBg').classList.remove('in'); $('drawer').setAttribute('aria-hidden','true'); setTimeout(() => { if(!openId) $('dBg').hidden = true; }, 300); }
-  /* ---------- 主管綁定碼（只有數位發展部）：主管、數位發展部綁 LINE 要輸入；一人一組六位數，當面交給本人，30 天內可以重複用 ---------- */
+  /* ---------- 主管綁定碼（只有數位發展部）：主管、數位發展部綁 LINE、電腦登入都用它；一人一組六位數，當面交給本人，不會過期 ---------- */
   const CODES_ID = '@codes';
   let CODES = null;
   function drawCodes(){
     const rows = (CODES || []).map(c => '<div style="display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--line)">' +
-      '<div style="flex:1;min-width:0"><b>' + esc(c.name) + '</b><div style="font-size:12px;color:var(--muted)">已綁 ' + c.bound + ' 支 LINE' + (c.code ? '・到 ' + esc(c.until) + ' 前有效' : '') + '</div></div>' +
+      '<div style="flex:1;min-width:0"><b>' + esc(c.name) + '</b><div style="font-size:12px;color:var(--muted)">已綁 ' + c.bound + ' 支 LINE' + ((c.pcs || []).length ? '・登入 ' + c.pcs.length + ' 台電腦' : '') +'</div></div>' +
       (c.code ? '<b class="mono" style="font-size:20px;letter-spacing:.12em">' + esc(c.code) + '</b>' : '') +
       '<button type="button" class="sm' + (c.code ? ' ghost' : '') + '" data-code="' + esc(c.name) + '">' + (c.code ? '重新產生' : '產生') + '</button></div>' +
       ((c.lines || []).length || (c.pcs || []).length ? '<ul style="margin:-4px 0 10px;padding-left:18px;font-size:12px;color:var(--muted);line-height:1.7">' +
         (c.lines || []).map(x => '<li>LINE：' + esc(x.display || '（沒有顯示名稱）') + (x.at ? '・' + esc(x.at) + ' 綁定' : '') + '</li>').join('') +
-        (c.pcs || []).map(x => '<li>電腦：' + esc(x.ua) + (x.at ? '・' + esc(x.at) + ' 登入' : '') + (x.until ? '（記到 ' + esc(x.until) + '）' : '') + '</li>').join('') + '</ul>' : '')).join('');
+        (c.pcs || []).map(x => '<li>電腦：' + esc(x.ua) + (x.at ? '・' + esc(x.at) + (x.pin ? ' 綁定碼登入' : ' LINE 登入') : '') + (x.until ? '（記到 ' + esc(x.until) + '）' : '') + '</li>').join('') + '</ul>' : '')).join('');
     $('drawer').onclick = null;
     $('drawer').innerHTML = '<div class="d-head"><span class="st plan">主管綁定碼</span><button type="button" class="sm ghost" id="dClose" aria-label="關閉">✕</button></div>' +
-      '<p class="note" style="margin:12px 0">主管、數位發展部綁 LINE 要輸入綁定碼。按「產生」後當面交給本人；30 天內有效，同一個人的幾支 LINE 都用這一組。要作廢就按「重新產生」。已經綁好的不用重綁。每個人下面列出已綁的 LINE 和已登入的電腦；要解除，到試算表「LINE綁定」「電腦登入」分頁刪掉那一列。</p>' +
+      '<p class="note" style="margin:12px 0">綁定碼就是主管、數位發展部的 PIN：綁 LINE、電腦送單登入都用它。按「產生」後當面交給本人；不會過期，同一個人的幾支 LINE、幾台電腦都用這一組。要作廢就按「重新產生」（已經綁好的 LINE、登入過的電腦不受影響）。每個人下面列出已綁的 LINE 和已登入的電腦；要解除，到試算表「LINE綁定」「電腦登入」分頁刪掉那一列。</p>' +
       (CODES ? rows || '<p class="note">沒有需要綁定碼的人。</p>' : '<div class="loading">讀取中…</div>');
     $('dClose').onclick = closeD;
     $('drawer').querySelectorAll('[data-code]').forEach(b => b.onclick = async () => {
@@ -180,7 +180,7 @@
     });
     if(!CODES) call({action:'bindCodes', pin: store.get('dd-pin')}).then(j => { CODES = j.items || []; if(openId === CODES_ID) drawCodes(); }).catch(err => { toast(err.message); closeD(); });
   }
-  const VIA = { line: 'LINE 卡片', liff: '手機網頁', pc: '電腦（LINE 登入）', pin: '後台 PIN', web: '電腦（沒驗身分）' };   // 紀錄的來源
+  const VIA = { line: 'LINE 卡片', liff: '手機網頁', pc: '電腦（LINE 登入）', pcode: '電腦（綁定碼登入）', pin: '後台 PIN', web: '電腦（沒驗身分）' };   // 紀錄的來源
   function drawD(){
     if(openId === CODES_ID) return drawCodes();
     const i = ITEMS.find(x => x.id === openId); if(!i) return closeD();

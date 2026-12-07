@@ -239,8 +239,6 @@
 .mk-bar i { height: 3px; border-radius: 2px; background: #DDD7CB; }
 .mk-bar i.on { background: #1A7A65; }
 .mk-qr { width: 100%; aspect-ratio: 1; display: block; border-radius: 4px; background: #fff; }
-.mk-qr.gen { display: grid; grid-template-columns: repeat(21, 1fr); padding: 6px; box-sizing: border-box; gap: 0; }
-.mk-qr.gen i { background: #1E2424; } .mk-qr.gen i.o { background: transparent; }
 .mk-menu { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px; background: #fff; padding: 3px; }
 .mk-menu span { text-align: center; padding: 6px 0; border-radius: 3px; background: #E4F0EE; font-size: 8.5px; }
 .mk-menu span.hit { background: #1A7A65; color: #fff; font-weight: 700; box-shadow: 0 0 0 2px rgba(26, 122, 101, .3); }
@@ -560,23 +558,17 @@
   const bt = (t, c) => '<div class="mk-bt' + (c ? ' ' + c : '') + '">' + t + '</div>';
   const mcd = (tone, head, body) => '<div class="mk-cd ' + tone + '"><div>' + head + '</div><div>' + body + '</div></div>';
   const bar = n => '<div class="mk-bar">' + LABELS.map((_, k) => '<i' + (k <= n ? ' class="on"' : '') + '></i>').join('') + '</div>';
-  const qr = () => { const N = 21, f = (r, c) => {                // 示意用的 QR 碼：三個定位框＋亂數點
-      for(const [y, x] of [[0, 0], [0, 14], [14, 0]]){ const a = r - y, b = c - x; if(a >= -1 && a <= 7 && b >= -1 && b <= 7){ if(a < 0 || b < 0 || a > 6 || b > 6) return false; const e = Math.min(a, b, 6 - a, 6 - b); return e !== 1; } }
-      return ((r * 31 + c * 17 + r * c * 7) % 11) < 5; };
-    let h = ''; for(let r = 0; r < N; r++) for(let c = 0; c < N; c++) h += '<i' + (f(r, c) ? '' : ' class="o"') + '></i>'; return '<div class="mk-qr gen">' + h + '</div>'; };
   const CODE = n => '<small>綁定碼</small><div class="mk-in code">' + n + '</div>';
-  const pcLogin = who => [
-    { t: '選到自己', d: ['電腦打開' + link('index.html', '申請單') + '，選你的部門和名字。', '主管的名字要確認是本人，會出現「用 LINE 掃碼登入」。'],
-      m: PCW('…/digital-dept/', fld('申請人', who) + '<small>用「' + who + '」送單要確認是本人</small>' + bt('用 LINE 掃碼登入')) },
-    { t: '手機掃碼', d: ['按「用 LINE 登入」，畫面出現 QR 碼。', '用手機 LINE 掃描（主頁搜尋列旁的掃描圖示），照手機畫面確認登入。'],
-      m: PCW('access.line.me', qr() + '<small style="text-align:center">用手機 LINE 掃描</small>') },
-    { t: '回到申請單送出', d: ['登入後自動回到申請單，填到一半的內容還在；申請人鎖成你，可以送出。', '這台電腦記住 90 天，之後不用再掃。'],
-      m: PCW('…/digital-dept/', me('申請人', who) + '<small>不是你？登出</small>' + bt('送出申請')) },
-    { t: '別人的電腦要登出', d: ['用公用電腦或別人的電腦，送完按申請人旁的「不是你？登出」。'],
+  const pcLogin = (who, code) => [
+    { t: '選到自己', d: ['電腦打開' + link('index.html', '申請單') + '，選你的部門和名字。', '主管的名字會出現「輸入綁定碼」。'],
+      m: PCW('…/digital-dept/', fld('申請人', who) + '<small>用「' + who + '」送單要輸入綁定碼</small>' + CODE(code).replace('<small>綁定碼</small>', '') + bt('登入')) },
+    { t: '輸入綁定碼', d: ['輸入跟綁 LINE 同一組的六位數綁定碼，按「登入」。', '只要一次，這台電腦會一直記住，之後不用再輸入。'],
+      m: PCW('…/digital-dept/', me('申請人', who) + '<small class="mk-ok">這台電腦已記住你</small>' + bt('送出申請')) },
+    { t: '借用別人的電腦', d: ['用別人的電腦送完單，按申請人旁的「不是你？登出」，那台電腦就不會再用你的名字。'],
       m: PCW('…/digital-dept/', me('申請人', who) + bt('不是你？登出', 'g')) }
   ];
   const lineBind = (who, roleTxt, code) => [
-    { t: '拿綁定碼', d: ['跟數位發展部拿六位數綁定碼（當面給，不要轉給別人）。', '30 天內有效，自己的幾支手機都用同一組。'], m: P(CODE(code)) },
+    { t: '拿綁定碼', d: ['跟數位發展部拿六位數綁定碼（當面給，不要轉給別人）。', '這組就是你的 PIN，不會過期；自己的幾支手機、電腦都用同一組。'], m: P(CODE(code)) },
     { t: '加好友、綁定', d: ['掃 QR 碼加「BKE數位部小幫手」好友（ID：<b>@016owkco</b>）。', '點選單「綁定通知」→「是我，綁定」→ 輸入綁定碼 →「確認綁定」。'],
       m: P(me('綁定', who) + CODE(code) + bt('確認綁定'), MENU_S, 2) },
     { t: '綁定完成', d: ['顯示「已綁定」和「' + roleTxt.split('：')[0] + '」。', '選單換成主管版，多一格「待辦審核」。'],
@@ -617,7 +609,7 @@
         { t: '自己送單', d: ['跟同仁一樣點「填需求單」，申請人就是你，不能改。', '送出後直接給上一層主管審。'],
           m: P(me('申請人', ME.mgr.name + '・營業管理部') + bt('送出申請'), MENU_B, 0) }
       ]),
-      pc: pcLogin(ME.mgr.name).concat([
+      pc: pcLogin(ME.mgr.name, ME.mgr.code).concat([
         { t: '審核在手機', d: ['電腦目前不能審核，審核卡在手機 LINE 上按。'], m: P(mcd('', '待 部門主管 審核', '<div class="mk-two">' + bt('核准') + bt('退回', 'r') + '</div>')) }
       ])
     },
@@ -627,13 +619,13 @@
           m: P(mcd('', '待 數位發展部主管 審核', '<b>' + TITLE3 + '</b>' + bt('看詳細・審核', 'g') + '<div class="mk-two">' + bt('核准') + bt('退回', 'r') + '</div>')) },
         { t: '待辦審核', d: ['「待辦審核」只列輪到你審的單。'], m: P(mcd('', '待 數位發展部主管 審核', '<b>' + TITLE2 + '</b>' + bar(2)), MENU_B, 3) }
       ]),
-      pc: pcLogin(ME.boss.name).concat([
+      pc: pcLogin(ME.boss.name, ME.boss.code).concat([
         { t: '後台審核', d: ['打開' + link('admin.html', '後台') + '，用自己的 PIN 碼登入。', '在「需求統整」點單子，按「核准」或「退回」。還沒輪到你的單可以「代審核准」，會一次核准到底。'],
           m: PCW('…/admin.html', '<small>PIN 碼</small><div class="mk-in">••••</div>' + bt('登入') + '<div class="mk-two">' + bt('核准') + bt('退回', 'r') + '</div>') }
       ])
     }
   };
-  const DUAL = '<div><b>① 手機 LINE 綁定</b>輸入綁定碼。收通知、在 LINE 審核。</div><i>同一個<br>LINE 帳號</i><div><b>② 電腦掃碼登入</b>用手機 LINE 掃碼。電腦就能用你的名字送單。</div>';
+  const DUAL = '<div><b>① 手機 LINE 綁定</b>輸入綁定碼。收通知、在 LINE 審核。</div><i>同一組<br>綁定碼</i><div><b>② 電腦登入</b>輸入綁定碼。電腦就能用你的名字送單。</div>';
   let view = Q.get('v') === 'pc' ? 'pc' : 'line';
   function drawHow(){
     [...$('htTabs').children].forEach(b => b.setAttribute('aria-selected', String(b.dataset.v === view)));

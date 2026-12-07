@@ -704,7 +704,7 @@
     box.hidden = false;
   }
   function liffToken(){ try{ return window.liff && liff.isLoggedIn() ? (liff.getIDToken() || '') : ''; }catch(e){ return ''; } }
-  /* 電腦：在綁定頁用 LINE 掃碼登入後，這台電腦記著一把金鑰（dd-session），之後不用再掃；在 LINE 裡用 LINE 身分 */
+  /* 電腦：主管輸入綁定碼登入後（以前是綁定頁 LINE 掃碼），這台電腦記著一把金鑰（dd-session），之後不用再登入；在 LINE 裡用 LINE 身分 */
   const inLineApp = () => /\bLine\//i.test(navigator.userAgent);
   function pcSess(){ try{ const s = JSON.parse(localStorage.getItem('dd-session') || 'null'); return s && s.k && s.t > Date.now() ? s : null; }catch(e){ return null; } }
   function ident(body){ const tok = liffToken(), s = tok ? null : pcSess(); if(tok) body.idToken = tok; else if(s) body.session = s.k; return body; }
@@ -721,7 +721,7 @@
     if(s && api()) fetch(api(), { method:'POST', body: JSON.stringify({ action:'pcLogout', session: s.k }) }).catch(() => {});
     pcWho = ''; meLock = null; drawMe(); $(fieldByType('department').id).value = ''; syncOrg(''); save(); needLogin(); FX.initFormCraft && FX.initFormCraft();
   }
-  /* 主管的名字要確認是本人才能送（關卡遇到本人會跳過）：電腦用 LINE 掃碼登入，LINE 裡要先綁定。回傳 true＝還不能送 */
+  /* 主管的名字要確認是本人才能送（關卡遇到本人會跳過）：電腦輸入綁定碼登入，LINE 裡要先綁定。回傳 true＝還不能送 */
   const isBoss = n => !!n && depts().some(d => d.manager === n || Object.values(d.bosses || {}).includes(n));
   function needLogin(){
     const fp = fieldByType('applicant'); if(!fp || !depts().length) return false;
@@ -730,10 +730,34 @@
     if(!need){ if(box) box.remove(); return false; }
     if(!box){ box = document.createElement('div'); box.id = 'loginBox'; box.className = 'fld full me-box'; const host = $(fp.id).closest('.fld'); host.parentNode.insertBefore(box, host.nextSibling); }
     const lid = ((C.backend || {}).liffId || '').trim(), line = inLineApp();
-    box.innerHTML = '<span class="lbl">用「' + esc(who) + '」送單要確認是本人</span>' +
-      '<p class="hint" style="margin:4px 0 10px">' + (line ? '請先綁定 LINE（主管要輸入數位發展部給的綁定碼），綁好再回來送出。' : '用手機 LINE 掃碼登入，只要一次，這台電腦會記住。填到一半的內容會保留。') + '</p>' +
-      '<div class="choices"><button type="button" class="sm primary" id="loginGo">' + (line ? '綁定 LINE' : '用 LINE 掃碼登入') + '</button></div>';
-    $('loginGo').onclick = () => { save(); location.href = line && lid ? 'https://liff.line.me/' + lid + '/bind.html' : 'bind.html?back=1'; };
+    if(box.dataset.who === who && box.dataset.line === String(line)) return true;   // 已經畫好（不要蓋掉打到一半的綁定碼）
+    box.dataset.who = who; box.dataset.line = String(line);
+    if(line){                                          // LINE 裡：去綁定頁綁定（主管要輸入綁定碼）
+      box.innerHTML = '<span class="lbl">用「' + esc(who) + '」送單要確認是本人</span>' +
+        '<p class="hint" style="margin:4px 0 10px">請先綁定 LINE（主管要輸入數位發展部給的綁定碼），綁好再回來送出。</p>' +
+        '<div class="choices"><button type="button" class="sm primary" id="loginGo">綁定 LINE</button></div>';
+      $('loginGo').onclick = () => { save(); location.href = lid ? 'https://liff.line.me/' + lid + '/bind.html' : 'bind.html'; };
+      return true;
+    }
+    // 電腦：輸入數位發展部給的綁定碼，對了這台電腦一直記住（不會過期）
+    box.innerHTML = '<label class="lbl" for="pcCode">用「' + esc(who) + '」送單要輸入綁定碼</label>' +
+      '<p class="hint" style="margin:4px 0 10px">輸入數位發展部給你的六位數綁定碼，只要一次，這台電腦會記住。</p>' +
+      '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><input id="pcCode" type="text" inputmode="numeric" autocomplete="off" maxlength="6" placeholder="六位數字" style="max-width:160px;font-family:var(--mono);letter-spacing:.2em">' +
+      '<button type="button" class="sm primary" id="loginGo">登入</button></div><div class="err" id="pcErr" hidden></div>';
+    const go = async () => {
+      const c = $('pcCode').value.replace(/\D/g, ''), err = $('pcErr'), b = $('loginGo');
+      if(c.length !== 6){ err.hidden = false; err.textContent = '請輸入六位數字的綁定碼'; return; }
+      if(!api()){ err.hidden = false; err.textContent = '後端還沒設定'; return; }
+      err.hidden = true; b.disabled = true; b.textContent = '登入中…';
+      try{
+        const j = await (await fetch(api(), { method:'POST', body: JSON.stringify({ action:'pcCode', name: who, code: c, ua: navigator.userAgent }) })).json();
+        if(!j.ok || !j.session) throw new Error(j.error || '登入失敗');
+        try{ localStorage.setItem('dd-session', JSON.stringify({ k: j.session, t: Date.now() + 36500 * 864e5 })); }catch(e){}
+        forceLogin = ''; pcWho = j.name; lockMe(j.name); needLogin(); save(); toast('這台電腦已記住你');
+      }catch(e){ err.hidden = false; err.textContent = e.message || '連線失敗，請再試一次'; b.disabled = false; b.textContent = '登入'; }
+    };
+    $('loginGo').onclick = go;
+    $('pcCode').onkeydown = e => { if(e.key === 'Enter'){ e.preventDefault(); go(); } };
     return true;
   }
   /* 同仁：選過一次身分，這台電腦就記住（dd-me），下次自動帶入、可以改；主管的名字不記（要登入） */

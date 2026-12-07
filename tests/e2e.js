@@ -544,7 +544,8 @@ sec('12. 主管身分（綁定碼、電腦掃碼登入、送單要本人、紀�
     ok('重新產生會蓋掉舊的（只留一組）', rows.length === 1 && String(rows[0][1]) === c2);
     if (c1 !== c2) ok('舊的綁定碼失效', t.post({ action: 'bindLine', idToken: X.tok, name: '黃淑芬', code: c1 }).ok === false); else pass++;
     t.state.sheets['綁定碼'].rows.find(x => x[0] === '黃淑芬')[3] = '2020/01/01 00:00';
-    ok('過期的綁定碼不能用', t.post({ action: 'bindLine', idToken: C.tok, name: '黃淑芬', code: c2 }).ok === false && binds().indexOf('黃淑芬') < 0);
+    ok('綁定碼不會過期（到期時間欄寫多早都照樣能用）', t.post({ action: 'bindLine', idToken: C.tok, name: '黃淑芬', code: c2 }).ok === true && binds().indexOf('黃淑芬') >= 0);
+    ok('新產生的綁定碼到期時間欄寫「不會過期」', t.run('bindCodeFor("黃淑芬"), codeRows().length') > 0 && t.state.sheets['綁定碼'].rows.find(x => x[0] === '黃淑芬')[3] === '不會過期');
     const c3 = codeOf(t.post({ action: 'bindCode', pin: 'exec-pin-1', name: '黃淑芬' }).items, '黃淑芬').code;
     ok('試算表把到期時間轉成日期格式也認得', (t.state.sheets['綁定碼'].rows.find(x => x[0] === '黃淑芬')[3] = new Date(Date.now() + 864e5), t.post({ action: 'bindLine', idToken: C.tok, name: '黃淑芬', code: c3 }).role === 'approver')); }
   { const cd = codeOf(t.post({ action: 'bindCode', pin: 'exec-pin-1', name: '謝道昇' }).items, '謝道昇').code, wrong = cd === '123456' ? '654321' : '123456';
@@ -560,7 +561,7 @@ sec('12. 主管身分（綁定碼、電腦掃碼登入、送單要本人、紀�
 
   // 送單：主管的名字要本人
   r = sub({}, { dept: '營業管理部', name: '黃淑芬', manager: '黃淑芬' });
-  ok('電腦沒登入、申請人選黃淑芬：擋下（原本會免審直接已核准）', r.ok === false && r.needLogin === true && /掃碼登入/.test(r.error), JSON.stringify(r));
+  ok('電腦沒登入、申請人選黃淑芬：擋下（原本會免審直接已核准）', r.ok === false && r.needLogin === true && /綁定碼/.test(r.error), JSON.stringify(r));
   ok('電腦沒登入、申請人選部門主管：擋下（原本會跳過部門主管那關）', sub({}, { dept: '財務部', name: '劉怡伶', manager: '劉怡伶' }).needLogin === true);
   r = sub({ idToken: X.tok }, { dept: '影音設計部', name: '高苗琳', manager: '黃淑芬' });
   ok('LINE 沒綁定的人填主管名字：擋下、也不會被自動綁成主管', r.ok === false && r.needLogin === true && /綁定/.test(r.error) && binds().filter(n => n === '高苗琳').length === 1, JSON.stringify(r));
@@ -587,8 +588,34 @@ sec('12. 主管身分（綁定碼、電腦掃碼登入、送單要本人、紀�
   ok('登入成高苗琳的電腦不能用黃淑芬的名字送', sub({ session: key }, { dept: '營業管理部', name: '黃淑芬', manager: '黃淑芬' }).needLogin === true);
   ok('金鑰不能拿來綁定、解除綁定（要當場用 LINE 登入）', t.post({ action: 'bindLine', session: key, name: '邱昱華' }).ok === false && t.post({ action: 'unbindLine', session: key }).ok === false && binds().indexOf('高苗琳') >= 0);
 
+  // 電腦輸入綁定碼登入（2026-12-07 起申請單用這個，不用 LINE 掃碼）
+  { const cq = codeOf(t.post({ action: 'bindCode', pin: 'exec-pin-1', name: '劉怡伶' }).items, '劉怡伶').code, bad = cq === '123456' ? '654321' : '123456';
+    const pinRows = () => t.state.sheets['電腦登入'].rows.filter(x => x[1] === 'pin:劉怡伶');
+    r = t.post({ action: 'pcCode', name: '劉怡伶', code: bad });
+    ok('電腦輸入錯的綁定碼：登不進去、不發金鑰', r.ok === false && !r.session && !pinRows().length, JSON.stringify(r));
+    Object.keys(t.state.cache).forEach(k => { if (/^cfail:/.test(k)) delete t.state.cache[k]; });
+    ok('同仁的名字不用（也不能）用綁定碼登入', t.post({ action: 'pcCode', name: '邱昱華', code: cq }).ok === false);
+    ok('拿劉怡伶的碼登不了黃淑芬', t.post({ action: 'pcCode', name: '黃淑芬', code: cq }).ok === false);
+    Object.keys(t.state.cache).forEach(k => { if (/^cfail:/.test(k)) delete t.state.cache[k]; });
+    r = t.post({ action: 'pcCode', name: '劉怡伶', code: cq, ua: 'Mozilla/5.0 (Windows NT 10.0) Chrome/140.0' });
+    const pk = r.session, row = pinRows()[0] || [];
+    ok('電腦輸入對的綁定碼：拿到金鑰，試算表記 pin:姓名、只存雜湊、不會過期', r.ok && r.name === '劉怡伶' && pk.length >= 40 && row.join('|').indexOf(pk) < 0 && /^2\d{3}\//.test(row[4]) && +String(row[4]).slice(0, 4) > 2100, JSON.stringify(row));
+    r = t.post({ action: 'whoami', session: pk });
+    ok('之後只帶金鑰就知道是誰', r.ok && r.name === '劉怡伶' && r.role === 'reviewer');
+    r = sub({ session: pk }, { dept: '財務部', name: '劉怡伶', manager: '劉怡伶' });
+    ok('綁定碼登入的電腦：劉怡伶送自己的單，跳過自己那關，紀錄記「電腦（綁定碼登入）」', r.ok && JSON.stringify(t.rec(r.id).chain) === '["黃淑芬"]' && t.rec(r.id).log[0].via === 'pcode', JSON.stringify(r));
+    ok('登入成劉怡伶的電腦不能用黃淑芬的名字送', sub({ session: pk }, { dept: '營業管理部', name: '黃淑芬', manager: '黃淑芬' }).needLogin === true);
+    ok('綁定碼登入的金鑰不能綁定、解除綁定', t.post({ action: 'bindLine', session: pk, name: '邱昱華' }).ok === false && t.post({ action: 'unbindLine', session: pk }).ok === false);
+    const cq2 = codeOf(t.post({ action: 'bindCode', pin: 'exec-pin-1', name: '劉怡伶' }).items, '劉怡伶').code;
+    ok('重新產生綁定碼：已登入的電腦不受影響', t.post({ action: 'whoami', session: pk }).name === '劉怡伶');
+    if (cq2 !== cq) ok('重新產生後舊的碼登不進新電腦', t.post({ action: 'pcCode', name: '劉怡伶', code: cq }).ok === false); else pass++;
+    Object.keys(t.state.cache).forEach(k => { if (/^cfail:/.test(k)) delete t.state.cache[k]; });
+    { const me = t.post({ action: 'bindCodes', pin: 'exec-pin-1' }).items.find(x => x.name === '劉怡伶') || {}, pc = (me.pcs || [])[0] || {};
+      ok('後台面板：列出綁定碼登入的電腦、不寫到期、不露出金鑰', pc.pin === true && pc.until === '' && pc.ua === 'Chrome・Windows' && JSON.stringify(me).indexOf(pk) < 0, JSON.stringify(me.pcs)); }
+    ok('不是你？登出：金鑰失效', t.post({ action: 'pcLogout', session: pk }).removed === 1 && t.post({ action: 'whoami', session: pk }).ok === false); }
+
   // 電腦上審核、紀錄來源
-  const tk = sub({ idToken: A.tok }, { dept: '影音設計部', name: '邱昱華', manager: '高苗琳' });
+  const tk =sub({ idToken: A.tok }, { dept: '影音設計部', name: '邱昱華', manager: '高苗琳' });
   r = t.post({ action: 'track', session: key, id: tk.id });
   ok('登入過的電腦開查進度：看得到完整內容、輪到她審', r.ok && r.item.canReview === true && Array.isArray(r.item.fields));
   ok('沒帶單號：自動帶她要處理的單', (t.post({ action: 'track', session: key }).item || {}).id === tk.id);
@@ -618,7 +645,7 @@ sec('12. 主管身分（綁定碼、電腦掃碼登入、送單要本人、紀�
     t.post({ action: 'unbindLine', idToken: B.tok });
     ok('解除綁定：那支 LINE 登入過的電腦全部登出，別人的不受影響', t.post({ action: 'whoami', session: k4 }).ok === false && !t.state.sheets['電腦登入'].rows.some(x => x[1] === B.uid) && t.post({ action: 'whoami', session: k3 }).name === '劉怡伶');
     r = t.post({ action: 'bindLine', idToken: B.tok, name: '高苗琳' });
-    ok('解除後要重綁：又要新的綁定碼', r.ok === false && r.needCode === true);
+    ok('解除後要重綁：又要輸入綁定碼', r.ok === false && r.needCode === true);
     t.state.sheets['LINE綁定'].rows = t.state.sheets['LINE綁定'].rows.filter(x => x[1] !== M.uid);
     ok('數位發展部在試算表刪掉綁定列：那台電腦的金鑰跟著失效', t.post({ action: 'whoami', session: k3 }).ok === false); }
   { t.run("bindTab().appendRow(['曾品荃', 'U" + '9'.repeat(32) + "', '', ''])");

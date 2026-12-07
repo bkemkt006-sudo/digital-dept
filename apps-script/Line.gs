@@ -6,7 +6,7 @@
  * 同仁：按圖文選單「綁定通知」綁定自己（後台用：傳「綁定 姓名或外號」也可以，聊天室不教）（每人綁幾支 LINE 不設上限，記在試算表「LINE綁定」分頁，刪列＝解除）；
  *       自己的申請每個狀態都通知，部門主管收部屬申請的核准、退回、結案。「查進度」看自己（和部屬）的申請。
  * 主管／數位發展部：不用 PIN，LINE 綁定的名字在 Code.gs 的 USERS 名單上，就能在 LINE 核准、退回、排程、改進度（電腦上的網頁管理頁仍用 PIN）。
- * 主管、數位發展部（guarded）綁 LINE 要輸入綁定碼（數位發展部在後台產生，一人一組、到期前可以重複用，一個人的幾支 LINE 都用同一組）；電腦用 LINE 掃碼登入後記住那台電腦（「電腦登入」分頁）。
+ * 主管、數位發展部（guarded）綁 LINE 要輸入綁定碼（數位發展部在後台產生，一人一組、不會過期，一個人的幾支 LINE 都用同一組）；電腦輸入同一組綁定碼（或 LINE 掃碼）登入後記住那台電腦（「電腦登入」分頁）。
  */
 const LINE_API = 'https://api.line.me/v2/bot/';
 const ACTIVE = ['已核准', '排程中', '進行中', '待驗收'];
@@ -298,7 +298,7 @@ function guideMsg() {
     footer: foot ? { type: 'box', layout: 'vertical', paddingAll: '10px', contents: foot } : undefined });
   const msgBtn = t => softBtn({ type: 'message', label: t, text: t });
   const list = [
-    step('1', '綁定通知', ['第一次用先點圖文選單「綁定通知」。', '系統會從你的 LINE 認出你是誰，按「是我，綁定」就好；之後申請的審核和進度都會在 LINE 通知你。', '主管要再輸入數位發展部給的綁定碼；電腦送單要用 LINE 掃碼登入。'],
+    step('1', '綁定通知', ['第一次用先點圖文選單「綁定通知」。', '系統會從你的 LINE 認出你是誰，按「是我，綁定」就好；之後申請的審核和進度都會在 LINE 通知你。', '主管要再輸入數位發展部給的綁定碼；用電腦送單也是輸入這組綁定碼。'],
       [softBtn({ type: 'uri', label: '綁定通知', uri: 'https://liff.line.me/' + LIFF_ID + '/bind.html' }, '#16A34A', '#FFFFFF')]),
     step('2', '填需求單', ['點圖文選單「填需求單」。', '從 LINE 打開，申請人會自動帶好，填完內容按「送出申請」。'],
       [softBtn({ type: 'uri', label: '填需求單', uri: 'https://liff.line.me/' + LIFF_ID }, '#16A34A', '#FFFFFF')]),
@@ -533,7 +533,10 @@ function bindRows() {
   const sh = bindTab(), n = sh.getLastRow() - 1;
   return n > 0 ? sh.getRange(2, 1, n, 2).getValues().map((r, i) => ({ name: String(r[0]).trim(), uid: String(r[1]).trim(), row: i + 2 })).filter(b => b.name && b.uid) : [];
 }
-function nameOf(uid) { const b = bindRows().find(x => x.uid === uid); return b ? b.name : ''; }
+function nameOf(uid) {
+  if (/^pin:/.test(String(uid || ''))) return String(uid).slice(4);   // 電腦用綁定碼登入的金鑰：直接是那個人（不是 LINE）
+  const b = bindRows().find(x => x.uid === uid); return b ? b.name : '';
+}
 /* 組織圖姓名（從網站的 form.json 讀，快取 10 分鐘） */
 function orgData() {
   const cache = CacheService.getScriptCache(), hit = cache.get('orgd');
@@ -682,22 +685,22 @@ function cellTime(v) {
 }
 
 /* ---------- 主管綁定碼：試算表「綁定碼」（姓名｜綁定碼｜產生時間｜到期時間） ----------
-   一人一組六位數，數位發展部在後台產生、當面交給本人；綁上就刪掉，CODE_DAYS 天沒用過期，重新產生會蓋掉舊的。
-   輸錯 5 次鎖那個名字 10 分鐘（只鎖那個名字） */
-const CODE_SHEET = '綁定碼', CODE_DAYS = 30;
+   一人一組六位數，數位發展部在後台產生、當面交給本人；等於主管的 PIN：綁 LINE、電腦登入都用它。
+   不會過期（2026-12-07 起；到期時間欄不再看），重新產生會蓋掉舊的。輸錯 5 次鎖那個名字 10 分鐘（只鎖那個名字） */
+const CODE_SHEET = '綁定碼';
 function codeTab() { return tab(CODE_SHEET, ['姓名', '綁定碼', '產生時間', '到期時間']); }
 function codeRows() {
   const sh = codeTab(), n = sh.getLastRow() - 1;
   return n > 0 ? sh.getRange(2, 1, n, 4).getValues().map((r, i) => ({ name: String(r[0]).trim(), code: String(r[1]).trim(), until: cellTime(r[3]), row: i + 2 })).filter(r => r.name && r.code) : [];
 }
-/* 驗綁定碼：對了回傳那一列（綁上後由 bindPerson 刪掉），不對就丟錯誤 */
+/* 驗綁定碼：對了回傳那一列，不對就丟錯誤 */
 function checkCode(name, code) {
   const c = half(code).replace(/\s+/g, '');
   if (!c) { const e = new Error('「' + name + '」要輸入綁定碼，請跟數位發展部拿'); e.needCode = true; throw e; }
   const cache = CacheService.getScriptCache(), k = 'cfail:' + name, fails = +(cache.get(k) || 0);
   if (fails >= 5) throw new Error('綁定碼錯太多次，請 10 分鐘後再試');
-  const hit = codeRows().find(r => r.name === name && r.code === c && r.until > Date.now());
-  if (!hit) { cache.put(k, String(fails + 1), 600); const e = new Error('綁定碼不正確或已過期，請跟數位發展部確認'); e.needCode = true; throw e; }
+  const hit = codeRows().find(r => r.name === name && r.code === c);
+  if (!hit) { cache.put(k, String(fails + 1), 600); const e = new Error('綁定碼不正確，請跟數位發展部確認'); e.needCode = true; throw e; }
   cache.remove(k);
   return hit.row;
 }
@@ -709,14 +712,14 @@ function bindCodeFor(name) {
   const lock = LockService.getScriptLock(); lock.waitLock(20000);
   try {
     const sh = codeTab(), now = Date.now();
-    codeRows().filter(r => r.name === name || r.until <= now).reverse().forEach(r => sh.deleteRow(r.row));   // 蓋掉舊的，順便清過期的
+    codeRows().filter(r => r.name === name).reverse().forEach(r => sh.deleteRow(r.row));   // 蓋掉舊的
     const code = String(100000 + parseInt(Utilities.getUuid().replace(/-/g, '').slice(0, 8), 16) % 900000);   // 六位數、不以 0 開頭（試算表不會吃掉開頭的 0）
-    sh.appendRow([name, code, fmtTime(now), fmtTime(now + CODE_DAYS * 864e5)]);
+    sh.appendRow([name, code, fmtTime(now), '不會過期']);
     return code;
   } finally { lock.releaseLock(); }
 }
 /* 在編輯器執行：把下面的名字改成要產生的人 */
-function bindCodeLog() { const name = '黃淑芬'; console.log(name + ' 的綁定碼：' + bindCodeFor(name) + '（' + CODE_DAYS + ' 天內有效，可以重複用）'); }
+function bindCodeLog() { const name = '黃淑芬'; console.log(name + ' 的綁定碼：' + bindCodeFor(name) + '（不會過期，綁 LINE、電腦登入都用這組）'); }
 /* 瀏覽器字串縮成「Chrome・Windows」這種給人看的 */
 function uaShort(ua) {
   ua = String(ua || '');
@@ -732,16 +735,18 @@ function bindCodeList() {
   const codes = codeRows(), now = Date.now(), when = v => { const t = cellTime(v); return t ? fmtTime(t) : ''; };
   const grid = (sh, w) => { const k = sh.getLastRow() - 1; return k > 0 ? sh.getRange(2, 1, k, w).getValues() : []; };
   const binds = grid(bindTab(), 4).filter(r => String(r[0]).trim() && String(r[1]).trim()), sess = grid(sessTab(), 6).filter(r => String(r[1]).trim() && cellTime(r[4]) > now);
-  return names.map(n => { const c = codes.find(r => r.name === n && r.until > now), mine = binds.filter(r => String(r[0]).trim() === n);
-    return { name: n, bound: mine.length, code: c ? c.code : '', until: c ? fmtTime(c.until) : '',
+  return names.map(n => { const c = codes.find(r => r.name === n), mine = binds.filter(r => String(r[0]).trim() === n);
+    return { name: n, bound: mine.length, code: c ? c.code : '',
       lines: mine.map(r => ({ display: String(r[2] || '').slice(0, 40), at: when(r[3]) })),
-      pcs: sess.filter(r => String(r[0]).trim() === n).map(r => ({ ua: uaShort(r[5]), at: when(r[3]), until: when(r[4]) })) }; });
+      pcs: sess.filter(r => String(r[0]).trim() === n).map(r => ({ ua: uaShort(r[5]), at: when(r[3]), pin: /^pin:/.test(String(r[1])),
+        until: cellTime(r[4]) - now > 3650 * 864e5 ? '' : when(r[4]) })) }; });   // 綁定碼登入的不會過期，不寫到哪天
 }
 
 /* ---------- 電腦掃碼登入：試算表「電腦登入」（姓名｜LINE ID｜金鑰｜登入時間｜到期時間｜瀏覽器），刪列＝那台電腦登出 ----------
    電腦用 LINE 登入（手機掃 QR 碼）後，後端發一把金鑰給那台電腦的瀏覽器記著（SESS_DAYS 天），之後不用再掃。
-   金鑰只認「哪一支 LINE」，是誰照樣看綁定（解除綁定就失效）。試算表只存金鑰的雜湊，看得到試算表也冒用不了 */
-const SESS_SHEET = '電腦登入', SESS_DAYS = 90, SESS_MAX = 5;
+   金鑰只認「哪一支 LINE」，是誰照樣看綁定（解除綁定就失效）。試算表只存金鑰的雜湊，看得到試算表也冒用不了
+   主管也可以在電腦直接輸入綁定碼登入（pcCode，2026-12-07 起申請單只用這個）：LINE ID 欄寫「pin:姓名」，不會過期，重新產生綁定碼也不影響 */
+const SESS_SHEET = '電腦登入', SESS_DAYS = 90, SESS_MAX = 5, SESS_FOREVER = 36500;
 function sessTab() { return tab(SESS_SHEET, ['姓名', 'LINE ID', '金鑰', '登入時間', '到期時間', '瀏覽器']); }
 function sessRows() {
   const sh = sessTab(), n = sh.getLastRow() - 1;
@@ -755,14 +760,14 @@ function sessionUid(session) {
   const h = sessHash(s), r = sessRows().find(x => x.hash === h);
   return r && r.until > Date.now() && nameOf(r.uid) ? r.uid : '';
 }
-function sessionNew(uid, name, ua) {
+function sessionNew(uid, name, ua, days) {
   const lock = LockService.getScriptLock(); lock.waitLock(20000);
   try {
     const sh = sessTab(), now = Date.now(), all = sessRows(), mine = all.filter(x => x.uid === uid && x.until > now);
     const drop = all.filter(x => x.until <= now).concat(mine.slice(0, Math.max(0, mine.length - SESS_MAX + 1)));   // 清過期的；同一支 LINE 最多 SESS_MAX 台，超過踢最舊的
     drop.map(x => x.row).sort((a, b) => b - a).forEach(r => sh.deleteRow(r));
     const key = Utilities.getUuid() + Utilities.getUuid();
-    sh.appendRow([name, uid, sessHash(key), fmtTime(now), fmtTime(now + SESS_DAYS * 864e5), String(ua || '').replace(/^[=+\-@\s]+/, '').slice(0, 150)]);
+    sh.appendRow([name, uid, sessHash(key), fmtTime(now), fmtTime(now + (days || SESS_DAYS) * 864e5), String(ua || '').replace(/^[=+\-@\s]+/, '').slice(0, 150)]);
     return key;
   } finally { lock.releaseLock(); }
 }
@@ -776,10 +781,16 @@ function sessionEnd(session) {
 /* 綁定頁（bind.html，在 LINE 裡打開）：用 LINE 身分查目前綁定、綁定（只能選組織圖上的人）、解除 */
 function webBind(req) {
   if (req.action === 'pcLogout') return { ok: true, removed: sessionEnd(req.session) };   // 這台電腦登出（刪掉金鑰）
+  if (req.action === 'pcCode') {                       // 電腦輸入綁定碼登入（主管）：對了發一把不會過期的金鑰
+    const name = String(req.name || '').trim();
+    if (!guarded(name)) throw new Error('「' + name + '」不用登入，直接選名字送單就可以');
+    checkCode(name, req.code);
+    return { ok: true, name: name, role: roleOf(name), session: sessionNew('pin:' + name, name, req.ua, SESS_FOREVER) };
+  }
   let id = req.action === 'whoami' ? lineIdentity(req.idToken) : { uid: lineIdTokenUser(req.idToken), display: null }, via = 'liff';
-  if (!id.uid && req.session && (req.action === 'whoami' || req.action === 'lineAct')) { id = { uid: sessionUid(req.session), display: null }; via = 'pc'; }   // 電腦掃碼登入過：只能看是誰、審核；綁定、解除要當場用 LINE 登入
+  if (!id.uid && req.session && (req.action === 'whoami' || req.action === 'lineAct')) { id = { uid: sessionUid(req.session), display: null }; via = /^pin:/.test(id.uid) ? 'pcode' : 'pc'; }   // 電腦登入過：只能看是誰、審核；綁定、解除要當場用 LINE 登入
   const uid = id.uid;
-  if (!uid) throw new Error(req.session && !req.idToken ? '這台電腦的登入過期了，請重新用 LINE 掃碼登入' : '沒有取得 LINE 身分，請從 LINE 圖文選單的「綁定通知」打開');
+  if (!uid) throw new Error(req.session && !req.idToken ? '這台電腦的登入失效了，請重新登入' : '沒有取得 LINE 身分，請從 LINE 圖文選單的「綁定通知」打開');
   if (req.action === 'pcLogin') {                      // 電腦剛用 LINE 登入（掃碼）：已綁定的人發一把金鑰，這台電腦之後不用再掃
     const name = nameOf(uid);
     if (!name) throw new Error('這個 LINE 還沒綁定，請先綁定');
