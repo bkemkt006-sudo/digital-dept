@@ -670,7 +670,7 @@ sec('13. 免面談');
   ok('這一段的 LINE 訊息結構正確', !bad.length, bad.slice(0, 3).join('；'));
 }
 
-/* 14. LINE 直接結案：數位發展部在已核准／排程中／進行中都能結案，先回確認卡，按「確定結案」才結 */
+/* 14. LINE 直接結案：數位發展部在已核准／排程中／進行中一按就結案（不用確認）；卡片帶著當時的狀態，狀態變了就當舊卡片 */
 sec('14. LINE 直接結案');
 {
   const t = createEnv(repo);
@@ -679,43 +679,48 @@ sec('14. LINE 直接結案');
   const mk = title => { const s = t.post({ action: 'submit', prefix: 'DD', idToken: A.tok, data: form({ dept: '影音設計部', name: '邱昱華', manager: '高苗琳', type: '其他', pri: '一般', title: title }) });
     for (let i = 0; i < 3 && t.rec(s.id).status === '待主管審核'; i++) t.post({ action: 'update', pin: 'boss-pin-1', id: s.id, op: 'approve', payload: {} });
     return s.id; };
-  const acts = id => t.run('actionsFor(' + JSON.stringify(t.rec(id)) + ', { who: "謝道昇", me: USERS.find(u => u.role === "executor") })').map(a => a.label).join('、');
+  const btns = id => t.run('actionsFor(' + JSON.stringify(t.rec(id)) + ', { who: "謝道昇", me: USERS.find(u => u.role === "executor") })');
+  const acts = id => btns(id).map(a => a.label).join('、'), closeData = id => (btns(id).find(a => a.label === '直接結案') || {}).data || '';
   const reply = () => JSON.stringify(lastReply(t));
   const id = mk('當場做完的小事');
-  ok('已核准的卡：排程、直接結案', t.rec(id).status === '已核准' && acts(id) === '排程、直接結案', acts(id));
-  t.pb(A.uid, 'a=close&id=' + id); t.pb(A.uid, 'a=closeok&id=' + id + '&from=已核准');
+  ok('已核准的卡：排程、直接結案（按鈕帶著當時的狀態）', t.rec(id).status === '已核准' && acts(id) === '排程、直接結案' && closeData(id) === 'a=close&id=' + id + '&from=已核准', closeData(id));
+  t.pb(A.uid, closeData(id));
   ok('申請人不能結案', t.rec(id).status === '已核准');
-  t.pb(C.uid, 'a=close&id=' + id); t.pb(C.uid, 'a=closeok&id=' + id + '&from=已核准');
+  t.pb(C.uid, closeData(id));
   ok('主管不能結案', t.rec(id).status === '已核准' && /只有數位發展部可以結案/.test(reply()), reply().slice(0, 200));
   let n0 = t.state.pushes.length;
-  t.pb(D.uid, 'a=close&id=' + id);
-  ok('按「直接結案」先回確認卡：還沒結、沒有推播', t.rec(id).status === '已核准' && t.state.pushes.length === n0 && /直接結案？/.test(reply()) && /a=closeok&id=/.test(reply()) && /from=已核准/.test(reply()));
-  t.pb(D.uid, 'a=closeok&id=' + id + '&from=排程中');
-  ok('確認卡上的狀態對不上（舊卡片）：不結案', t.rec(id).status === '已核准' && /卡片是舊的/.test(reply()));
-  t.pb(D.uid, 'a=closeok&id=' + id + '&from=已核准');
+  t.pb(D.uid, 'a=close&id=' + id + '&from=排程中');
+  ok('卡片上的狀態對不上（舊卡片）：不結案、不推播', t.rec(id).status === '已核准' && t.state.pushes.length === n0 && /卡片是舊的/.test(reply()));
+  t.pb(D.uid, closeData(id));
   { const p = t.state.pushes.slice(n0), last = t.rec(id).log.slice(-1)[0];
-    ok('按「確定結案」→ 已結案，紀錄來源是 LINE', t.rec(id).status === '已結案' && /已結案/.test(last.action) && last.via === 'line', JSON.stringify(last));
+    ok('按「直接結案」一按就結：已結案，紀錄來源是 LINE，沒有確認卡', t.rec(id).status === '已結案' && /已結案/.test(last.action) && last.via === 'line' && !/closeok/.test(reply()), JSON.stringify(last));
     ok('結案通知申請人和部門主管各一則', p.length === 2 && p.some(x => x.to === A.uid) && p.some(x => x.to === B.uid) && p.every(x => /已結案/.test(alt(x.messages[0]))), p.map(x => x.to).join(',')); }
   n0 = t.state.pushes.length;
-  t.pb(D.uid, 'a=close&id=' + id); t.pb(D.uid, 'a=closeok&id=' + id + '&from=已核准');
+  t.pb(D.uid, 'a=close&id=' + id + '&from=已核准');
   ok('已結案再按：回「卡片是舊的」、不再推', t.state.pushes.length === n0 && /卡片是舊的/.test(reply()));
-  // 排程中 → 進行中：確認卡過期；進行中可以直接結案；待驗收用原本的「結案」
+  // 排程中拿到的卡，之後改成進行中就不能用；進行中可以直接結案；待驗收用原本的「結案」
   const id2 = mk('做到一半取消的單'), d0 = t.post({ action: 'schedule' }).earliest;
   t.post({ action: 'update', pin: 'exec-pin-1', id: id2, op: 'plan', payload: { owner: '謝道昇', start: d0, end: t.run('addDays("' + d0 + '", 3)') } });
-  t.pb(D.uid, 'a=close&id=' + id2);
-  ok('排程中按「直接結案」：確認卡帶著排程中', t.rec(id2).status === '排程中' && /from=排程中/.test(reply()));
+  const old = closeData(id2);
+  ok('排程中的卡有直接結案，帶著排程中', /直接結案$/.test(acts(id2)) && /from=排程中/.test(old), old);
   t.pb(D.uid, 'a=status&s=進行中&id=' + id2);
-  t.pb(D.uid, 'a=closeok&id=' + id2 + '&from=排程中');
-  ok('之後改成進行中，舊確認卡不能結案', t.rec(id2).status === '進行中' && /卡片是舊的/.test(reply()));
-  ok('進行中的卡有直接結案', /直接結案$/.test(acts(id2)), acts(id2));
+  t.pb(D.uid, old);
+  ok('之後改成進行中，排程中的舊卡不能結案', t.rec(id2).status === '進行中' && /卡片是舊的/.test(reply()));
+  const mid = closeData(id2);
+  ok('進行中的卡有直接結案，帶著進行中', /直接結案$/.test(acts(id2)) && /from=進行中/.test(mid), acts(id2));
   t.pb(D.uid, 'a=status&s=待驗收&id=' + id2);
   ok('待驗收的卡是原本的「結案」，沒有直接結案', /、結案$/.test(acts(id2)) && !/直接結案/.test(acts(id2)), acts(id2));
-  t.pb(D.uid, 'a=close&id=' + id2);
+  t.pb(D.uid, mid);
   ok('待驗收按舊卡的「直接結案」：回「卡片是舊的」', t.rec(id2).status === '待驗收' && /卡片是舊的/.test(reply()));
   const id3 = mk('進行中結案'); t.post({ action: 'update', pin: 'exec-pin-1', id: id3, op: 'status', payload: { status: '進行中' } });
-  t.pb(D.uid, 'a=close&id=' + id3); t.pb(D.uid, 'a=closeok&id=' + id3 + '&from=進行中');
+  t.pb(D.uid, closeData(id3));
   ok('進行中直接結案', t.rec(id3).status === '已結案');
-  const bad = lintAll(t, 'close').concat(lint(t.run('closeCard(' + JSON.stringify(t.rec(id2)) + ')'), 'closeCard'));
+  const id4 = mk('第 34 版的舊按鈕');
+  t.pb(D.uid, 'a=closeok&id=' + id4 + '&from=排程中');
+  ok('第 34 版確認卡的「確定結案」：狀態對不上不結', t.rec(id4).status === '已核准');
+  t.pb(D.uid, 'a=close&id=' + id4);
+  ok('第 34 版卡片上的「直接結案」（沒帶狀態）：一樣一按就結', t.rec(id4).status === '已結案');
+  const bad = lintAll(t, 'close');
   ok('這一段的 LINE 訊息結構正確', !bad.length, bad.slice(0, 3).join('；'));
 }
 
