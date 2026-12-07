@@ -192,6 +192,65 @@
   .ph { height: 474px; }
   .cap p { font-size: 15.5px; min-height: 4.8em; }
 }
+/* ==========================================================================
+   圖文步驟：跟上面的身分切換連動；分「手機 LINE」「電腦網頁」，每步配一張小示意圖
+   ========================================================================== */
+.ht { margin: 28px auto 0; }
+.ht-tabs { display: flex; justify-content: center; gap: 8px; margin-bottom: 18px; }
+.ht-tabs button { font-size: 14px; font-weight: 700; padding: 8px 20px; border-radius: 999px; }
+.ht-tabs button[aria-selected="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
+.ht-dual { display: grid; grid-template-columns: 1fr auto 1fr; gap: 10px; align-items: center; max-width: 720px; margin: 0 auto 20px; }
+.ht-dual div { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; font-size: 13.5px; line-height: 1.6; }
+.ht-dual b { display: block; font-size: 15px; color: var(--accent); margin-bottom: 2px; }
+.ht-dual i { font-style: normal; font-size: 12px; color: var(--muted); text-align: center; line-height: 1.4; }
+.ht-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; counter-reset: st; }
+.ht-list li { counter-increment: st; display: grid; grid-template-columns: 1fr 132px; gap: 12px; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 14px; box-shadow: var(--shadow); }
+.ht-list h3 { margin: 0 0 6px; font-size: 16px; display: flex; align-items: center; gap: 8px; }
+.ht-list h3::before { content: counter(st); flex: none; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: var(--accent-fg); font: 600 13px var(--mono); }
+.ht-list p { margin: 0; font-size: 14px; line-height: 1.7; color: var(--fg-soft); }
+.ht-list p + p { margin-top: 6px; }
+.ht-list p.tip { font-size: 12.5px; color: var(--muted); }
+.ht-list a { color: var(--accent); word-break: break-all; }
+/* 小示意圖：手機（LINE）、瀏覽器（電腦） */
+.mk { align-self: start; border-radius: 14px; border: 5px solid #1E2424; background: #F4F1EA; overflow: hidden; font-size: 10px; color: #241D1A; }
+.mk.pc { border-width: 0; border-radius: 8px; box-shadow: 0 0 0 1px var(--line-strong); background: #FCFBF8; }
+.mk-top { height: 20px; display: flex; align-items: center; gap: 4px; padding: 0 6px; background: #fff; border-bottom: 1px solid #E6E6E6; font-weight: 700; font-size: 9px; white-space: nowrap; overflow: hidden; }
+.mk-top i { width: 12px; height: 12px; flex: none; border-radius: 50%; background: url(design/line-icons/sender-schedule.png) center/cover; }
+.mk.pc .mk-top { background: #ECE8DF; font-weight: 400; color: #746860; }
+.mk.pc .mk-top i { width: 6px; height: 6px; background: #C6BEB0; }
+.mk.pc .mk-top span { margin-left: 4px; flex: 1; background: #fff; border-radius: 4px; padding: 1px 5px; overflow: hidden; text-overflow: ellipsis; }
+.mk-b { padding: 8px; display: grid; gap: 5px; }
+.mk-b small { color: #746860; font-size: 9px; }
+.mk-b b { font-size: 12px; }
+.mk-me { background: #fff; border-radius: 5px; padding: 5px 6px; }
+.mk-in { background: #fff; border: 1px solid #DFD9CE; border-radius: 4px; padding: 4px 5px; min-height: 12px; }
+.mk-in.code { font: 600 13px var(--mono); letter-spacing: .25em; text-align: center; }
+.mk-bt { text-align: center; padding: 5px 0; border-radius: 5px; background: #1A7A65; color: #fff; font-weight: 700; }
+.mk-bt.g { background: #EFECE5; color: #241D1A; font-weight: 500; }
+.mk-bt.r { background: #F9EAE7; color: #8E2E24; }
+.mk-two { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+.mk-ok { color: #1A7A65; font-weight: 700; }
+.mk-cd { background: #FBF9F4; border-radius: 7px; overflow: hidden; }
+.mk-cd > div:first-child { padding: 4px 6px; font-weight: 700; background: #F6EFE2; color: #7A5318; border-top: 2px solid #B08040; }
+.mk-cd.ok > div:first-child { background: #E4F0EE; color: #14504A; border-top-color: #1A7A65; }
+.mk-cd.warn > div:first-child { background: #F9EAE7; color: #8E2E24; border-top-color: #B84233; }
+.mk-cd > div + div { padding: 5px 6px; display: grid; gap: 4px; }
+.mk-bar { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; }
+.mk-bar i { height: 3px; border-radius: 2px; background: #DDD7CB; }
+.mk-bar i.on { background: #1A7A65; }
+.mk-qr { width: 100%; aspect-ratio: 1; display: block; border-radius: 4px; background: #fff; }
+.mk-qr.gen { display: grid; grid-template-columns: repeat(21, 1fr); padding: 6px; box-sizing: border-box; gap: 0; }
+.mk-qr.gen i { background: #1E2424; } .mk-qr.gen i.o { background: transparent; }
+.mk-menu { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px; background: #fff; padding: 3px; }
+.mk-menu span { text-align: center; padding: 6px 0; border-radius: 3px; background: #E4F0EE; font-size: 8.5px; }
+.mk-menu span.hit { background: #1A7A65; color: #fff; font-weight: 700; box-shadow: 0 0 0 2px rgba(26, 122, 101, .3); }
+@media (max-width: 640px) {
+  .ht-dual { grid-template-columns: 1fr; }
+  .ht-dual i { display: none; }
+  .ht-list { grid-template-columns: 1fr; }
+  .ht-list li { grid-template-columns: 1fr 120px; padding: 12px; }
+  .mk-menu span { font-size: 7.5px; white-space: nowrap; letter-spacing: -.03em; }
+}
 @media (prefers-reduced-motion: reduce) { .slot, .ph { transition: none; } .msg, .fm-done, .ph.glitch, .ph.scan::after, .rail li.cur i::after { animation: none; } .rail li::before { animation: none; } }
 </style>
 </head>
@@ -207,6 +266,11 @@
     <div class="cap"><p id="cap" aria-live="polite"></p>
       <div class="ctl"><button type="button" id="prev">上一步</button><button type="button" class="primary" id="play">暫停</button><button type="button" id="next">下一步</button></div></div>
   </section>
+  <section class="ht" id="ht" data-reveal>
+    <div class="ht-tabs" id="htTabs" role="tablist"><button type="button" role="tab" data-v="line">手機 LINE</button><button type="button" role="tab" data-v="pc">電腦網頁</button></div>
+    <div class="ht-dual" id="htDual" hidden></div>
+    <ol class="ht-list" id="htList"></ol>
+  </section>
 </main>
 <script>
 (function(){
@@ -218,8 +282,8 @@
   const LABELS = ['送出', '主管', '數位主管', '排程', '進行', '驗收', '結案'];
   const ME = {
     staff: { name: '王小明', sub: '營業管理部' },
-    mgr: { name: '陳大文', sub: '營業管理部・經理', role: '審核權限：部門同仁的申請會先給你審' },
-    boss: { name: '李美華', sub: '數位發展部主管', role: '主管權限：可在 LINE 核准、退回' }
+    mgr: { name: '陳大文', sub: '營業管理部・經理', role: '審核權限：部門同仁的申請會先給你審', code: '305718' },
+    boss: { name: '李美華', sub: '數位發展部主管', role: '主管權限：可在 LINE 核准、退回', code: '640259' }
   };
   // 三種身分各一套：n＝軌道站名、p＝前面是誰的手機、cap＝說明、fly:false＝換手機但不飛光點（還沒有單子在跑）
   const TRACKS = {
@@ -234,14 +298,14 @@
       { n: '退回重送', p: 0, cap: '被退回時按「修改後重送」，原本的內容都帶好，改好再送，回到退回的人那裡審。', run: sResend }
     ],
     mgr: [
-      { n: '綁定', p: 1, cap: '第一次用先點「綁定通知」，系統認出你是部門主管，會顯示「審核權限」。', run: () => sBind(1, ME.mgr) },
+      { n: '綁定', p: 1, cap: '先跟數位發展部拿綁定碼。點「綁定通知」→「是我，綁定」→ 輸入綁定碼，會顯示「審核權限」。', run: () => sBind(1, ME.mgr) },
       { n: '部屬送單', p: 0, fly: false, cap: '部門同仁送出申請，單子會先到你這裡。', run: () => sFill(true) },
       { n: '核准', p: 1, cap: 'LINE 收到審核卡片，看完按「核准」，就會轉給數位發展部主管。', run: () => sReview(1, '已轉給 數位發展部主管 審核') },
       { n: '退回', p: 1, cap: '有問題按「退回」，選一個原因，同仁會收到通知。', run: () => sReject(1) },
       { n: '待辦', p: 1, cap: '「待辦審核」只列輪到你審的單；「查進度」看你和部屬的申請。', run: () => sTodo(1) }
     ],
     boss: [
-      { n: '綁定', p: 2, cap: '第一次用先點「綁定通知」，系統認出你，會顯示「主管權限」。', run: () => sBind(2, ME.boss) },
+      { n: '綁定', p: 2, cap: '先跟數位發展部拿綁定碼。點「綁定通知」→「是我，綁定」→ 輸入綁定碼，會顯示「主管權限」。', run: () => sBind(2, ME.boss) },
       { n: '主管核准', p: 1, fly: false, cap: '部門主管核准後才會到你這裡；部門主管自己送的單直接到你。', run: () => sReview(1, '已轉給 數位發展部主管 審核') },
       { n: '核准', p: 2, cap: '你是最後一關，按「核准」就交給數位發展部排程。', run: () => sReview(2, '已轉給數位發展部排程') },
       { n: '退回', p: 2, cap: '有問題按「退回」，選一個原因，申請人和部門主管都會收到通知。', run: () => sReject(2) },
@@ -367,7 +431,14 @@
       '<div class="fm-row"><div class="fm-go">是我，綁定</div><span class="no">不是我</span></div>';
     await sleep(1400);
     const yes = f.querySelector('.fm-go'); yes.classList.add('press'); await sleep(300); yes.classList.remove('press');
-    yes.textContent = ''; yes.classList.add('spin'); await sleep(900); yes.classList.add('ok'); await sleep(400);
+    yes.textContent = ''; yes.classList.add('spin'); await sleep(900);
+    if(who.code){                                    // 主管：輸入數位發展部給的綁定碼
+      f.innerHTML = '<h3>綁定 LINE</h3><div class="fm-me"><small>綁定</small><b style="font-size:17px">' + who.name + '</b></div>' +
+        '<label>綁定碼</label><div class="fm-in" style="font-family:var(--mono);font-size:18px;letter-spacing:.3em;text-align:center"></div><label>主管綁定要輸入綁定碼，請跟數位發展部拿。</label><div class="fm-go">確認綁定</div>';
+      await sleep(900); await type(f.querySelector('.fm-in'), who.code); await sleep(400);
+      const go = f.querySelector('.fm-go'); await press(go); go.textContent = ''; go.classList.add('spin'); await sleep(900); go.classList.add('ok');
+    }else yes.classList.add('ok');
+    await sleep(400);
     f.innerHTML = '<h3>綁定 LINE</h3><div class="fm-me"><small>已綁定</small><b style="font-size:19px">' + who.name + '</b></div><p class="fp-t ok">' + (who.role || '你的申請有進度會在 LINE 通知你。') + '</p>';
     const r2 = f.querySelector('.fm-me').getBoundingClientRect(); burst(r2.left + r2.width / 2 - s.left, r2.top + r2.height / 2 - s.top, 30);
     await sleep(2200);
@@ -477,18 +548,115 @@
     g.globalAlpha = 1;
   }
 
+  /* ---------- 圖文步驟：手機 LINE／電腦網頁，跟上面的身分連動 ---------- */
+  const U = p => new URL(p, location.href).href, link = (p, t) => '<a href="' + p + '" target="_blank" rel="noopener">' + t + '</a>';
+  const MENU_S = [['填需求單', 2], ['查進度', 2], ['綁定通知', 2], ['排程空檔', 3], ['使用說明', 3]];
+  const MENU_B = [['填需求單', 2], ['查進度', 2], ['綁定通知', 2], ['待辦審核', 2], ['排程空檔', 2], ['使用說明', 2]];
+  const menu = (m, hit) => '<div class="mk-menu" style="grid-template-columns:repeat(6,1fr)">' + m.map(([t, w], k) => '<span' + (k === hit ? ' class="hit"' : '') + ' style="grid-column:span ' + w + '">' + t + '</span>').join('') + '</div>';
+  const P = (body, m, hit) => '<div class="mk"><div class="mk-top"><i></i>BKE數位部小幫手</div><div class="mk-b">' + body + '</div>' + (m ? menu(m, hit) : '') + '</div>';
+  const PCW = (url, body) => '<div class="mk pc"><div class="mk-top"><i></i><i></i><i></i><span>' + url + '</span></div><div class="mk-b">' + body + '</div></div>';
+  const me = (s, b) => '<div class="mk-me"><small>' + s + '</small><br><b>' + b + '</b></div>';
+  const fld = (l, v) => '<small>' + l + '</small><div class="mk-in">' + (v || '') + '</div>';
+  const bt = (t, c) => '<div class="mk-bt' + (c ? ' ' + c : '') + '">' + t + '</div>';
+  const mcd = (tone, head, body) => '<div class="mk-cd ' + tone + '"><div>' + head + '</div><div>' + body + '</div></div>';
+  const bar = n => '<div class="mk-bar">' + LABELS.map((_, k) => '<i' + (k <= n ? ' class="on"' : '') + '></i>').join('') + '</div>';
+  const qr = () => { const N = 21, f = (r, c) => {                // 示意用的 QR 碼：三個定位框＋亂數點
+      for(const [y, x] of [[0, 0], [0, 14], [14, 0]]){ const a = r - y, b = c - x; if(a >= -1 && a <= 7 && b >= -1 && b <= 7){ if(a < 0 || b < 0 || a > 6 || b > 6) return false; const e = Math.min(a, b, 6 - a, 6 - b); return e !== 1; } }
+      return ((r * 31 + c * 17 + r * c * 7) % 11) < 5; };
+    let h = ''; for(let r = 0; r < N; r++) for(let c = 0; c < N; c++) h += '<i' + (f(r, c) ? '' : ' class="o"') + '></i>'; return '<div class="mk-qr gen">' + h + '</div>'; };
+  const CODE = n => '<small>綁定碼</small><div class="mk-in code">' + n + '</div>';
+  const pcLogin = who => [
+    { t: '選到自己', d: ['電腦打開' + link('index.html', '申請單') + '，選你的部門和名字。', '主管的名字要確認是本人，會出現「用 LINE 掃碼登入」。'],
+      m: PCW('…/digital-dept/', fld('申請人', who) + '<small>用「' + who + '」送單要確認是本人</small>' + bt('用 LINE 掃碼登入')) },
+    { t: '手機掃碼', d: ['按「用 LINE 登入」，畫面出現 QR 碼。', '用手機 LINE 掃描（主頁搜尋列旁的掃描圖示），照手機畫面確認登入。'],
+      m: PCW('access.line.me', qr() + '<small style="text-align:center">用手機 LINE 掃描</small>') },
+    { t: '回到申請單送出', d: ['登入後自動回到申請單，填到一半的內容還在；申請人鎖成你，可以送出。', '這台電腦記住 90 天，之後不用再掃。'],
+      m: PCW('…/digital-dept/', me('申請人', who) + '<small>不是你？登出</small>' + bt('送出申請')) },
+    { t: '別人的電腦要登出', d: ['用公用電腦或別人的電腦，送完按申請人旁的「不是你？登出」。'],
+      m: PCW('…/digital-dept/', me('申請人', who) + bt('不是你？登出', 'g')) }
+  ];
+  const lineBind = (who, roleTxt, code) => [
+    { t: '拿綁定碼', d: ['跟數位發展部拿六位數綁定碼（當面給，不要轉給別人）。', '30 天內有效，自己的幾支手機都用同一組。'], m: P(CODE(code)) },
+    { t: '加好友、綁定', d: ['掃 QR 碼加「BKE數位部小幫手」好友（ID：<b>@016owkco</b>）。', '點選單「綁定通知」→「是我，綁定」→ 輸入綁定碼 →「確認綁定」。'],
+      m: P(me('綁定', who) + CODE(code) + bt('確認綁定'), MENU_S, 2) },
+    { t: '綁定完成', d: ['顯示「已綁定」和「' + roleTxt.split('：')[0] + '」。', '選單換成主管版，多一格「待辦審核」。'],
+      m: P(me('已綁定', who) + '<small class="mk-ok">' + roleTxt + '</small>', MENU_B, 3) }
+  ];
+  const HOWTO = {
+    staff: {
+      line: [
+        { t: '加好友', d: ['用手機 LINE 掃 QR 碼，加「BKE數位部小幫手」好友。', '也可以搜尋 ID：<b>@016owkco</b>'], m: P('<img class="mk-qr" src="design/qr-line-friend.png" alt="加好友 QR 碼">') },
+        { t: '綁定', d: ['點選單「綁定通知」，看到「你是 ○○ 嗎？」按「是我，綁定」。', '認錯了按「不是我」，選部門、姓名，再按「確認綁定」。'],
+          m: P(me('你是', ME.staff.name + ' 嗎？') + bt('是我，綁定') + bt('不是我', 'g'), MENU_S, 2) },
+        { t: '填需求單', d: ['點選單「填需求單」，申請人已經帶好，填完按「送出申請」。', '畫面出現單號就是送出成功。'],
+          m: P(me('申請人', ME.staff.name + '・' + ME.staff.sub) + fld('需求標題', TITLE3) + bt('送出申請'), MENU_S, 0) },
+        { t: '查進度', d: ['點選單「查進度」，卡片上的進度條顯示走到哪一關。', '按「看詳細」看完整內容。'],
+          m: P(mcd('ok', '排程中', '<b>' + TITLE3 + '</b>' + bar(3)) + bt('看詳細', 'g'), MENU_S, 1) },
+        { t: '面談確認', d: ['排程後會收到「面談・請確認」。可以就按「可以」；不行按「這個時間不行」，數位發展部會再選一個。', '已經當面談過的，會直接通知「免面談」。'],
+          m: P(mcd('ok', '面談・請確認', '<b>12/08（二）14:00</b><div class="mk-two">' + bt('可以') + bt('不行', 'r') + '</div>')) },
+        { t: '被退回', d: ['退回卡上寫著原因，按「修改後重送」。', '原本的內容都帶好，改完送出，回到退回的那位主管審。'],
+          m: P(mcd('warn', '退回', '<small>原因：資料不足</small>' + bt('修改後重送'))) }
+      ],
+      pc: [
+        { t: '打開申請單', d: ['電腦打開' + link('index.html', '申請單') + '：<br>' + link('index.html', U('index.html')), '選部門、申請人，這台電腦會記住，下次自動帶入。'],
+          m: PCW('…/digital-dept/', fld('部門', ME.staff.sub) + fld('申請人', ME.staff.name) + bt('送出申請')) },
+        { t: '送出、記單號', d: ['填完按「送出申請」，畫面顯示單號，記下來查進度用。', '附件最多 5 個、每個 10MB。'],
+          m: PCW('…/digital-dept/', '<b class="mk-ok" style="text-align:center">申請完成</b><b style="text-align:center;font-family:var(--mono)">' + ID3 + '</b>') },
+        { t: '查進度', d: ['打開' + link('track.html', '查進度頁') + '，輸入申請單號和申請人姓名，按「查詢」。'],
+          m: PCW('…/track.html', fld('申請單號', ID3) + fld('申請人姓名', ME.staff.name) + bt('查詢')) },
+        { t: '通知在 LINE', d: ['電腦送的單，審核結果、排程、面談一樣在 LINE 通知你。', '要先在手機 LINE 綁定（看「手機 LINE」第 1、2 步）。'],
+          m: P(mcd('ok', '已核准', '<b>' + TITLE3 + '</b>' + bar(2))) }
+      ]
+    },
+    mgr: {
+      line: lineBind(ME.mgr.name, ME.mgr.role, ME.mgr.code).concat([
+        { t: '審核', d: ['輪到你審會收到審核卡，按「看詳細・審核」看完整內容。', '沒問題按「核准」轉給下一關；有問題按「退回」，選一個原因。'],
+          m: P(mcd('', '待 部門主管 審核', '<b>' + TITLE3 + '</b>' + bt('看詳細・審核', 'g') + '<div class="mk-two">' + bt('核准') + bt('退回', 'r') + '</div>')) },
+        { t: '待辦、查進度', d: ['「待辦審核」只列輪到你審的單。', '「查進度」看你自己和部屬的申請。'],
+          m: P(mcd('', '待 部門主管 審核', '<b>' + TITLE2 + '</b>' + bar(1)), MENU_B, 3) },
+        { t: '自己送單', d: ['跟同仁一樣點「填需求單」，申請人就是你，不能改。', '送出後直接給上一層主管審。'],
+          m: P(me('申請人', ME.mgr.name + '・營業管理部') + bt('送出申請'), MENU_B, 0) }
+      ]),
+      pc: pcLogin(ME.mgr.name).concat([
+        { t: '審核在手機', d: ['電腦目前不能審核，審核卡在手機 LINE 上按。'], m: P(mcd('', '待 部門主管 審核', '<div class="mk-two">' + bt('核准') + bt('退回', 'r') + '</div>')) }
+      ])
+    },
+    boss: {
+      line: lineBind(ME.boss.name, ME.boss.role, ME.boss.code).concat([
+        { t: '審核', d: ['部門主管核准後輪到你，按「看詳細・審核」看內容；卡片右邊滑過去是排程表。', '按「核准」交給數位發展部排程；有問題按「退回」，選一個原因。'],
+          m: P(mcd('', '待 數位發展部主管 審核', '<b>' + TITLE3 + '</b>' + bt('看詳細・審核', 'g') + '<div class="mk-two">' + bt('核准') + bt('退回', 'r') + '</div>')) },
+        { t: '待辦審核', d: ['「待辦審核」只列輪到你審的單。'], m: P(mcd('', '待 數位發展部主管 審核', '<b>' + TITLE2 + '</b>' + bar(2)), MENU_B, 3) }
+      ]),
+      pc: pcLogin(ME.boss.name).concat([
+        { t: '後台審核', d: ['打開' + link('admin.html', '後台') + '，用自己的 PIN 碼登入。', '在「需求統整」點單子，按「核准」或「退回」。還沒輪到你的單可以「代審核准」，會一次核准到底。'],
+          m: PCW('…/admin.html', '<small>PIN 碼</small><div class="mk-in">••••</div>' + bt('登入') + '<div class="mk-two">' + bt('核准') + bt('退回', 'r') + '</div>') }
+      ])
+    }
+  };
+  const DUAL = '<div><b>① 手機 LINE 綁定</b>輸入綁定碼。收通知、在 LINE 審核。</div><i>同一個<br>LINE 帳號</i><div><b>② 電腦掃碼登入</b>用手機 LINE 掃碼。電腦就能用你的名字送單。</div>';
+  let view = Q.get('v') === 'pc' ? 'pc' : 'line';
+  function drawHow(){
+    [...$('htTabs').children].forEach(b => b.setAttribute('aria-selected', String(b.dataset.v === view)));
+    $('htDual').hidden = role === 'staff'; $('htDual').innerHTML = DUAL;
+    $('htList').innerHTML = HOWTO[role][view].map(s => '<li><div><h3>' + s.t + '</h3>' + s.d.map(x => '<p>' + x + '</p>').join('') + '</div>' + s.m + '</li>').join('');
+  }
+  $('htTabs').onclick = e => {
+    const b = e.target.closest('button'); if(!b || b.dataset.v === view) return;
+    view = b.dataset.v; drawHow(); if(view === 'pc') Q.set('v', 'pc'); else Q.delete('v'); history.replaceState(null, '', '?' + Q);
+  };
+
   /* ---------- 控制、啟動 ---------- */
   $('prev').onclick = () => go(cur - 1);
   $('next').onclick = () => go(cur + 1);
   $('play').onclick = () => { paused = !paused; anims.forEach(a => paused ? a.pause() : a.play()); $('play').textContent = paused ? '播放' : '暫停'; };
   $('roles').onclick = e => {
     const b = e.target.closest('button'); if(!b || b.dataset.r === role) return;
-    role = b.dataset.r; STEPS = TRACKS[role]; capAt = -1; drawRole();
+    role = b.dataset.r; STEPS = TRACKS[role]; capAt = -1; drawRole(); drawHow();
     paused = false; $('play').textContent = '暫停';
     Q.set('role', role); history.replaceState(null, '', '?' + Q);
     go(0);
   };
-  drawRole();
+  drawRole(); drawHow();
   addEventListener('resize', () => { size(); spin(front); });
   (async () => {
     let C = {}; try{ C = await (await fetch('form.json?t=' + Date.now(), { cache: 'no-store' })).json(); }catch(e){}

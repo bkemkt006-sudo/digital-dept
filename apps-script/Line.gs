@@ -298,7 +298,7 @@ function guideMsg() {
     footer: foot ? { type: 'box', layout: 'vertical', paddingAll: '10px', contents: foot } : undefined });
   const msgBtn = t => softBtn({ type: 'message', label: t, text: t });
   const list = [
-    step('1', '綁定通知', ['第一次用先點圖文選單「綁定通知」。', '系統會從你的 LINE 認出你是誰，按「是我，綁定」就好；之後申請的審核和進度都會在 LINE 通知你。'],
+    step('1', '綁定通知', ['第一次用先點圖文選單「綁定通知」。', '系統會從你的 LINE 認出你是誰，按「是我，綁定」就好；之後申請的審核和進度都會在 LINE 通知你。', '主管要再輸入數位發展部給的綁定碼；電腦送單要用 LINE 掃碼登入。'],
       [softBtn({ type: 'uri', label: '綁定通知', uri: 'https://liff.line.me/' + LIFF_ID + '/bind.html' }, '#16A34A', '#FFFFFF')]),
     step('2', '填需求單', ['點圖文選單「填需求單」。', '從 LINE 打開，申請人會自動帶好，填完內容按「送出申請」。'],
       [softBtn({ type: 'uri', label: '填需求單', uri: 'https://liff.line.me/' + LIFF_ID }, '#16A34A', '#FFFFFF')]),
