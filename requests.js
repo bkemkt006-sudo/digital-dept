@@ -164,10 +164,13 @@
     const rows = (CODES || []).map(c => '<div style="display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--line)">' +
       '<div style="flex:1;min-width:0"><b>' + esc(c.name) + '</b><div style="font-size:12px;color:var(--muted)">已綁 ' + c.bound + ' 支 LINE' + (c.code ? '・到 ' + esc(c.until) + ' 前有效' : '') + '</div></div>' +
       (c.code ? '<b class="mono" style="font-size:20px;letter-spacing:.12em">' + esc(c.code) + '</b>' : '') +
-      '<button type="button" class="sm' + (c.code ? ' ghost' : '') + '" data-code="' + esc(c.name) + '">' + (c.code ? '重新產生' : '產生') + '</button></div>').join('');
+      '<button type="button" class="sm' + (c.code ? ' ghost' : '') + '" data-code="' + esc(c.name) + '">' + (c.code ? '重新產生' : '產生') + '</button></div>' +
+      ((c.lines || []).length || (c.pcs || []).length ? '<ul style="margin:-4px 0 10px;padding-left:18px;font-size:12px;color:var(--muted);line-height:1.7">' +
+        (c.lines || []).map(x => '<li>LINE：' + esc(x.display || '（沒有顯示名稱）') + (x.at ? '・' + esc(x.at) + ' 綁定' : '') + '</li>').join('') +
+        (c.pcs || []).map(x => '<li>電腦：' + esc(x.ua) + (x.at ? '・' + esc(x.at) + ' 登入' : '') + (x.until ? '（記到 ' + esc(x.until) + '）' : '') + '</li>').join('') + '</ul>' : '')).join('');
     $('drawer').onclick = null;
     $('drawer').innerHTML = '<div class="d-head"><span class="st plan">主管綁定碼</span><button type="button" class="sm ghost" id="dClose" aria-label="關閉">✕</button></div>' +
-      '<p class="note" style="margin:12px 0">主管、數位發展部綁 LINE 要輸入綁定碼。按「產生」後當面交給本人；30 天內有效，同一個人的幾支 LINE 都用這一組。要作廢就按「重新產生」。已經綁好的不用重綁。</p>' +
+      '<p class="note" style="margin:12px 0">主管、數位發展部綁 LINE 要輸入綁定碼。按「產生」後當面交給本人；30 天內有效，同一個人的幾支 LINE 都用這一組。要作廢就按「重新產生」。已經綁好的不用重綁。每個人下面列出已綁的 LINE 和已登入的電腦；要解除，到試算表「LINE綁定」「電腦登入」分頁刪掉那一列。</p>' +
       (CODES ? rows || '<p class="note">沒有需要綁定碼的人。</p>' : '<div class="loading">讀取中…</div>');
     $('dClose').onclick = closeD;
     $('drawer').querySelectorAll('[data-code]').forEach(b => b.onclick = async () => {

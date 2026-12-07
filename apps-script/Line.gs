@@ -717,14 +717,25 @@ function bindCodeFor(name) {
 }
 /* 在編輯器執行：把下面的名字改成要產生的人 */
 function bindCodeLog() { const name = '黃淑芬'; console.log(name + ' 的綁定碼：' + bindCodeFor(name) + '（' + CODE_DAYS + ' 天內有效，可以重複用）'); }
-/* 後台清單：每位要綁定碼的人已經綁了幾支 LINE、有沒有還沒過期的綁定碼 */
+/* 瀏覽器字串縮成「Chrome・Windows」這種給人看的 */
+function uaShort(ua) {
+  ua = String(ua || '');
+  const b = /Edg\//.test(ua) ? 'Edge' : /OPR\//.test(ua) ? 'Opera' : /Firefox\//.test(ua) ? 'Firefox' : /Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : '';
+  const o = /Windows/.test(ua) ? 'Windows' : /iPhone|iPad/.test(ua) ? 'iOS' : /Android/.test(ua) ? 'Android' : /Mac OS X|Macintosh/.test(ua) ? 'Mac' : /Linux/.test(ua) ? 'Linux' : '';
+  return [b, o].filter(String).join('・') || '不明的瀏覽器';
+}
+/* 後台清單：每位要綁定碼的人已經綁了幾支 LINE、有沒有還沒過期的綁定碼；lines＝綁了哪幾支 LINE（顯示名稱、綁定時間）、pcs＝登入了哪幾台電腦（瀏覽器、登入時間、到期），不給 LINE ID 和金鑰 */
 function bindCodeList() {
   const names = USERS.map(u => u.name), add = n => { n = String(n || '').trim(); if (n && names.indexOf(n) < 0) names.push(n); };
   orgData().forEach(d => { Object.keys(d.bosses).forEach(k => add(d.bosses[k])); add(d.manager); });
   const org = orgNames(); nickRows().forEach(r => { if (org.indexOf(r[1]) < 0) add(r[1]); });
-  const binds = bindRows(), codes = codeRows(), now = Date.now();
-  return names.map(n => { const c = codes.find(r => r.name === n && r.until > now);
-    return { name: n, bound: binds.filter(b => b.name === n).length, code: c ? c.code : '', until: c ? fmtTime(c.until) : '' }; });
+  const codes = codeRows(), now = Date.now(), when = v => { const t = cellTime(v); return t ? fmtTime(t) : ''; };
+  const grid = (sh, w) => { const k = sh.getLastRow() - 1; return k > 0 ? sh.getRange(2, 1, k, w).getValues() : []; };
+  const binds = grid(bindTab(), 4).filter(r => String(r[0]).trim() && String(r[1]).trim()), sess = grid(sessTab(), 6).filter(r => String(r[1]).trim() && cellTime(r[4]) > now);
+  return names.map(n => { const c = codes.find(r => r.name === n && r.until > now), mine = binds.filter(r => String(r[0]).trim() === n);
+    return { name: n, bound: mine.length, code: c ? c.code : '', until: c ? fmtTime(c.until) : '',
+      lines: mine.map(r => ({ display: String(r[2] || '').slice(0, 40), at: when(r[3]) })),
+      pcs: sess.filter(r => String(r[0]).trim() === n).map(r => ({ ua: uaShort(r[5]), at: when(r[3]), until: when(r[4]) })) }; });
 }
 
 /* ---------- 電腦掃碼登入：試算表「電腦登入」（姓名｜LINE ID｜金鑰｜登入時間｜到期時間｜瀏覽器），刪列＝那台電腦登出 ----------

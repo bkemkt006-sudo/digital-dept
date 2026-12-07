@@ -732,6 +732,27 @@ sec('14. LINE 直接結案');
   ok('這一段的 LINE 訊息結構正確', !bad.length, bad.slice(0, 3).join('；'));
 }
 
+/* 15. 後台主管綁定碼面板：列出每個人綁了哪幾支 LINE、登入了哪幾台電腦（只顯示，不給 LINE ID 和金鑰） */
+sec('15. 綁定碼面板的裝置明細');
+{
+  const t = createEnv(repo);
+  const B = t.user('高苗琳', '苗琳 Miao'), B2 = t.user('高苗琳二號', '苗琳工作機'), A = t.user('邱昱華', '昱華');
+  bindLine(t, B, '高苗琳'); bindLine(t, A, '邱昱華');
+  const code = (t.post({ action: 'bindCodes', pin: 'exec-pin-1' }).items.find(x => x.name === '高苗琳') || {}).code || t.run('bindCodeFor("高苗琳")');
+  t.post({ action: 'bindLine', idToken: B2.tok, name: '高苗琳', code: code });
+  const key = t.post({ action: 'pcLogin', idToken: B.tok, ua: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36' }).session;
+  const r = t.post({ action: 'bindCodes', pin: 'exec-pin-1' }), me = r.items.find(x => x.name === '高苗琳') || {}, raw = JSON.stringify(r);
+  ok('列出綁了哪幾支 LINE：顯示名稱、綁定時間', r.ok && me.bound === 2 && (me.lines || []).length === 2 && me.lines.some(x => x.display === '苗琳 Miao') && me.lines.some(x => x.display === '苗琳工作機') && me.lines.every(x => /^\d{4}\/\d{2}\/\d{2} /.test(x.at)), JSON.stringify(me.lines));
+  ok('列出登入了哪幾台電腦：瀏覽器、登入時間、到期', !!key && (me.pcs || []).length === 1 && !!me.pcs[0].ua && /^\d{4}\//.test(me.pcs[0].at) && me.pcs[0].until > me.pcs[0].at, JSON.stringify(me.pcs));
+  ok('明細不含 LINE ID、金鑰', raw.indexOf(B.uid) < 0 && raw.indexOf(B2.uid) < 0 && raw.indexOf(key) < 0 && raw.indexOf(t.run('sessHash(' + JSON.stringify(key) + ')')) < 0);
+  ok('沒綁、沒登入的人是空的；同仁不在名單上', (r.items.find(x => x.name === '黃淑芬') || {}).lines.length === 0 && (r.items.find(x => x.name === '黃淑芬') || {}).pcs.length === 0 && !r.items.some(x => x.name === '邱昱華'));
+  ok('瀏覽器字串縮短', t.run('uaShort("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36")') === 'Chrome・Windows' && t.run('uaShort("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15")') === 'Safari・Mac' && t.run('uaShort("")') === '不明的瀏覽器');
+  t.post({ action: 'pcLogout', session: key }); t.post({ action: 'unbindLine', idToken: B2.tok });
+  { const m2 = t.post({ action: 'bindCodes', pin: 'exec-pin-1' }).items.find(x => x.name === '高苗琳');
+    ok('登出電腦、解除一支 LINE 後明細跟著少', m2.pcs.length === 0 && m2.lines.length === 1 && m2.lines[0].display === '苗琳 Miao', JSON.stringify(m2)); }
+  ok('主管 PIN、沒 PIN 看不到明細', t.post({ action: 'bindCodes', pin: 'boss-pin-1' }).ok === false && t.post({ action: 'bindCodes' }).ok === false);
+}
+
 console.log('\n════ 通過 ' + pass + '，失敗 ' + fails.length + ' ════');
 fails.forEach(f => console.log('  ✗ ' + f));
 console.log('\n備註：'); notes.forEach(n => console.log('  · ' + n));
