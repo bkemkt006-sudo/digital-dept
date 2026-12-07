@@ -162,9 +162,9 @@
   let CODES = null;
   function drawCodes(){
     const rows = (CODES || []).map(c => '<div style="display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--line)">' +
-      '<div style="flex:1;min-width:0"><b>' + esc(c.name) + '</b><div style="font-size:12px;color:var(--muted)">已綁 ' + c.bound + '／' + c.max + ' 支 LINE' + (c.code ? '・到 ' + esc(c.until) + ' 前有效' : '') + '</div></div>' +
+      '<div style="flex:1;min-width:0"><b>' + esc(c.name) + '</b><div style="font-size:12px;color:var(--muted)">已綁 ' + c.bound + ' 支 LINE' + (c.code ? '・到 ' + esc(c.until) + ' 前有效' : '') + '</div></div>' +
       (c.code ? '<b class="mono" style="font-size:20px;letter-spacing:.12em">' + esc(c.code) + '</b>' : '') +
-      (c.bound >= c.max ? '<span style="font-size:12px;color:var(--muted)">已綁滿</span>' : '<button type="button" class="sm' + (c.code ? ' ghost' : '') + '" data-code="' + esc(c.name) + '">' + (c.code ? '重新產生' : '產生') + '</button>') + '</div>').join('');
+      '<button type="button" class="sm' + (c.code ? ' ghost' : '') + '" data-code="' + esc(c.name) + '">' + (c.code ? '重新產生' : '產生') + '</button></div>').join('');
     $('drawer').onclick = null;
     $('drawer').innerHTML = '<div class="d-head"><span class="st plan">主管綁定碼</span><button type="button" class="sm ghost" id="dClose" aria-label="關閉">✕</button></div>' +
       '<p class="note" style="margin:12px 0">主管、數位發展部綁 LINE 要輸入綁定碼。按「產生」後當面交給本人；30 天內有效，同一個人的幾支 LINE 都用這一組。要作廢就按「重新產生」。已經綁好的不用重綁。</p>' +
