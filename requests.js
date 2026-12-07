@@ -27,7 +27,7 @@
   const meetT = at => at ? at.slice(5,7) + '/' + at.slice(8,10) + '（' + '日一二三四五六'.charAt(new Date(at.slice(0,10) + 'T00:00:00').getDay()) + '）' + at.slice(11,16) : '';   // 面談：12/04（四）14:00
   const fsz = n => !n ? '' : n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
   // 面談：數位發展部選時間 → 申請人確認（ok:false＝待確認）；no＝申請人說不行，待重選
-  const meetS = m => m && m.at ? meetT(m.at) + (m.ok === false ? '（待申請人確認）' : '') : m && m.no ? '申請人說' + (m.was ? ' ' + meetT(m.was) + ' ' : '這個時間') + '不行，待重選' : '';
+  const meetS = m => m && m.skip ? '免面談' : m && m.at ? meetT(m.at) + (m.ok === false ? '（待申請人確認）' : '') : m && m.no ? '申請人說' + (m.was ? ' ' + meetT(m.was) + ' ' : '這個時間') + '不行，待重選' : '';
   let CFG = null, ME = null, ITEMS = [], MCAL = null, filter = '全部', q = '', dept = '', openId = null, timer = null, loading = false;   // MCAL＝面談日曆（哪些時段可約）
   const root = () => $('viewReq');
   const URL_ = () => ((CFG && CFG.backend) || {}).url || '';
@@ -196,11 +196,11 @@
     } else if(ME.role === 'executor' && !back && i.status !== '已結案'){
       const mAt = (i.meet && i.meet.at) || '', days = meetOpen();
       // 排程完接著選面談時間：只列面談日曆上可約的時段（別張單約走、標了有事的不會出現）
-      const meetBox = !p.start ? '' : '<h4 style="margin-top:18px">面談</h4><p class="note" style="margin:0 0 10px">排程後接著選面談時間，選好會在 LINE 請申請人確認；他說不行會回到你這邊再選。面談不占排程空檔。</p><div class="grid">' +
+      const meetBox = !p.start ? '' : '<h4 style="margin-top:18px">面談</h4><p class="note" style="margin:0 0 10px">排程後接著選面談時間，選好會在 LINE 請申請人確認；他說不行會回到你這邊再選。面談不占排程空檔。已經談過就按「免面談」，會直接通知申請人排程。</p><div class="grid">' +
         '<div class="fld"><label class="lbl" for="mDay">面談日期</label><select id="mDay"><option value="">' + (days.length ? '請選日期' : '這四週沒有可約的時段') + '</option>' +
           days.map(x => '<option value="' + x.d + '">' + esc(meetT(x.d + 'T00:00').slice(0, -5)) + '・' + x.t.length + ' 格</option>').join('') + '</select></div>' +
         '<div class="fld"><label class="lbl" for="mTime">時段</label><select id="mTime" disabled><option value="">先選日期</option></select></div></div>' +
-        '<div class="actions"><button type="button" class="primary" data-op="meet">' + (mAt ? '改面談時間' : '約面談') + '</button>' + (mAt ? '<button type="button" class="ghost" data-op="meet" data-v="cancel">取消面談</button>' : '') +
+        '<div class="actions"><button type="button" class="primary" data-op="meet">' + (mAt ? '改面談時間' : '約面談') + '</button>' + (mAt ? '<button type="button" class="ghost" data-op="meet" data-v="cancel">取消面談</button>' : '') + (i.meet && i.meet.skip ? '' : '<button type="button" class="ghost" data-op="meetSkip">免面談</button>') +
         '<button type="button" class="ghost" id="mCal">面談日曆（標有事）</button></div>';
       act = '<div class="act-box"><h4>排程</h4><div class="grid">' +
         '<div class="fld"><label class="lbl" for="pOwner">負責人</label><input type="text" id="pOwner" value="' + esc(p.owner || ME.name) + '"></div>' +
@@ -256,10 +256,10 @@
     try{
       const j = await call({action:'update', pin: store.get('dd-pin'), id: i.id, op, payload});
       const k = ITEMS.findIndex(x => x.id === i.id); if(k >= 0) ITEMS[k] = j.item;
-      if(op === 'meet') await loadCal();                // 面談日曆上這個時段被占走／放出來
+      if(op === 'meet' || op === 'meetSkip') await loadCal();   // 面談日曆上這個時段被占走／放出來
       kpis(); chips(); list(); drawD();
-      const needMeet = op === 'plan' && !(j.item.meet && j.item.meet.at);   // 排程完接著選面談時間
-      const msg = {approve:'已核准', reject:'已退回', plan: needMeet ? '已排程，接著選面談時間' : '已排程', status:'進度已更新', comment:'已留言', meet: payload.at ? '已請申請人確認面談時間' : '已取消面談'}[op];
+      const needMeet = op === 'plan' && !(j.item.meet && (j.item.meet.at || j.item.meet.skip));   // 排程完接著選面談時間（免面談的不用）
+      const msg = {approve:'已核准', reject:'已退回', plan: needMeet ? '已排程，接著選面談時間' : '已排程', status:'進度已更新', comment:'已留言', meet: payload.at ? '已請申請人確認面談時間' : '已取消面談', meetSkip:'免面談，已通知申請人'}[op];
       toast(msg);
       if(needMeet && $('mDay')){ $('mDay').scrollIntoView({block:'center', behavior:'smooth'}); $('mDay').focus({preventScroll:true}); }
       if(op === 'approve' || (op === 'status' && payload.status === '已結案')) FX.burst(innerWidth - 200, 140, 110);

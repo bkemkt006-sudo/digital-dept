@@ -43,6 +43,9 @@ function selfTest() {
     ok('申請人說可以 → 約好', update(self, { id: a.id, op: 'meetOk', payload: { at: frees[1] } }).item.meet.ok === true);
     ok('面談日曆上這個時段變成不可約', meetCal({}).days.some(x => x.d === frees[1].slice(0, 10) && x.s[MEET_SLOTS.indexOf(frees[1].slice(11))].st === 'x'));
     ok('重新排程不動面談', update(executor, { id: a.id, op: 'plan', payload: { owner: executor.name, start: d0, end: d1 } }).item.meet.at === frees[1]);
+    expectErr('申請人不能自己設免面談', () => update(self, { id: a.id, op: 'meetSkip', payload: {} }));
+    ok('免面談 → 約好的時間作廢', (m => m.skip === true && m.was === frees[1])(update(executor, { id: a.id, op: 'meetSkip', payload: {} }).item.meet));
+    ok('免面談後時段放回面談日曆、查進度看得到免面談', meetCal({}).days.some(x => x.d === frees[1].slice(0, 10) && x.s[MEET_SLOTS.indexOf(frees[1].slice(11))].st === 'free') && track({ id: a.id, name: '自測' }).item.meet.skip === true);
     ['進行中', '待驗收', '已結案'].forEach(s => ok('狀態 ' + s, update(executor, { id: a.id, op: 'status', payload: { status: s } }).item.status === s));
     ok('查進度看到結案', st(a.id) === '已結案');
     const b = sub('【自測】退回');

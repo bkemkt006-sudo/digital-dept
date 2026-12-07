@@ -82,7 +82,7 @@
     const sp = stepsOf(i), back = i.status === '退回', p = i.plan || {}, line = ((C.backend || {}).lineId || '').trim();
     const nick = n => (i.call || {})[n] || n, who = i.status === '待主管審核' && Array.isArray(i.chain) ? i.chain[+i.stage || 0] : '';
     const m = i.status !== '已結案' && i.meet || {}, waitM = p.start && ['排程中', '進行中', '待驗收'].includes(i.status);   // 每張單都要面談：排程後數位發展部選時間，申請人確認
-    const mt = m.at ? meetT(m.at) + (m.ok === false ? '（待申請人確認）' : '') : m.no ? '時間不行，待數位發展部重選' : waitM ? '待數位發展部選時間' : '';
+    const mt = m.skip ? '免面談' : m.at ? meetT(m.at) + (m.ok === false ? '（待申請人確認）' : '') : m.no ? '時間不行，待數位發展部重選' : waitM ? '待數位發展部選時間' : '';
     $('res').innerHTML =
       '<div class="d-head"><span class="st ' + (SKEY[i.status] || '') + '">' + esc(who ? '待 ' + nick(who) + ' 審核' : i.status) + '</span><span class="mono">' + esc(i.id) + '</span></div>' +
       (i.others ? '<div class="d-others"><span>其他在跑的單</span>' + i.others.filter(o => o.id !== i.id).map(o => '<button type="button" class="sm ghost" data-other="' + esc(o.id) + '">' + esc(o.id + ' ' + o.title) + '</button>').join('') + '</div>' : '') +

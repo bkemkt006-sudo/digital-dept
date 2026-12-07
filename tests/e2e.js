@@ -619,6 +619,57 @@ sec('12. 主管身分（綁定碼、電腦掃碼登入、送單要本人、紀�
   ok('這一段的 LINE 訊息結構正確', !bad.length, bad.slice(0, 3).join('；'));
 }
 
+/* 13. 免面談：已經談過的單，數位發展部按一下就不用約，直接把排程通知推給申請人 */
+sec('13. 免面談');
+{
+  const t = createEnv(repo);
+  const A = t.user('邱昱華'), D = t.user('謝道昇');
+  bindLine(t, A, '邱昱華'); bindLine(t, D, '謝道昇');
+  const ex = (op, payload) => t.post({ action: 'update', pin: 'exec-pin-1', id: id, op: op, payload: payload || {} });
+  const acts = () => t.run('actionsFor(' + JSON.stringify(t.rec(id)) + ', { who: "謝道昇", me: USERS.find(u => u.role === "executor") })').map(a => a.label).join('、');
+  const s = t.post({ action: 'submit', prefix: 'DD', idToken: A.tok, data: form({ dept: '影音設計部', name: '邱昱華', manager: '高苗琳', type: '其他', pri: '一般', title: '已經談過的單' }) }), id = s.id;
+  ok('還沒核准不能免面談', ex('meetSkip').ok === false && !t.rec(id).meet);
+  for (let i = 0; i < 3 && t.rec(id).status === '待主管審核'; i++) t.post({ action: 'update', pin: 'boss-pin-1', id: id, op: 'approve', payload: {} });
+  const d0 = t.post({ action: 'schedule' }).earliest, d1 = t.run('addDays("' + d0 + '", 4)');
+  t.pb(D.uid, 'a=plan&id=' + id); t.pb(D.uid, 'a=pstart&id=' + id, { date: d0 });
+  let n0 = t.state.pushes.length;
+  t.pb(D.uid, 'a=pend&id=' + id, { date: d1 });
+  ok('排程完的「選面談日期」卡有「免面談」鈕，還沒推申請人', t.rec(id).status === '排程中' && /a=xskip&id=/.test(JSON.stringify(lastReply(t))) && t.state.pushes.length === n0, t.rec(id).status);
+  ok('數位發展部的卡：選面談時間、免面談排最前面', acts() === '選面談時間、免面談、開始進行、重新排程', acts());
+  t.pb(A.uid, 'a=xskip&id=' + id);
+  ok('申請人不能自己按免面談', !t.rec(id).meet && t.state.pushes.length === n0);
+  ok('主管 PIN 不能設免面談', t.post({ action: 'update', pin: 'boss-pin-1', id: id, op: 'meetSkip', payload: {} }).ok === false && !t.rec(id).meet);
+  t.pb(D.uid, 'a=xskip&id=' + id);
+  { const p = t.state.pushes.slice(n0), a = p[0] ? alt(p[0].messages[0]) : '';
+    ok('數位發展部按免面談 → 記成免面談、留紀錄', t.rec(id).meet.skip === true && t.rec(id).meet.by === '謝道昇' && t.rec(id).log.slice(-1)[0].action === '免面談' && /免面談/.test(JSON.stringify(lastReply(t))), JSON.stringify(t.rec(id).meet));
+    ok('只推一則給申請人：排程期間＋免面談，卡片沒有按鈕', p.length === 1 && p[0].to === A.uid && /已排程/.test(a) && /免面談/.test(a) && !/"type":"postback"/.test(JSON.stringify(p[0])), a); }
+  n0 = t.state.pushes.length;
+  t.pb(D.uid, 'a=xskip&id=' + id);
+  ok('已經免面談再按一次：不動、不再推', t.state.pushes.length === n0 && ex('meetSkip').ok === false);
+  { const tk = t.post({ action: 'track', id: id, idToken: A.tok }).item, card = JSON.stringify(t.run('cardFor(' + JSON.stringify(t.rec(id)) + ', { who: "邱昱華", me: null })'));
+    ok('看詳細頁、查進度卡：面談顯示免面談，不再是「待選時間」', tk.meet.skip === true && !tk.meetAct && /免面談/.test(card) && !/待數位發展部選時間/.test(card)); }
+  ok('免面談後的卡：沒有免面談鈕，「選面談時間」排到最後', acts() === '開始進行、重新排程、選面談時間', acts());
+  ok('免面談後不能「取消面談」', ex('meet', { at: '' }).ok === false);
+  n0 = t.state.pushes.length;
+  { const up = ex('plan', { owner: '謝道昇', start: d0, end: t.run('addDays("' + d1 + '", 3)') });
+    ok('免面談後重新排程：推一則排程通知（寫免面談）、不用再選面談', up.ok && t.rec(id).meet.skip === true && t.state.pushes.length === n0 + 1 && t.state.pushes[n0].to === A.uid && /免面談/.test(alt(t.state.pushes[n0].messages[0]))); }
+  // 反悔：免面談後還是可以再約；約了待確認的時間再按免面談 → 時間作廢、時段放回面談日曆
+  const fr = freeOf(t.post({ action: 'meetCal', pin: 'exec-pin-1' }));
+  ok('免面談後還是可以再約面談', ex('meet', { at: fr[0] }).ok === true && t.rec(id).meet.at === fr[0] && !t.rec(id).meet.skip);
+  ok('待確認時的卡還有免面談鈕', acts() === '開始進行、重新排程、改面談時間、免面談', acts());
+  n0 = t.state.pushes.length;
+  { const r = ex('meetSkip'), a = t.state.pushes[n0] ? alt(t.state.pushes[n0].messages[0]) : '';
+    ok('已約時間再免面談：時間作廢、時段放回日曆、告訴申請人原本的取消', r.ok && t.rec(id).meet.skip === true && t.rec(id).meet.was === fr[0] && slotOf(t.post({ action: 'meetCal', pin: 'exec-pin-1' }), fr[0]).st === 'free' && t.state.pushes.length === n0 + 1 && /取消/.test(a), a); }
+  t.pb(A.uid, 'a=cok&id=' + id + '&at=' + fr[0]);
+  ok('申請人按舊卡片的「可以」：不會約回去', t.rec(id).meet.skip === true && /沒有要確認的面談時間/.test(JSON.stringify(lastReply(t))));
+  ex('meet', { at: fr[1] }); t.post({ action: 'lineAct', idToken: A.tok, id: id, op: 'meetOk', at: fr[1] });
+  ok('面談約好後，卡上不放免面談鈕（要免面談從「改面談時間」進去）', t.rec(id).meet.ok === true && acts() === '開始進行、重新排程、改面談時間' && /a=xskip/.test(JSON.stringify(t.run('meetPickCard(' + JSON.stringify(t.rec(id)) + ')'))), acts());
+  ['進行中', '待驗收', '已結案'].forEach(x => ex('status', { status: x }));
+  ok('已結案不能免面談', t.rec(id).status === '已結案' && ex('meetSkip').ok === false);
+  const bad = lintAll(t, 'skip').concat(lint(t.run('meetPickCard(' + JSON.stringify(Object.assign({}, t.rec(id), { status: '排程中', meet: null })) + ')'), 'meetPick-skip'));
+  ok('這一段的 LINE 訊息結構正確', !bad.length, bad.slice(0, 3).join('；'));
+}
+
 console.log('\n════ 通過 ' + pass + '，失敗 ' + fails.length + ' ════');
 fails.forEach(f => console.log('  ✗ ' + f));
 console.log('\n備註：'); notes.forEach(n => console.log('  · ' + n));
