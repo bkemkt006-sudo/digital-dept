@@ -35,16 +35,29 @@ function doPost(e) {
     if (req.action === 'draft') return out(draft(req));
     if (req.action === 'meetCal') return out(meetCal(req));
     if (req.action === 'meetBusy') return out(meetBusy(req));
-    if (['whoami', 'bindLine', 'unbindLine', 'staffLogin', 'staffLogout', 'lineAct'].indexOf(req.action) >= 0 && typeof webBind === 'function') return out(webBind(req));
+    if (['whoami', 'bindLine', 'unbindLine', 'staffLogin', 'staffLogout', 'lineAct', 'pcLogin', 'pcLogout'].indexOf(req.action) >= 0 && typeof webBind === 'function') return out(webBind(req));
     const me = auth(req.pin);
     if (req.action === 'login') return out({ ok: true, name: me.name, role: me.role });
     if (req.action === 'list') return out({ ok: true, items: readAll().map(x => { delete x.upload; return x; }), me: { name: me.name, role: me.role } });
-    if (req.action === 'update') return out(update(me, req));
+    if (req.action === 'update') { req.src = { via: 'pin' }; return out(update(me, req)); }   // 來源由後端填，不看前端送來的
+    if ((req.action === 'bindCodes' || req.action === 'bindCode') && typeof bindCodeList === 'function') {   // 主管綁定碼：只有數位發展部能看、能產生
+      if (me.role !== 'executor') throw new Error('只有數位發展部可以產生綁定碼');
+      if (req.action === 'bindCode') bindCodeFor(req.name);
+      return out({ ok: true, items: bindCodeList() });
+    }
     return out({ ok: false, error: '未知的動作' });
   } catch (err) {
-    return out({ ok: false, error: String(err.message || err) });
+    return out({ ok: false, error: String(err.message || err), needLogin: err.needLogin || undefined, needCode: err.needCode || undefined });
   }
 }
+/* 網頁上的身分：從 LINE 打開帶 idToken；電腦掃碼登入過帶 session（Line.gs sessionUid）。via＝liff／pc，沒有身分是空字串 */
+function webId(req) {
+  const u = req && req.idToken && typeof lineIdTokenUser === 'function' ? lineIdTokenUser(req.idToken) : '';
+  if (u) return { uid: u, via: 'liff' };
+  const s = req && req.session && typeof sessionUid === 'function' ? sessionUid(req.session) : '';
+  return { uid: s, via: s ? 'pc' : '' };
+}
+function webUid(req) { return webId(req).uid; }
 
 function out(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
 
@@ -73,11 +86,22 @@ function auth(pin) {
 /* ---------- 送出申請（任何人） ---------- */
 function submit(req) {
   if (req.editId) return resubmit(req);                  // 退回後修改重送
+  const wid = webId(req);                                // 從 LINE（LIFF）送出，或電腦掃碼登入過：驗證身分
+  return submitAs(wid.uid && typeof nameOf === 'function' ? nameOf(wid.uid) : '', req, wid);
+}
+/* who＝驗證過的身分（綁定的名字），沒驗證是空字串。申請人是主管（Line.gs guarded）時一定要是本人：
+   關卡遇到本人會跳過，不驗的話冒主管的名字送單就能少審一關 */
+function submitAs(who, req, wid) {
   const d = req.data || {};
   const s = d.summary || {};
   if (!s.title || !s.name || !s.dept) throw new Error('缺少必填資料');
-  // 從 LINE（LIFF）送出時驗證身分；這個 LINE 還沒綁人就自動綁到申請人（驗不過或綁滿就略過，不擋送出）
-  const uid = req.idToken && typeof lineIdTokenUser === 'function' ? lineIdTokenUser(req.idToken) : '';
+  wid = wid || {};
+  if (who !== String(s.name).trim() && typeof guarded === 'function' && guarded(s.name)) {
+    const e = new Error('用「' + s.name + '」送單要確認是本人：' + (wid.via === 'liff' ? '請先在 LINE 圖文選單「綁定通知」綁定自己' : '請先用 LINE 掃碼登入這台電腦'));
+    e.needLogin = true; throw e;
+  }
+  // 這個 LINE 還沒綁人就自動綁到申請人（綁滿、或申請人要綁定碼就略過，不擋送出）
+  const uid = wid.via === 'liff' ? wid.uid : '';
   const lock = LockService.getScriptLock(); lock.waitLock(20000);
   let rec;
   try {
@@ -96,7 +120,7 @@ function submit(req) {
     rec = {
       id: id, created: now.toISOString(), updated: now.toISOString(), status: chain.length ? '待主管審核' : '已核准', chain: chain, stage: 0,
       summary: clip(s), fields: clipFields(d.fields),
-      review: null, plan: null, log: [{ at: now.toISOString(), by: s.name, action: '送出申請' }]
+      review: null, plan: null, log: [{ at: now.toISOString(), by: s.name, action: '送出申請', via: wid.via || 'web', uid: wid.uid || undefined }]   // via＝從哪裡送的；uid＝送的那支 LINE
     };
     if (+d.upload > 0) rec.upload = { key: Utilities.getUuid(), until: now.getTime() + 2 * 3600e3 };   // 有附件：給這次送出用的上傳金鑰（2 小時內有效）
     sh.appendRow(row(rec));
@@ -116,7 +140,7 @@ function clipFields(list) { return (list || []).slice(0, 80).map(f => ({ id: Str
 /* ---------- 退回後修改重送 ----------
    申請人從 LINE 退回通知按「修改後重送」→ 申請單帶入原本的內容（draft）→ 改好送出（submit 帶 editId）。
    同一個單號；部門、申請人、主管不能改；回到當初退回的那一關（前面核准過的不用再審），推 LINE 給那個人 */
-function lineWho(idToken) { const uid = idToken && typeof lineIdTokenUser === 'function' ? lineIdTokenUser(idToken) : ''; return uid ? nameOf(uid) : ''; }
+function lineWho(req) { const uid = webUid(req); return uid ? nameOf(uid) : ''; }
 function editable(id, who) {
   if (!who) throw new Error('請從 LINE 的退回通知按「修改後重送」');
   const sh = sheet(), r = findRow(sh, normId(id));
@@ -126,14 +150,14 @@ function editable(id, who) {
   if (rec.status !== '退回') throw new Error('這張單不是退回狀態，不能修改');
   return { sh: sh, r: r, rec: rec };
 }
-function draft(req) { return draftAs(lineWho(req.idToken), req.id); }
+function draft(req) { return draftAs(lineWho(req), req.id); }
 function draftAs(who, id) {
   const rec = editable(id, who).rec, rv = rec.review || {};
   return { ok: true, item: { id: rec.id, summary: rec.summary || {}, fields: (rec.fields || []).map(f => ({ id: f.id, value: f.value })),
     files: (rec.files || []).map(x => ({ name: x.name, size: x.size })), review: { by: typeof callName === 'function' ? callName(rv.by || '') : rv.by || '', note: rv.note || '' } } };
 }
-function resubmit(req) { return resubmitAs(lineWho(req.idToken), req); }
-function resubmitAs(who, req) {
+function resubmit(req) { return resubmitAs(lineWho(req), req, webId(req)); }
+function resubmitAs(who, req, wid) {
   const d = req.data || {}, s = d.summary || {};
   if (!s.title) throw new Error('缺少必填資料');
   const lock = LockService.getScriptLock(); lock.waitLock(20000);
@@ -148,7 +172,7 @@ function resubmitAs(who, req) {
     rec.lastReject = { by: rv.by || '', note: rv.note || '' };                                         // 給下一個審的人看上次為什麼退
     rec.stage = Math.max(0, Math.min(+rec.rejectAt || 0, c.length - 1));                                // 回到退回的那一關
     rec.status = c.length ? '待主管審核' : '已核准'; rec.review = null; rec.rejectAt = null;
-    rec.log.push({ at: now, by: old.name, action: '修改後重送' });
+    rec.log.push({ at: now, by: old.name, action: '修改後重送', via: (wid || {}).via || undefined, uid: (wid || {}).uid || undefined });
     rec.updated = now;
     if (+d.upload > 0) rec.upload = { key: Utilities.getUuid(), until: Date.now() + 2 * 3600e3 };
     e.sh.getRange(e.r, 1, 1, COLS.length).setValues([row(rec)]);
@@ -206,8 +230,9 @@ function track(req) {
   if (fails >= 30) throw new Error('查詢太多次，請 10 分鐘後再試');
   const name = half(req.name).trim();
   let id = normId(req.id), others = null;
-  if (!id && req.idToken && typeof lineIdTokenUser === 'function') {   // 從 LINE 打開、沒帶單號：自動帶這個人最新一張還在跑的單（一個部門通常同時只有一張）
-    const u = lineIdTokenUser(req.idToken), who = u ? nameOf(u) : '';
+  const wuid = req.idToken || req.session ? webUid(req) : '';   // 從 LINE 打開，或電腦掃碼登入過
+  if (!id && (req.idToken || req.session) && typeof nameOf === 'function') {   // 沒帶單號：自動帶這個人最新一張還在跑的單（一個部門通常同時只有一張）
+    const u = wuid, who = u ? nameOf(u) : '';
     const rel = who ? readAll().filter(x => { const s = x.summary || {}; return s.name === who || s.manager === who || chainOf(x).indexOf(who) >= 0; }) : [];
     const open = rel.filter(x => ['已結案', '退回'].indexOf(x.status) < 0), list = open.length ? open : rel;
     if (!list.length) throw new Error(who ? '目前沒有你的申請單' : '請先在 LINE 圖文選單「綁定通知」綁定自己');
@@ -216,7 +241,7 @@ function track(req) {
   }
   const sh = sheet(), r = id ? findRow(sh, id) : 0;
   const rec = r ? JSON.parse(sh.getRange(r, COLS.length).getValue()) : null;
-  const uid = rec && req.idToken && typeof lineIdTokenUser === 'function' ? lineIdTokenUser(req.idToken) : '';
+  const uid = rec ? wuid : '';
   const byLine = uid && typeof canSee === 'function' && canSee(rec, staffOf(uid), nameOf(uid));
   if (!rec || (!byLine && (!name || half((rec.summary || {}).name).trim() !== name))) {
     cache.put('tfails', String(fails + 1), 600);
@@ -324,7 +349,7 @@ function meetCalDays(weeks) {
 /* 看面談日曆的人：後台的 PIN 或 LINE 身分；都沒有就是一般同仁（只看得到可約／不可約） */
 function meetViewer(req) {
   if (req.pin) { try { return auth(req.pin); } catch (e) { } }
-  const uid = req.idToken && typeof lineIdTokenUser === 'function' ? lineIdTokenUser(req.idToken) : '';
+  const uid = webUid(req);
   return uid && typeof staffOf === 'function' ? staffOf(uid) : null;
 }
 /* 面談日曆（任何人）：每天每個時段 free／x（不可約）／past；數位發展部另外看得到 meet（哪張單、誰、確認了沒）和 busy（自己標的有事），edit＝可以編輯 */
@@ -401,7 +426,8 @@ function update(me, req, dry) {
     const p = req.payload || {};
     const now = new Date().toISOString();
     const note = String(p.note || '').slice(0, 2000);
-    const log = (action) => rec.log.push({ at: now, by: me.name, action: action, note: note || undefined });
+    const src = req.src || {};                             // 來源（呼叫的地方填）：via＝line（LINE 卡片）／liff（手機網頁）／pc（電腦掃碼登入）／pin（後台），uid＝按的那支 LINE
+    const log = (action) => rec.log.push({ at: now, by: me.name, action: action, note: note || undefined, via: src.via || undefined, uid: src.uid || undefined });
 
     switch (req.op) {
       case 'approve': {

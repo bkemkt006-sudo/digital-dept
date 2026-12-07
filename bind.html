@@ -38,11 +38,32 @@ window.liffReady = new Promise((ok, no) => { const s = document.createElement('s
 (function(){
   const $ = id => document.getElementById(id);
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  let C = {}, tok = '', who = { name: '', guess: '', choices: [], role: '' }, manual = false;
+  let C = {}, tok = '', who = { name: '', guess: '', choices: [], role: '' }, manual = false, codeFor = '';   // codeFor＝正在輸入綁定碼的名字（主管）
+  /* 電腦：用 LINE 登入（手機掃碼）後，後端發一把金鑰記在這台電腦（dd-session），之後申請單不用再掃 */
+  const SESS = 'dd-session';
+  const getSess = () => { try{ const s = JSON.parse(localStorage.getItem(SESS) || 'null'); return s && s.k && s.t > Date.now() ? s : null; }catch(e){ return null; } };
+  const dropSess = () => { try{ localStorage.removeItem(SESS); }catch(e){} };
+  const wantBack = () => { try{ return Date.now() - (+sessionStorage.getItem('dd-back') || 0) < 6e5; }catch(e){ return false; } };   // 10 分鐘內從申請單過來的
+  async function pcLogin(){
+    if(inClient() || !who.name || !tok) return;
+    const cur = getSess();
+    if(!cur || cur.n !== who.name){
+      const j = await call({ action:'pcLogin', ua: navigator.userAgent });
+      try{ localStorage.setItem(SESS, JSON.stringify({ k: j.session, n: j.name, t: Date.now() + (j.days || 90) * 864e5 })); }catch(e){}
+    }
+    if(wantBack()){ try{ sessionStorage.removeItem('dd-back'); }catch(e){} location.replace('index.html'); }   // 從申請單過來登入的：登入完回申請單
+  }
   const ROLE = { approver: '主管權限：可在 LINE 核准、退回', executor: '數位發展部權限：可在 LINE 排程、改進度', reviewer: '審核權限：部門同仁的申請會先給你審' };
   // 姓名 → 「部門・職稱」，讓同名的人分得出來
   const where = n => { const ds = C.departments || [], d = ds.find(x => (x.members || []).indexOf(n) >= 0) || ds.find(x => x.manager === n); if(!d) return ''; const t = (d.titles || {})[n]; return d.name + (t ? '・' + t : ''); };
-  const bindAs = (btn, name) => run(btn, '綁定中…', async () => { const j = await call({ action:'bindLine', name }); who.name = j.name; who.role = j.role || ''; render(); FX.burstAt && FX.burstAt($('unbindB').closest('.card'), 60); });
+  const bindAs = (btn, name, code) => run(btn, '綁定中…', async () => {
+    let j;
+    try{ j = await call({ action:'bindLine', name, code: code || '' }); }
+    catch(err){ if(err.needCode && codeFor !== name){ codeFor = name; return render(); } throw err; }   // 主管：出現綁定碼輸入格
+    codeFor = ''; who.name = j.name; who.role = j.role || '';
+    try{ await pcLogin(); }catch(e){}
+    render(); FX.burstAt && FX.burstAt($('unbindB').closest('.card'), 60);
+  });
   const inClient = () => { try{ return liff.isInClient(); }catch(e){ return false; } };   // 在 LINE 裡（不是電腦的一般瀏覽器）
   const api = () => ((C.backend || {}).url || '').trim();
   const toast = m => { const t = $('toast'); t.textContent = m; t.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('on'), 2200); };
@@ -51,13 +72,13 @@ window.liffReady = new Promise((ok, no) => { const s = document.createElement('s
   const only = t => { $('box').innerHTML = '<p style="margin:0">' + esc(t) + '</p>'; loaded(); };
 
   async function call(body){
-    body.idToken = tok;
+    if(tok) body.idToken = tok;
     const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 25000);
     try{
       const j = await (await fetch(api(), { method:'POST', body: JSON.stringify(body), signal: ctl.signal })).json();
-      if(!j.ok) throw new Error(j.error || '操作失敗');
+      if(!j.ok){ const e = new Error(j.error || '操作失敗'); e.needCode = !!j.needCode; throw e; }
       return j;
-    }catch(err){ throw new Error(err.name === 'AbortError' ? '連線逾時，請再試一次' : err.message); }
+    }catch(err){ const e = new Error(err.name === 'AbortError' ? '連線逾時，請再試一次' : err.message); e.needCode = !!err.needCode; throw e; }
     finally{ clearTimeout(t); }
   }
   async function run(btn, label, fn){
@@ -75,13 +96,40 @@ window.liffReady = new Promise((ok, no) => { const s = document.createElement('s
 
   function render(){
     if(who.name){
+      const pc = !inClient() && getSess();              // 電腦：這台已登入
       $('box').innerHTML = '<div class="d-head"><span class="st done">已綁定</span></div>' +
         '<h3 class="d-title" style="margin:10px 0 6px">' + esc(who.name) + '</h3>' +
         '<p style="margin:0 0 4px;color:var(--muted)">你的申請有進度會在 LINE 通知你。</p>' +
         (ROLE[who.role] ? '<p style="margin:0 0 4px;color:var(--accent);font-weight:500">' + ROLE[who.role] + '</p>' : '') +
-        '<div class="actions">' + (inClient() ? '<button type="button" class="primary" id="doneB">完成</button>' : '') + '<button type="button" class="ghost" id="unbindB">解除綁定</button></div>';
+        (pc ? '<p style="margin:0 0 4px;color:var(--muted)">這台電腦已登入，之後填申請單不用再掃碼。</p>' : '') +
+        '<div class="actions">' + (inClient() ? '<button type="button" class="primary" id="doneB">完成</button>' : '') +
+        (pc ? '<button type="button" class="primary" id="formB">填申請單</button><button type="button" class="ghost" id="outB">登出這台電腦</button>' : '') +
+        (tok ? '<button type="button" class="ghost" id="unbindB">解除綁定</button>' : '') + '</div>';
       if($('doneB')) $('doneB').onclick = () => { try{ liff.closeWindow(); }catch(e){} };
-      $('unbindB').onclick = e => run(e.target, '解除中…', async () => { await call({ action:'unbindLine' }); who.name = ''; who.role = ''; render(); toast('已解除綁定'); });
+      if($('formB')) $('formB').onclick = () => { location.href = 'index.html'; };
+      if($('outB')) $('outB').onclick = e => run(e.target, '登出中…', async () => {
+        const s = getSess(); dropSess();
+        if(s){ try{ await call({ action:'pcLogout', session: s.k }); }catch(err){} }
+        try{ if(liff.isLoggedIn()) liff.logout(); }catch(err){}
+        tok = ''; who = { name: '', guess: '', choices: [], role: '' }; loginBox(); toast('這台電腦已登出');
+      });
+      if($('unbindB')) $('unbindB').onclick = e => run(e.target, '解除中…', async () => { await call({ action:'unbindLine' }); dropSess(); who.name = ''; who.role = ''; render(); toast('已解除綁定'); });
+    }else if(codeFor){
+      // 主管、數位發展部：輸入數位發展部給的綁定碼（一人一組，用一次）
+      $('box').innerHTML = '<p style="margin:0;color:var(--muted)">綁定</p>' +
+        '<h3 class="d-title" style="margin:6px 0 4px">' + esc(codeFor) + '</h3>' +
+        (where(codeFor) ? '<p style="margin:0 0 12px;color:var(--muted)">' + esc(where(codeFor)) + '</p>' : '') +
+        '<div class="grid"><div class="fld full"><label class="lbl" for="bCode">綁定碼</label><input id="bCode" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="六位數字">' +
+        '<div class="hint">主管綁定要輸入綁定碼，請跟數位發展部拿。</div></div></div>' +
+        '<div class="err" id="bErr" hidden></div>' +
+        '<div class="actions"><button type="button" class="primary" id="codeB">確認綁定</button><button type="button" class="ghost" id="backB">重新選</button></div>';
+      $('codeB').onclick = e => {
+        const c = $('bCode').value.replace(/\D/g, '');
+        $('bErr').hidden = c.length === 6; $('bErr').textContent = '請輸入六位數字的綁定碼';
+        if(c.length === 6) bindAs(e.target, codeFor, c);
+      };
+      $('bCode').onkeydown = e => { if(e.key === 'Enter') $('codeB').click(); };
+      $('backB').onclick = () => { codeFor = ''; manual = true; render(); };
     }else if(who.guess && !manual){
       // 從 LINE 名字認出是誰：按一下就綁定
       $('box').innerHTML = '<p style="margin:0;color:var(--muted)">你是</p>' +
@@ -121,7 +169,23 @@ window.liffReady = new Promise((ok, no) => { const s = document.createElement('s
     loaded();
   }
 
+  /* 電腦等一般瀏覽器：這台登入過就顯示是誰；沒有就先用 LINE 登入（手機掃 QR 碼），登入完回到這頁 */
+  function loginBox(){
+    $('box').innerHTML = '<p style="margin:0">在電腦上要先登入 LINE，才知道你是誰。用手機 LINE 掃碼，只要一次，這台電腦會記住。</p>' +
+      '<div class="actions"><button type="button" class="primary" id="loginB">用 LINE 登入</button></div>';
+    $('loginB').onclick = () => liff.login({ redirectUri: location.origin + location.pathname });
+    loaded();
+  }
+  async function pcStart(){
+    const s = getSess();
+    if(s && !wantBack()){
+      try{ const j = await call({ action:'whoami', session: s.k }); if(j.name){ who = { name: j.name, guess: '', choices: [], role: j.role || '' }; return render(); } }catch(e){}
+      dropSess();
+    }
+    loginBox();
+  }
   (async () => {
+    try{ if(new URLSearchParams(location.search).get('back')) sessionStorage.setItem('dd-back', Date.now()); }catch(e){}
     C = await window.cfgReady;
     const m = C.meta || {};
     FX.initHeroStage(FX.applyStyle(new URLSearchParams(location.search).get('style') || m.style || 'firefly'));
@@ -138,16 +202,15 @@ window.liffReady = new Promise((ok, no) => { const s = document.createElement('s
     liff.init({ liffId: lid }).then(async () => {
       if(!liff.isLoggedIn()){
         if(inLine) return only('請從 LINE 圖文選單的「綁定通知」打開。');
-        // 電腦等一般瀏覽器：先用 LINE 登入（手機掃 QR 碼），登入完回到這頁
-        $('box').innerHTML = '<p style="margin:0">在電腦上要先登入 LINE，才知道你是誰。</p>' +
-          '<div class="actions"><button type="button" class="primary" id="loginB">用 LINE 登入</button></div>';
-        $('loginB').onclick = () => liff.login({ redirectUri: location.origin + location.pathname });
-        return loaded();
+        return pcStart();
       }
       tok = liff.getIDToken() || '';
-      if(!tok) return only('沒有取得 LINE 身分，請重新整理再試一次。');
-      const j = await call({ action:'whoami' });
+      if(!tok) return inLine ? only('沒有取得 LINE 身分，請重新整理再試一次。') : pcStart();
+      let j;
+      try{ j = await call({ action:'whoami' }); }
+      catch(err){ if(inLine) throw err; try{ liff.logout(); }catch(e){} tok = ''; return pcStart(); }   // 電腦：LINE 登入過期了，回到登入
       who = { name: j.name || '', guess: j.guess || '', choices: j.choices || [], role: j.role || '' };
+      try{ await pcLogin(); }catch(e){}
       render();
     }).catch(err => only(err.message || '請從 LINE 圖文選單的「綁定通知」打開。'));
   })();

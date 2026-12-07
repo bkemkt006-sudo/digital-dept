@@ -2,6 +2,7 @@
 // node tests/server.js → http://localhost:8791/ （後台測試 PIN 在 gas.js：boss-pin-1、exec-pin-1）
 // 模擬某人從 LINE 打開：在頁面的主控台執行
 //   localStorage.setItem('sim', JSON.stringify(await (await fetch('/__sim?name=邱昱華')).json())) 再重新整理；localStorage.removeItem('sim') 回到一般瀏覽器
+// 模擬電腦用 LINE 掃碼登入（不是在 LINE 裡）：網址加 &pc=1（/__sim?name=高苗琳&pc=1），存進 sim 後開 bind.html
 // /__state 看推播給誰、綁定名單、需求列；/__rec?id=單號 看單子內容
 const http = require('http'), fs = require('fs'), path = require('path');
 const { createEnv } = require('./gas.js');
@@ -11,8 +12,8 @@ const env = createEnv(repo);
 const names = {};   // uid → 名字（看推播給誰）
 const mime = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'application/javascript; charset=utf-8', '.json': 'application/json; charset=utf-8', '.png': 'image/png', '.pdf': 'application/pdf', '.svg': 'image/svg+xml' };
 const STUB = `<script>(function(){ var s = null; try{ s = JSON.parse(localStorage.getItem('sim') || 'null'); }catch(e){}
-  if(s){ var ua = navigator.userAgent + ' Line/14.0.0'; try{ Object.defineProperty(navigator, 'userAgent', { get: function(){ return ua; } }); }catch(e){} }
-  window.liff = { init: function(){ return Promise.resolve(); }, isLoggedIn: function(){ return !!s; }, isInClient: function(){ return !!s; }, getIDToken: function(){ return s ? s.tok : null; },
+  if(s && !s.pc){ var ua = navigator.userAgent + ' Line/14.0.0'; try{ Object.defineProperty(navigator, 'userAgent', { get: function(){ return ua; } }); }catch(e){} }
+  window.liff = { init: function(){ return Promise.resolve(); }, isLoggedIn: function(){ return !!s; }, isInClient: function(){ return !!s && !s.pc; }, logout: function(){ try{ localStorage.removeItem('sim'); }catch(e){} s = null; }, getIDToken: function(){ return s ? s.tok : null; },
     closeWindow: function(){ document.title = 'CLOSED'; }, login: function(){ document.title = 'LOGIN'; } };
 })();</script>`;
 const body = req => new Promise(ok => { const c = []; req.on('data', d => c.push(d)); req.on('end', () => ok(Buffer.concat(c).toString('utf8'))); });
@@ -26,7 +27,7 @@ http.createServer(async (req, res) => {
       const b = await body(req);
       return json(res, JSON.parse(env.sandbox.doPost({ postData: { contents: b } }).text));
     }
-    if (u.pathname === '/__sim') { const n = u.searchParams.get('name'), x = env.user(n, u.searchParams.get('display') || n); names[x.uid] = n; return json(res, x); }
+    if (u.pathname === '/__sim') { const n = u.searchParams.get('name'), x = env.user(n, u.searchParams.get('display') || n); names[x.uid] = n; if (u.searchParams.get('pc')) x.pc = true; return json(res, x); }
     if (u.pathname === '/__hook') { const q = JSON.parse(await body(req)); const n0 = env.state.replies.length;
       if (q.text) env.text(q.uid, q.text); else env.pb(q.uid, q.data, q.params);
       return json(res, { replies: env.state.replies.slice(n0).map(r => r.messages.map(alt)) }); }

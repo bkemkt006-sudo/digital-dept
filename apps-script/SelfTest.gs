@@ -115,7 +115,7 @@ function testReturn() {
   let id;
   QUIET = true;                                          // 建立時不通知、不寄信
   try {
-    id = submit({ prefix: 'DD', data: {
+    id = submitAs(ex.name, { prefix: 'DD', data: {       // 申請人是數位發展部（送單要驗本人）：這裡直接當作本人
       summary: { dept: '數位發展部', name: ex.name, manager: ex.name, type: '其他', pri: '一般', title: TEST_RETURN_TITLE, due: '' },
       fields: [F('dept', '申請部門', '數位發展部'), F('name', '申請人', ex.name), F('manager', '部門主管', ex.name), F('type', '需求類型', '其他'), F('title', '需求標題', TEST_RETURN_TITLE),
         F('now', '現況與問題', '這是測試單：打開修改頁時，這段文字要已經帶好。', true), F('want', '期望結果', '改幾個字再按「修改後重送」。', true), F('pri', '優先等級', '一般'), F('ok', '確認', '已確認')] } }).id;

@@ -40,6 +40,8 @@ const pushTo = (e, uid) => e.state.pushes.filter(p => p.to === uid);
 const lastReply = e => e.state.replies[e.state.replies.length - 1];
 const alt = m => m.altText || m.text || '';
 const slotOf = (cal, at) => (cal.days.find(x => x.d === at.slice(0, 10)) || { s: [] }).s[cal.slots.indexOf(at.slice(11))] || {};   // 面談日曆上某個時段
+// 綁定：主管要綁定碼（數位發展部在後台產生），同仁直接綁
+const bindLine = (e, u, name) => { let code = ''; try { code = e.run('guarded(' + JSON.stringify(name) + ') ? bindCodeFor(' + JSON.stringify(name) + ') : ""'); } catch (x) { } return e.post({ action: 'bindLine', idToken: u.tok, name: name, code: code }); };
 const freeOf = cal => { const out = []; cal.days.forEach(x => x.s.forEach((v, k) => { if (v.st === 'free') out.push(x.d + 'T' + cal.slots[k]); })); return out; };
 
 /* 1. 內建 selfTest */
@@ -61,13 +63,13 @@ const A = e.user('邱昱華', '邱昱華'), B = e.user('高苗琳', '苗琳 Miao
 {
   const w = e.post({ action: 'whoami', idToken: A.tok });
   ok('綁定頁 whoami：從 LINE 名字猜到本人', w.ok && w.guess === '邱昱華', JSON.stringify(w));
-  ok('綁定 邱昱華（同仁，無權限）', e.post({ action: 'bindLine', idToken: A.tok, name: '邱昱華' }).role === '');
+  ok('綁定 邱昱華（同仁，無權限）', bindLine(e, A, '邱昱華').role === '');
   const wb = e.post({ action: 'whoami', idToken: B.tok });
   ok('whoami：「苗琳 Miao」猜到 高苗琳', wb.guess === '高苗琳', JSON.stringify(wb));
-  ok('綁定 高苗琳＝審核權限（reviewer）', e.post({ action: 'bindLine', idToken: B.tok, name: '高苗琳' }).role === 'reviewer');
-  ok('綁定 黃淑芬＝approver', e.post({ action: 'bindLine', idToken: C.tok, name: '黃淑芬' }).role === 'approver');
-  ok('綁定 謝道昇＝executor', e.post({ action: 'bindLine', idToken: D.tok, name: '謝道昇' }).role === 'executor');
-  ok('不在名單的名字不能綁', e.post({ action: 'bindLine', idToken: Z.tok, name: '不存在的人' }).ok === false);
+  ok('綁定 高苗琳＝審核權限（reviewer）', bindLine(e, B, '高苗琳').role === 'reviewer');
+  ok('綁定 黃淑芬＝approver', bindLine(e, C, '黃淑芬').role === 'approver');
+  ok('綁定 謝道昇＝executor', bindLine(e, D, '謝道昇').role === 'executor');
+  ok('不在名單的名字不能綁', bindLine(e, Z, '不存在的人').ok === false);
   ok('沒有 LINE 身分不能綁', e.post({ action: 'bindLine', idToken: 'fake', name: '邱昱華' }).ok === false);
   ok('已綁定再 whoami 直接回名字', e.post({ action: 'whoami', idToken: A.tok }).name === '邱昱華');
 
@@ -268,7 +270,7 @@ sec('4. 關卡計算（各種身分）');
   ok('廠務管理部 邱曉菁 → 曾品荃 → 黃淑芬', chain('廠務管理部', '邱曉菁') === '["曾品荃","黃淑芬"]');
   ok('名單沒有的人（其他自行輸入）→ 部門主管 → 黃淑芬', chain('倉儲物流部', '新來的') === '["吳慶財","黃淑芬"]');
   const n0 = e.state.pushes.length;
-  const s = e.post({ action: 'submit', prefix: 'DD', data: form({ dept: '營業管理部', name: '黃淑芬', manager: '黃淑芬', type: '其他', pri: '一般', title: '主管自己提' }) });
+  const s = e.post({ action: 'submit', prefix: 'DD', idToken: C.tok, data: form({ dept: '營業管理部', name: '黃淑芬', manager: '黃淑芬', type: '其他', pri: '一般', title: '主管自己提' }) });
   ok('黃淑芬自己提：直接已核准、推給數位發展部排程', e.rec(s.id).status === '已核准' && e.state.pushes.length === n0 + 1 && e.state.pushes[n0].to === D.uid);
   // 組織圖每個人都算得出關卡、最後一關都是黃淑芬
   const org = e.run('orgData()'); let bad = [];
@@ -371,14 +373,14 @@ sec('8. 風險實測（確認目前的實際行為，✓＝行為如描述）');
   f.text('U' + 'a'.repeat(32), '綁定 黃淑芬', true); f.text('U' + 'b'.repeat(32), '綁定 黃淑芬', true);
   const rows = f.state.sheets['LINE綁定'].rows.length - 1;
   const real = f.user('黃淑芬', '淑芬');
-  const r = f.post({ action: 'bindLine', idToken: real.tok, name: '黃淑芬' });
-  ok('【風險】偽造的 webhook 可以把假 LINE ID 綁成黃淑芬（寫入 ' + rows + ' 列），真的黃淑芬就綁不進去', rows === 2 && r.ok === false, JSON.stringify(r));
+  const r = bindLine(f, real, '黃淑芬');
+  ok('【已補】偽造的 webhook 綁不了黃淑芬（主管要綁定碼，寫入 ' + rows + ' 列），真的黃淑芬用綁定碼綁得上', rows === 0 && r.ok === true && r.role === 'approver', JSON.stringify(r));
   const g = createEnv(repo);
   for (let i = 0; i < 30; i++) g.post({ action: 'track', id: 'DD9999-001', name: 'x' });
   const s = g.post({ action: 'submit', prefix: 'DD', data: form({ dept: '財務部', name: '葉雅菁', manager: '劉怡伶', type: '其他', pri: '一般', title: 't' }) });
   ok('【風險】任何人亂查 30 次 → 全公司姓名查進度鎖 10 分鐘', g.post({ action: 'track', id: s.id, name: '葉雅菁' }).ok === false);
   const h = createEnv(repo); const m = h.user('劉怡伶');
-  h.post({ action: 'bindLine', idToken: m.tok, name: '劉怡伶' });
+  bindLine(h, m, '劉怡伶');
   for (let i = 0; i < 5; i++) h.post({ action: 'submit', prefix: 'DD', data: form({ dept: '財務部', name: '亂填的人' + i, manager: '劉怡伶', type: '其他', pri: '一般', title: '垃圾單' + i }) });
   ok('【風險】不用登入就能送單，每張都會推播給主管（5 張垃圾單＝' + h.state.pushes.length + ' 則額度）', h.state.pushes.length === 5);
 }
@@ -429,7 +431,7 @@ sec('10. testReturn（自己測退回重送，不吵主管）');
   const D2 = t.user('謝道昇'), C2 = t.user('黃淑芬');
   let err = ''; try { t.run('testReturn()'); } catch (x) { err = x.message; }
   ok('還沒綁定時擋下並提示先綁定', /綁定/.test(err), err);
-  t.post({ action: 'bindLine', idToken: D2.tok, name: '謝道昇' }); t.post({ action: 'bindLine', idToken: C2.tok, name: '黃淑芬' });
+  bindLine(t, D2, '謝道昇'); bindLine(t, C2, '黃淑芬');
   t.run('testReturn()');
   const id = t.state.props['test:return'], r0 = t.rec(id);
   ok('建立測試單 ' + id + '：退回狀態、關卡只有自己', r0.status === '退回' && JSON.stringify(r0.chain) === '["謝道昇"]' && r0.test === true);
@@ -461,7 +463,7 @@ sec('11. 排程日曆（空檔／可接小案／滿）');
   const t = createEnv(repo, { fakeDate: true });
   t.state.now = '2026-12-07T02:00:00Z';   // 週一 10:00（台灣）
   const D3 = t.user('謝道昇'), A3 = t.user('邱昱華');
-  t.post({ action: 'bindLine', idToken: D3.tok, name: '謝道昇' }); t.post({ action: 'bindLine', idToken: A3.tok, name: '邱昱華' });
+  bindLine(t, D3, '謝道昇'); bindLine(t, A3, '邱昱華');
   const st = (s, d) => (s.days.find(x => x.d === d) || {}).st;
   const s0 = t.post({ action: 'schedule' });
   ok('沒有排程：最快可開始、小案最快都是明天，今天算已過', s0.earliest === '2026-12-08' && s0.small === '2026-12-08' && st(s0, '2026-12-07') === 'past' && st(s0, '2026-12-08') === 'free', JSON.stringify(s0).slice(0, 160));
@@ -496,6 +498,125 @@ sec('11. 排程日曆（空檔／可接小案／滿）');
     ok('排程卡結構正確', !bad.length, bad.join('；')); }
   t.state.now = '2027-04-01T02:00:00Z';
   ok('過期的標記自動丟掉', t.run('Object.keys(planMarks()).length') === 0);
+}
+
+/* 12. 主管身分：綁定碼、電腦掃碼登入、送單要本人、紀錄記來源 */
+sec('12. 主管身分（綁定碼、電腦掃碼登入、送單要本人、紀錄來源）');
+{
+  const t = createEnv(repo);
+  const A = t.user('邱昱華'), B = t.user('高苗琳'), X = t.user('路人甲', '路人甲'), C = t.user('黃淑芬'), D = t.user('謝道昇'), M = t.user('劉怡伶');
+  const binds = () => (t.state.sheets['LINE綁定'] || { rows: [[]] }).rows.slice(1).map(r => r[0]);
+  const codeOf = (items, n) => (items.find(x => x.name === n) || {});
+  const sub = (extra, sum) => t.post(Object.assign({ action: 'submit', prefix: 'DD', data: form(Object.assign({ type: '其他', pri: '一般', title: '身分測試' }, sum)) }, extra));
+  t.run("tab('外號', ['外號', '姓名']).appendRow(['總經理', '王大明'])");
+
+  // 綁定碼
+  let r = t.post({ action: 'bindLine', idToken: X.tok, name: '高苗琳' });
+  ok('主管沒帶綁定碼：綁不上、回 needCode（綁定頁出現輸入格）', r.ok === false && r.needCode === true && !binds().length, JSON.stringify(r));
+  ok('黃淑芬、謝道昇、不在組織圖的總經理也都要綁定碼', ['黃淑芬', '謝道昇', '王大明'].every(n => t.post({ action: 'bindLine', idToken: X.tok, name: n }).needCode === true) && !binds().length);
+  ok('同仁不用綁定碼，直接綁', t.post({ action: 'bindLine', idToken: A.tok, name: '邱昱華' }).ok === true && binds().join() === '邱昱華');
+  ok('主管 PIN 不能產生綁定碼（只有數位發展部）', t.post({ action: 'bindCode', pin: 'boss-pin-1', name: '高苗琳' }).ok === false);
+  ok('沒 PIN 不能看綁定碼', t.post({ action: 'bindCodes' }).ok === false && t.post({ action: 'bindCodes', pin: 'x' }).ok === false);
+  ok('同仁的名字不能產生綁定碼', t.post({ action: 'bindCode', pin: 'exec-pin-1', name: '邱昱華' }).ok === false);
+  r = t.post({ action: 'bindCode', pin: 'exec-pin-1', name: '高苗琳' });
+  const code = codeOf(r.items, '高苗琳').code;
+  ok('數位發展部產生綁定碼：六位數、清單有黃淑芬／謝道昇／各主管／總經理', r.ok && /^[1-9]\d{5}$/.test(code) && ['黃淑芬', '謝道昇', '高苗琳', '劉怡伶', '黃沛瑜', '林軒竹', '王大明'].every(n => r.items.some(x => x.name === n)) && !r.items.some(x => x.name === '邱昱華'), JSON.stringify(r.items.map(x => x.name)));
+  r = t.post({ action: 'bindLine', idToken: X.tok, name: '高苗琳', code: code === '999999' ? '111111' : '999999' });
+  ok('綁定碼不對：綁不上', r.ok === false && r.needCode === true && binds().indexOf('高苗琳') < 0, r.error);
+  ok('拿高苗琳的綁定碼綁不了黃淑芬', t.post({ action: 'bindLine', idToken: X.tok, name: '黃淑芬', code: code }).ok === false && binds().indexOf('黃淑芬') < 0);
+  r = t.post({ action: 'bindLine', idToken: B.tok, name: '高苗琳', code: ' ' + code.slice(0, 3) + ' ' + code.slice(3) });
+  ok('綁定碼正確（中間有空白也行）：綁上、有審核權限', r.ok && r.role === 'reviewer' && binds().indexOf('高苗琳') >= 0, JSON.stringify(r));
+  r = t.post({ action: 'bindCodes', pin: 'exec-pin-1' });
+  ok('綁上後綁定碼作廢：清單顯示已綁 1 支、沒有碼', codeOf(r.items, '高苗琳').bound === 1 && codeOf(r.items, '高苗琳').code === '');
+  ok('同一組綁定碼不能再給別支 LINE 用', t.post({ action: 'bindLine', idToken: X.tok, name: '高苗琳', code: code }).ok === false && binds().filter(n => n === '高苗琳').length === 1);
+  ok('已經綁好的人重開綁定頁不用再輸入', t.post({ action: 'bindLine', idToken: B.tok, name: '高苗琳' }).already === true);
+  { const c1 = codeOf(t.post({ action: 'bindCode', pin: 'exec-pin-1', name: '黃淑芬' }).items, '黃淑芬').code;
+    const c2 = codeOf(t.post({ action: 'bindCode', pin: 'exec-pin-1', name: '黃淑芬' }).items, '黃淑芬').code;
+    const rows = t.state.sheets['綁定碼'].rows.filter(x => x[0] === '黃淑芬');
+    ok('重新產生會蓋掉舊的（只留一組）', rows.length === 1 && String(rows[0][1]) === c2);
+    if (c1 !== c2) ok('舊的綁定碼失效', t.post({ action: 'bindLine', idToken: X.tok, name: '黃淑芬', code: c1 }).ok === false); else pass++;
+    t.state.sheets['綁定碼'].rows.find(x => x[0] === '黃淑芬')[3] = '2020/01/01 00:00';
+    ok('過期的綁定碼不能用', t.post({ action: 'bindLine', idToken: C.tok, name: '黃淑芬', code: c2 }).ok === false && binds().indexOf('黃淑芬') < 0);
+    const c3 = codeOf(t.post({ action: 'bindCode', pin: 'exec-pin-1', name: '黃淑芬' }).items, '黃淑芬').code;
+    ok('試算表把到期時間轉成日期格式也認得', (t.state.sheets['綁定碼'].rows.find(x => x[0] === '黃淑芬')[3] = new Date(Date.now() + 864e5), t.post({ action: 'bindLine', idToken: C.tok, name: '黃淑芬', code: c3 }).role === 'approver')); }
+  { const cd = codeOf(t.post({ action: 'bindCode', pin: 'exec-pin-1', name: '謝道昇' }).items, '謝道昇').code, wrong = cd === '123456' ? '654321' : '123456';
+    for (let i = 0; i < 5; i++) t.post({ action: 'bindLine', idToken: X.tok, name: '謝道昇', code: wrong });
+    r = t.post({ action: 'bindLine', idToken: D.tok, name: '謝道昇', code: cd });
+    ok('同一個名字錯 5 次：鎖 10 分鐘，連對的也不行', r.ok === false && /太多次/.test(r.error), r.error);
+    const cm = codeOf(t.post({ action: 'bindCode', pin: 'exec-pin-1', name: '劉怡伶' }).items, '劉怡伶').code;
+    ok('只鎖那個名字，別人照常綁', t.post({ action: 'bindLine', idToken: M.tok, name: '劉怡伶', code: cm }).ok === true);
+    Object.keys(t.state.cache).forEach(k => { if (/^cfail:/.test(k)) delete t.state.cache[k]; });
+    ok('鎖解開後用對的綁定碼綁上', t.post({ action: 'bindLine', idToken: D.tok, name: '謝道昇', code: cd }).role === 'executor'); }
+  { const n = binds().length; t.text(X.uid, '綁定 曾品荃');
+    ok('聊天室傳「綁定 主管名字」不會綁，回覆叫他到綁定頁輸入綁定碼', binds().length === n && /綁定碼/.test(JSON.stringify(lastReply(t)))); }
+
+  // 送單：主管的名字要本人
+  r = sub({}, { dept: '營業管理部', name: '黃淑芬', manager: '黃淑芬' });
+  ok('電腦沒登入、申請人選黃淑芬：擋下（原本會免審直接已核准）', r.ok === false && r.needLogin === true && /掃碼登入/.test(r.error), JSON.stringify(r));
+  ok('電腦沒登入、申請人選部門主管：擋下（原本會跳過部門主管那關）', sub({}, { dept: '財務部', name: '劉怡伶', manager: '劉怡伶' }).needLogin === true);
+  r = sub({ idToken: X.tok }, { dept: '影音設計部', name: '高苗琳', manager: '黃淑芬' });
+  ok('LINE 沒綁定的人填主管名字：擋下、也不會被自動綁成主管', r.ok === false && r.needLogin === true && /綁定/.test(r.error) && binds().filter(n => n === '高苗琳').length === 1, JSON.stringify(r));
+  ok('同仁用自己的 LINE 填主管名字：擋下', sub({ idToken: A.tok }, { dept: '影音設計部', name: '高苗琳', manager: '黃淑芬' }).needLogin === true);
+  ok('沒有任何單被偷送進來', !t.state.sheets['需求'] || t.state.sheets['需求'].rows.length <= 1);
+  r = sub({}, { dept: '財務部', name: '葉雅菁', manager: '劉怡伶' });
+  ok('同仁電腦送單不用登入，紀錄記「電腦（沒驗身分）」', r.ok && t.rec(r.id).log[0].via === 'web' && !t.rec(r.id).log[0].uid && JSON.stringify(t.rec(r.id).chain) === '["劉怡伶","黃淑芬"]');
+  r = sub({ idToken: C.tok }, { dept: '營業管理部', name: '黃淑芬', manager: '黃淑芬' });
+  ok('黃淑芬本人從 LINE 送：照舊不用審，紀錄記手機網頁＋她的 LINE', r.ok && t.rec(r.id).status === '已核准' && t.rec(r.id).log[0].via === 'liff' && t.rec(r.id).log[0].uid === C.uid);
+
+  // 電腦掃碼登入
+  ok('沒綁定的 LINE 掃碼：不發金鑰', t.post({ action: 'pcLogin', idToken: X.tok }).ok === false);
+  ok('沒有 LINE 身分不能登入電腦', t.post({ action: 'pcLogin' }).ok === false && t.post({ action: 'pcLogin', idToken: 'fake' }).ok === false);
+  r = t.post({ action: 'pcLogin', idToken: B.tok, ua: '=cmd Mozilla/5.0 測試瀏覽器' });
+  const key = r.session;
+  ok('高苗琳掃碼登入：拿到金鑰、90 天', r.ok && r.name === '高苗琳' && key.length >= 40 && r.days === 90, JSON.stringify(r));
+  { const row = t.state.sheets['電腦登入'].rows[1];
+    ok('試算表只存金鑰的雜湊（看得到試算表也冒用不了）、瀏覽器欄不會變公式', row.join('|').indexOf(key) < 0 && /^s[0-9a-f]{64}$/.test(row[2]) && row[0] === '高苗琳' && row[1] === B.uid && !/^[=+\-@]/.test(row[5]), row.join('|')); }
+  r = t.post({ action: 'whoami', session: key });
+  ok('之後只帶金鑰就知道是誰（不用再掃）', r.ok && r.name === '高苗琳' && r.role === 'reviewer');
+  ok('亂編的金鑰沒用', t.post({ action: 'whoami', session: 'x'.repeat(72) }).ok === false && sub({ session: 'x'.repeat(72) }, { dept: '影音設計部', name: '高苗琳', manager: '黃淑芬' }).needLogin === true);
+  r = sub({ session: key }, { dept: '影音設計部', name: '高苗琳', manager: '黃淑芬' });
+  ok('登入過的電腦：高苗琳送自己的單，跳過自己那關，紀錄記電腦登入＋她的 LINE', r.ok && JSON.stringify(t.rec(r.id).chain) === '["黃淑芬"]' && t.rec(r.id).log[0].via === 'pc' && t.rec(r.id).log[0].uid === B.uid, JSON.stringify(r));
+  ok('登入成高苗琳的電腦不能用黃淑芬的名字送', sub({ session: key }, { dept: '營業管理部', name: '黃淑芬', manager: '黃淑芬' }).needLogin === true);
+  ok('金鑰不能拿來綁定、解除綁定（要當場用 LINE 登入）', t.post({ action: 'bindLine', session: key, name: '邱昱華' }).ok === false && t.post({ action: 'unbindLine', session: key }).ok === false && binds().indexOf('高苗琳') >= 0);
+
+  // 電腦上審核、紀錄來源
+  const tk = sub({ idToken: A.tok }, { dept: '影音設計部', name: '邱昱華', manager: '高苗琳' });
+  r = t.post({ action: 'track', session: key, id: tk.id });
+  ok('登入過的電腦開查進度：看得到完整內容、輪到她審', r.ok && r.item.canReview === true && Array.isArray(r.item.fields));
+  ok('沒帶單號：自動帶她要處理的單', (t.post({ action: 'track', session: key }).item || {}).id === tk.id);
+  r = t.post({ action: 'lineAct', session: key, id: tk.id, op: 'approve' });
+  { const l = t.rec(tk.id).log.slice(-1)[0];
+    ok('電腦上核准：紀錄記「電腦登入」和按的那支 LINE', r.ok && t.rec(tk.id).stage === 1 && l.by === '高苗琳' && l.via === 'pc' && l.uid === B.uid, JSON.stringify(l)); }
+  t.pb(C.uid, 'a=approve&id=' + tk.id);
+  { const l = t.rec(tk.id).log.slice(-1)[0];
+    ok('LINE 卡片上核准：紀錄記「LINE 卡片」和按的那支 LINE', t.rec(tk.id).status === '已核准' && l.by === '黃淑芬' && l.via === 'line' && l.uid === C.uid, JSON.stringify(l)); }
+  t.post({ action: 'update', pin: 'exec-pin-1', id: tk.id, op: 'plan', payload: { owner: '謝道昇', start: '2099-01-05', end: '2099-01-09' }, src: { via: 'line', uid: 'U' + 'f'.repeat(32) } });
+  { const l = t.rec(tk.id).log.slice(-1)[0];
+    ok('後台 PIN 操作：記「後台 PIN」，前端自己塞的來源不採用', /^排程/.test(l.action) && l.via === 'pin' && !l.uid, JSON.stringify(l)); }
+  { const tk2 = sub({ idToken: A.tok }, { dept: '影音設計部', name: '邱昱華', manager: '高苗琳' });
+    r = t.post({ action: 'lineAct', idToken: B.tok, id: tk2.id, op: 'approve' });
+    ok('手機網頁（看詳細頁）核准：記「手機網頁」', r.ok && t.rec(tk2.id).log.slice(-1)[0].via === 'liff' && t.rec(tk2.id).log.slice(-1)[0].uid === B.uid); }
+  r = t.post({ action: 'track', id: tk.id, name: '邱昱華' });
+  ok('查進度頁不會露出 LINE ID 和來源', r.ok && JSON.stringify(r).indexOf(B.uid) < 0 && JSON.stringify(r).indexOf(C.uid) < 0 && !r.item.log.some(l => 'via' in l || 'uid' in l));
+
+  // 登出、過期、解除綁定、上限
+  ok('登出這台電腦：金鑰失效', t.post({ action: 'pcLogout', session: key }).removed === 1 && t.post({ action: 'whoami', session: key }).ok === false && sub({ session: key }, { dept: '影音設計部', name: '高苗琳', manager: '黃淑芬' }).needLogin === true);
+  { const k2 = t.post({ action: 'pcLogin', idToken: B.tok }).session;
+    t.state.sheets['電腦登入'].rows.find(x => x[1] === B.uid)[4] = '2020/01/01 00:00';
+    ok('過期的金鑰失效', t.post({ action: 'whoami', session: k2 }).ok === false);
+    for (let i = 0; i < 7; i++) t.post({ action: 'pcLogin', idToken: B.tok });
+    ok('同一支 LINE 最多記 5 台電腦，過期的自動清掉', t.state.sheets['電腦登入'].rows.filter(x => x[1] === B.uid).length === 5);
+    const k3 = t.post({ action: 'pcLogin', idToken: M.tok }).session, k4 = t.post({ action: 'pcLogin', idToken: B.tok }).session;
+    t.post({ action: 'unbindLine', idToken: B.tok });
+    ok('解除綁定：那支 LINE 登入過的電腦全部登出，別人的不受影響', t.post({ action: 'whoami', session: k4 }).ok === false && !t.state.sheets['電腦登入'].rows.some(x => x[1] === B.uid) && t.post({ action: 'whoami', session: k3 }).name === '劉怡伶');
+    r = t.post({ action: 'bindLine', idToken: B.tok, name: '高苗琳' });
+    ok('解除後要重綁：又要新的綁定碼', r.ok === false && r.needCode === true);
+    t.state.sheets['LINE綁定'].rows = t.state.sheets['LINE綁定'].rows.filter(x => x[1] !== M.uid);
+    ok('數位發展部在試算表刪掉綁定列：那台電腦的金鑰跟著失效', t.post({ action: 'whoami', session: k3 }).ok === false); }
+  { t.run("bindTab().appendRow(['曾品荃', 'U" + '9'.repeat(32) + "', '', ''])");
+    ok('上線前就綁好的主管不用重綁：照樣有審核身分', t.run("actorOf(viewerOf('U" + '9'.repeat(32) + "')).name") === '曾品荃'); }
+  const bad = lintAll(t, 'guard');
+  ok('這一段的 LINE 訊息結構正確', !bad.length, bad.slice(0, 3).join('；'));
 }
 
 console.log('\n════ 通過 ' + pass + '，失敗 ' + fails.length + ' ════');

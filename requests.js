@@ -89,7 +89,7 @@
       '<div class="card rq-tools" data-reveal><div class="chips-f" id="chipsF" role="tablist" aria-label="狀態"></div>' +
       '<div class="rq-row"><input type="text" id="rqQ" placeholder="搜尋單號、標題、申請人…" value="' + esc(q) + '">' +
       '<select id="rqDept"><option value="">全部部門</option>' + ((CFG.departments||[]).map(d => '<option' + (d.name===dept?' selected':'') + '>' + esc(d.name) + '</option>').join('')) + '</select>' +
-      '<button type="button" id="rqCsv">匯出 CSV</button><button type="button" id="rqRefresh" aria-label="重新整理">↻ 重新整理</button></div></div>' +
+      '<button type="button" id="rqCsv">匯出 CSV</button>' + (ME.role === 'executor' ? '<button type="button" id="rqCodes">主管綁定碼</button>' : '') + '<button type="button" id="rqRefresh" aria-label="重新整理">↻ 重新整理</button></div></div>' +
       '<div id="rqList" class="rq-list" aria-live="polite"><div class="loading">讀取中…</div></div>' +
       '<div class="drawer-bg" id="dBg" hidden></div><aside class="drawer" id="drawer" aria-hidden="true" tabindex="-1"></aside>';
     FX.reveal(root());
@@ -98,6 +98,7 @@
     $('rqDept').onchange = e => { dept = e.target.value; list(); };
     $('rqRefresh').onclick = () => load(true);
     $('rqCsv').onclick = csv;
+    if($('rqCodes')) $('rqCodes').onclick = () => openD(CODES_ID);
     $('chipsF').onclick = e => { const b = e.target.closest('[data-f]'); if(!b) return; filter = b.dataset.f; chips(); list(); };
     $('rqList').onclick = e => { const r = e.target.closest('[data-id]'); if(r) openD(r.dataset.id); };
     $('rqList').onkeydown = e => { if(e.key === 'Enter'){ const r = e.target.closest('[data-id]'); if(r) openD(r.dataset.id); } };
@@ -156,7 +157,29 @@
   /* ---------- 明細抽屜 ---------- */
   function openD(id){ openId = id; drawD(); $('dBg').hidden = false; requestAnimationFrame(() => { $('dBg').classList.add('in'); $('drawer').classList.add('in'); }); $('drawer').setAttribute('aria-hidden','false'); $('drawer').focus({preventScroll:true}); }
   function closeD(){ openId = null; $('drawer').classList.remove('in'); $('dBg').classList.remove('in'); $('drawer').setAttribute('aria-hidden','true'); setTimeout(() => { if(!openId) $('dBg').hidden = true; }, 300); }
+  /* ---------- 主管綁定碼（只有數位發展部）：主管、數位發展部綁 LINE 要輸入；一人一組六位數，當面交給本人，綁上就作廢 ---------- */
+  const CODES_ID = '@codes';
+  let CODES = null;
+  function drawCodes(){
+    const rows = (CODES || []).map(c => '<div style="display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--line)">' +
+      '<div style="flex:1;min-width:0"><b>' + esc(c.name) + '</b><div style="font-size:12px;color:var(--muted)">已綁 ' + c.bound + '／' + c.max + ' 支 LINE' + (c.code ? '・到 ' + esc(c.until) + ' 前有效' : '') + '</div></div>' +
+      (c.code ? '<b class="mono" style="font-size:20px;letter-spacing:.12em">' + esc(c.code) + '</b>' : '') +
+      (c.bound >= c.max ? '<span style="font-size:12px;color:var(--muted)">已綁滿</span>' : '<button type="button" class="sm' + (c.code ? ' ghost' : '') + '" data-code="' + esc(c.name) + '">' + (c.code ? '重新產生' : '產生') + '</button>') + '</div>').join('');
+    $('drawer').onclick = null;
+    $('drawer').innerHTML = '<div class="d-head"><span class="st plan">主管綁定碼</span><button type="button" class="sm ghost" id="dClose" aria-label="關閉">✕</button></div>' +
+      '<p class="note" style="margin:12px 0">主管、數位發展部綁 LINE 要輸入綁定碼。按「產生」後當面交給本人；用一次就作廢，30 天沒用也會過期。已經綁好的不用重綁。</p>' +
+      (CODES ? rows || '<p class="note">沒有需要綁定碼的人。</p>' : '<div class="loading">讀取中…</div>');
+    $('dClose').onclick = closeD;
+    $('drawer').querySelectorAll('[data-code]').forEach(b => b.onclick = async () => {
+      b.disabled = true; b.classList.add('loading');
+      try{ CODES = (await call({action:'bindCode', pin: store.get('dd-pin'), name: b.dataset.code})).items || []; }catch(err){ toast(err.message); }
+      if(openId === CODES_ID) drawCodes();
+    });
+    if(!CODES) call({action:'bindCodes', pin: store.get('dd-pin')}).then(j => { CODES = j.items || []; if(openId === CODES_ID) drawCodes(); }).catch(err => { toast(err.message); closeD(); });
+  }
+  const VIA = { line: 'LINE 卡片', liff: '手機網頁', pc: '電腦（LINE 登入）', pin: '後台 PIN', web: '電腦（沒驗身分）' };   // 紀錄的來源
   function drawD(){
+    if(openId === CODES_ID) return drawCodes();
     const i = ITEMS.find(x => x.id === openId); if(!i) return closeD();
     const s = i.summary || {}, p = i.plan || {}, sp = stepsOf(i), back = i.status === '退回';
     const pris = (CFG.priorities || []).map(x => x.name);
@@ -201,7 +224,7 @@
         : '<p class="note" style="margin:0 0 14px">只有數位發展部看得到附件。</p>') : '') +
       act +
       '<h4>申請內容</h4><dl class="d-fields">' + (i.fields || []).filter(f => f.value !== '' && f.value != null && !(Array.isArray(f.value) && !f.value.length)).map(f => '<div class="' + (f.long ? 'long' : '') + '"><dt>' + esc(f.label) + '</dt><dd>' + esc(Array.isArray(f.value) ? f.value.join('、') : f.value) + '</dd></div>').join('') + '</dl>' +
-      '<h4>紀錄</h4><ol class="tl">' + (i.log || []).slice().reverse().map(l => '<li><b>' + esc(l.by) + '</b> ' + esc(l.action) + '<time>' + esc(fmt(l.at)) + '</time>' + (l.note ? '<p>' + esc(l.note) + '</p>' : '') + '</li>').join('') + '</ol>' +
+      '<h4>紀錄</h4><ol class="tl">' + (i.log || []).slice().reverse().map(l => '<li><b>' + esc(l.by) + '</b> ' + esc(l.action) + (VIA[l.via] ? ' <small style="color:var(--muted)">' + VIA[l.via] + '</small>' : '') + '<time>' + esc(fmt(l.at)) + '</time>' + (l.note ? '<p>' + esc(l.note) + '</p>' : '') + '</li>').join('') + '</ol>' +
       '<div class="d-comment"><textarea id="cNote" rows="2" style="min-height:0" placeholder="留言（兩人都看得到）"></textarea><button type="button" data-op="comment">送出留言</button></div>';
     $('dClose').onclick = closeD;
     $('drawer').onclick = e => { const b = e.target.closest('[data-op]'); if(b) doOp(b, i); };
