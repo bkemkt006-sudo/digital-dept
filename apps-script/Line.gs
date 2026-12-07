@@ -6,7 +6,7 @@
  * 同仁：按圖文選單「綁定通知」綁定自己（後台用：傳「綁定 姓名或外號」也可以，聊天室不教）（每人最多 2 個 LINE，記在試算表「LINE綁定」分頁，刪列＝解除）；
  *       自己的申請每個狀態都通知，部門主管收部屬申請的核准、退回、結案。「查進度」看自己（和部屬）的申請。
  * 主管／數位發展部：不用 PIN，LINE 綁定的名字在 Code.gs 的 USERS 名單上，就能在 LINE 核准、退回、排程、改進度（電腦上的網頁管理頁仍用 PIN）。
- * 主管、數位發展部（guarded）綁 LINE 要輸入綁定碼（數位發展部在後台產生，一人一組、用一次）；電腦用 LINE 掃碼登入後記住那台電腦（「電腦登入」分頁）。
+ * 主管、數位發展部（guarded）綁 LINE 要輸入綁定碼（數位發展部在後台產生，一人一組、到期前可以重複用，一個人的幾支 LINE 都用同一組）；電腦用 LINE 掃碼登入後記住那台電腦（「電腦登入」分頁）。
  */
 const LINE_API = 'https://api.line.me/v2/bot/';
 const ACTIVE = ['已核准', '排程中', '進行中', '待驗收'];
@@ -519,7 +519,7 @@ function viewerOf(uid) { const who = nameOf(uid); return { who: who, me: who ? U
 function actorOf(v) { return v && (v.me || (v.who ? { name: v.who, role: 'reviewer' } : null)); }
 
 /* ---------- 個人綁定：試算表「LINE綁定」（姓名｜LINE ID｜LINE 名稱｜綁定時間），刪列＝解除 ---------- */
-const BIND_SHEET = 'LINE綁定', NICK_SHEET = '外號', MAX_DEVICES = 2;
+const BIND_SHEET = 'LINE綁定', NICK_SHEET = '外號', MAX_DEVICES = 3;
 function tab(name, head) {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   let sh = ss.getSheetByName(name);
@@ -651,16 +651,15 @@ function lineDisplayName(uid) {
     return r.getResponseCode() === 200 ? JSON.parse(r.getContentText()).displayName || '' : '';
   } catch (e) { return ''; }
 }
-/* 綁定：同一個 LINE 只能綁一個人；每人最多 MAX_DEVICES 個 LINE，滿了擋下。主管（guarded）要帶綁定碼，綁上就作廢 */
+/* 綁定：同一個 LINE 只能綁一個人；每人最多 MAX_DEVICES 個 LINE，滿了擋下。主管（guarded）要帶綁定碼；綁定碼到期前可以重複用（同一個人的幾支 LINE 用同一組），要作廢就在後台重新產生 */
 function bindPerson(uid, name, display, code) {
   const lock = LockService.getScriptLock(); lock.waitLock(20000);
   try {
     const rows = bindRows(), mine = rows.find(b => b.uid === uid);
     if (mine) { if (mine.name === name) return { already: true }; throw new Error('這個 LINE 已綁定「' + mine.name + '」，要換人請先傳「解除綁定」'); }
     if (rows.filter(b => b.name === name).length >= MAX_DEVICES) throw new Error('「' + name + '」已綁滿 ' + MAX_DEVICES + ' 個 LINE，請先在其中一個傳「解除綁定」，或請數位發展部刪除');
-    const used = guarded(name) ? checkCode(name, code) : 0;
+    if (guarded(name)) checkCode(name, code);
     bindTab().appendRow([name, uid, display || '', fmtTime(Date.now())]);
-    if (used) codeTab().deleteRow(used);
     if (bossMenu(name)) menuFor(uid, name);              // 主管換成有「待辦審核」的選單
     return { added: true };
   } finally { lock.releaseLock(); }
@@ -718,8 +717,8 @@ function bindCodeFor(name) {
   } finally { lock.releaseLock(); }
 }
 /* 在編輯器執行：把下面的名字改成要產生的人 */
-function bindCodeLog() { const name = '黃淑芬'; console.log(name + ' 的綁定碼：' + bindCodeFor(name) + '（' + CODE_DAYS + ' 天內有效，用一次就作廢）'); }
-/* 後台清單：每位要綁定碼的人已經綁了幾支 LINE、有沒有還沒用的綁定碼 */
+function bindCodeLog() { const name = '黃淑芬'; console.log(name + ' 的綁定碼：' + bindCodeFor(name) + '（' + CODE_DAYS + ' 天內有效，可以重複用）'); }
+/* 後台清單：每位要綁定碼的人已經綁了幾支 LINE、有沒有還沒過期的綁定碼 */
 function bindCodeList() {
   const names = USERS.map(u => u.name), add = n => { n = String(n || '').trim(); if (n && names.indexOf(n) < 0) names.push(n); };
   orgData().forEach(d => { Object.keys(d.bosses).forEach(k => add(d.bosses[k])); add(d.manager); });

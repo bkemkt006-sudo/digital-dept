@@ -157,7 +157,7 @@
   /* ---------- 明細抽屜 ---------- */
   function openD(id){ openId = id; drawD(); $('dBg').hidden = false; requestAnimationFrame(() => { $('dBg').classList.add('in'); $('drawer').classList.add('in'); }); $('drawer').setAttribute('aria-hidden','false'); $('drawer').focus({preventScroll:true}); }
   function closeD(){ openId = null; $('drawer').classList.remove('in'); $('dBg').classList.remove('in'); $('drawer').setAttribute('aria-hidden','true'); setTimeout(() => { if(!openId) $('dBg').hidden = true; }, 300); }
-  /* ---------- 主管綁定碼（只有數位發展部）：主管、數位發展部綁 LINE 要輸入；一人一組六位數，當面交給本人，綁上就作廢 ---------- */
+  /* ---------- 主管綁定碼（只有數位發展部）：主管、數位發展部綁 LINE 要輸入；一人一組六位數，當面交給本人，30 天內可以重複用 ---------- */
   const CODES_ID = '@codes';
   let CODES = null;
   function drawCodes(){
@@ -167,7 +167,7 @@
       (c.bound >= c.max ? '<span style="font-size:12px;color:var(--muted)">已綁滿</span>' : '<button type="button" class="sm' + (c.code ? ' ghost' : '') + '" data-code="' + esc(c.name) + '">' + (c.code ? '重新產生' : '產生') + '</button>') + '</div>').join('');
     $('drawer').onclick = null;
     $('drawer').innerHTML = '<div class="d-head"><span class="st plan">主管綁定碼</span><button type="button" class="sm ghost" id="dClose" aria-label="關閉">✕</button></div>' +
-      '<p class="note" style="margin:12px 0">主管、數位發展部綁 LINE 要輸入綁定碼。按「產生」後當面交給本人；用一次就作廢，30 天沒用也會過期。已經綁好的不用重綁。</p>' +
+      '<p class="note" style="margin:12px 0">主管、數位發展部綁 LINE 要輸入綁定碼。按「產生」後當面交給本人；30 天內有效，同一個人的幾支 LINE 都用這一組。要作廢就按「重新產生」。已經綁好的不用重綁。</p>' +
       (CODES ? rows || '<p class="note">沒有需要綁定碼的人。</p>' : '<div class="loading">讀取中…</div>');
     $('dClose').onclick = closeD;
     $('drawer').querySelectorAll('[data-code]').forEach(b => b.onclick = async () => {

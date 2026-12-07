@@ -115,7 +115,7 @@ window.liffReady = new Promise((ok, no) => { const s = document.createElement('s
       });
       if($('unbindB')) $('unbindB').onclick = e => run(e.target, '解除中…', async () => { await call({ action:'unbindLine' }); dropSess(); who.name = ''; who.role = ''; render(); toast('已解除綁定'); });
     }else if(codeFor){
-      // 主管、數位發展部：輸入數位發展部給的綁定碼（一人一組，用一次）
+      // 主管、數位發展部：輸入數位發展部給的綁定碼（一人一組，到期前可以重複用）
       $('box').innerHTML = '<p style="margin:0;color:var(--muted)">綁定</p>' +
         '<h3 class="d-title" style="margin:6px 0 4px">' + esc(codeFor) + '</h3>' +
         (where(codeFor) ? '<p style="margin:0 0 12px;color:var(--muted)">' + esc(where(codeFor)) + '</p>' : '') +

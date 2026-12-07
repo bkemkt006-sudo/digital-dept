@@ -527,8 +527,13 @@ sec('12. 主管身分（綁定碼、電腦掃碼登入、送單要本人、紀�
   r = t.post({ action: 'bindLine', idToken: B.tok, name: '高苗琳', code: ' ' + code.slice(0, 3) + ' ' + code.slice(3) });
   ok('綁定碼正確（中間有空白也行）：綁上、有審核權限', r.ok && r.role === 'reviewer' && binds().indexOf('高苗琳') >= 0, JSON.stringify(r));
   r = t.post({ action: 'bindCodes', pin: 'exec-pin-1' });
-  ok('綁上後綁定碼作廢：清單顯示已綁 1 支、沒有碼', codeOf(r.items, '高苗琳').bound === 1 && codeOf(r.items, '高苗琳').code === '');
-  ok('同一組綁定碼不能再給別支 LINE 用', t.post({ action: 'bindLine', idToken: X.tok, name: '高苗琳', code: code }).ok === false && binds().filter(n => n === '高苗琳').length === 1);
+  ok('綁上後綁定碼還在（到期前可以重複用）：清單顯示已綁 1 支、最多 3 支', codeOf(r.items, '高苗琳').bound === 1 && codeOf(r.items, '高苗琳').max === 3 && codeOf(r.items, '高苗琳').code === code);
+  { const B2 = t.user('高苗琳二號', '苗琳工作機'), r2 = t.post({ action: 'bindLine', idToken: B2.tok, name: '高苗琳', code: code });
+    ok('同一個人的第二支 LINE 用同一組綁定碼綁得上', r2.ok && binds().filter(n => n === '高苗琳').length === 2, JSON.stringify(r2));
+    ok('拿這組碼還是綁不了別人的名字', t.post({ action: 'bindLine', idToken: X.tok, name: '黃淑芬', code: code }).ok === false);
+    t.post({ action: 'bindCode', pin: 'exec-pin-1', name: '高苗琳' });
+    ok('重新產生後舊的那組作廢', t.post({ action: 'bindLine', idToken: X.tok, name: '高苗琳', code: code }).ok === false && binds().filter(n => n === '高苗琳').length === 2);
+    t.post({ action: 'unbindLine', idToken: B2.tok }); }
   ok('已經綁好的人重開綁定頁不用再輸入', t.post({ action: 'bindLine', idToken: B.tok, name: '高苗琳' }).already === true);
   { const c1 = codeOf(t.post({ action: 'bindCode', pin: 'exec-pin-1', name: '黃淑芬' }).items, '黃淑芬').code;
     const c2 = codeOf(t.post({ action: 'bindCode', pin: 'exec-pin-1', name: '黃淑芬' }).items, '黃淑芬').code;
