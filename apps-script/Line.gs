@@ -90,6 +90,7 @@ function lineValidate() {
     面談請確認: meetAskCard(asked),
     面談待確認卡: cardFor(asked, { who: rec.summary.name, me: null }),
     數位發展部待選面談卡: cardFor(planned, { who: ex.name, me: ex }),
+    直接結案確認卡: closeCard(planned),
     免面談卡: cardFor(Object.assign({}, planned, { meet: { skip: true, by: ex.name, was: '' } }), { who: ex.name, me: ex }),
     還沒綁定: bindNeeded(),
     面談約好通知: meetDoneCard(Object.assign({}, asked, { meet: { at: asked.meet.at, by: ex.name, ok: true } }), 'ok'),
@@ -130,7 +131,8 @@ function actionsFor(rec, v) {
   if (mine && live && m.at && m.at > now)                // 申請人：面談時間等他確認；確認過了、時間還沒到也能說要改
     return m.ok === false ? meetAskActs(rec) : [pb('面談要改時間', 'a=cno&id=' + id + '&at=' + m.at, id + ' 面談要改時間')];
   if (!me || me.role !== 'executor') return [];
-  if (st === '已核准') return [pb('排程', 'a=plan&id=' + id, '排程 ' + id)];
+  const close = pb('直接結案', 'a=close&id=' + id, id + ' 直接結案');   // 還沒到待驗收也能結案（先回確認卡）
+  if (st === '已核准') return [pb('排程', 'a=plan&id=' + id, '排程 ' + id), close];
   const acts = st === '排程中' ? [pb('開始進行', 'a=status&s=進行中&id=' + id, id + ' 進行中'), pb('重新排程', 'a=plan&id=' + id, '排程 ' + id)]
     : st === '進行中' ? [pb('待驗收', 'a=status&s=待驗收&id=' + id, id + ' 待驗收')]
     : st === '待驗收' ? [pb('結案', 'a=status&s=已結案&id=' + id, id + ' 結案')] : [];
@@ -139,6 +141,7 @@ function actionsFor(rec, v) {
     const skip = !m.skip && !(m.at && m.ok !== false) ? [pb('免面談', 'a=xskip&id=' + id, id + ' 免面談')] : [];   // 已經談過：不用約，直接通知申請人排程
     if (m.at || m.skip) acts.push.apply(acts, [b].concat(skip)); else acts.unshift.apply(acts, [b].concat(skip));
   }
+  if (st === '排程中' || st === '進行中') acts.push(close);
   return acts;
 }
 /* 申請人確認面談時間的兩顆按鈕（帶上時間：按到舊卡片不會確認到改過的時間） */
@@ -490,6 +493,18 @@ function rejectCard(id) {
     contents: { type: 'bubble', size: 'kilo', styles: { body: { backgroundColor: PAPER } },
       header: { type: 'box', layout: 'vertical', paddingAll: '0px', contents: [topBar('#EF4444'), headRow('#FEE2E2', '#B91C1C', '選擇退回原因', id)] },
       body: { type: 'box', layout: 'vertical', spacing: 'sm', paddingAll: '14px', contents: btns } } };
+}
+
+/* 直接結案的確認卡（數位發展部在已核准／排程中／進行中按「直接結案」）：按「確定結案」才結，帶著當時的狀態（狀態變了就當舊卡片） */
+function closeCard(rec) {
+  const s = rec.summary || {}, id = rec.id;
+  return { type: 'flex', altText: id + ' 直接結案？', sender: SENDER.schedule, contents: { type: 'bubble', size: 'kilo',
+    styles: { body: { backgroundColor: PAPER }, footer: { backgroundColor: PAPER } },
+    header: { type: 'box', layout: 'vertical', paddingAll: '0px', contents: [topBar('#16A34A'), headRow('#ECFDF3', '#166534', '直接結案？', id)] },
+    body: { type: 'box', layout: 'vertical', spacing: 'sm', paddingAll: '14px', contents: [
+      { type: 'box', layout: 'vertical', spacing: 'xs', backgroundColor: '#F0FDF4', cornerRadius: '8px', paddingAll: '10px', contents: [kv('需求', s.title || '（無標題）'), kv('申請', ((s.dept || '') + ' ' + callName(s.name)).trim()), kv('目前', rec.status)] },
+      { type: 'text', text: '結案會通知申請人和部門主管。不結案就不用按。', size: 'xs', color: '#374151', wrap: true }] },
+    footer: { type: 'box', layout: 'vertical', paddingAll: '10px', contents: [softBtn(pb('確定結案', 'a=closeok&id=' + id + '&from=' + rec.status, id + ' 確定結案'), '#16A34A', '#FFFFFF')] } } };
 }
 
 /* 操作回覆小卡（取代純文字）：kind＝ok／info／warn */
@@ -908,6 +923,18 @@ function onPostback(ev, uid) {
       const cur = loadRec(id).status, from = { 進行中: '排程中', 待驗收: '進行中', 已結案: '待驗收' }[q.s];
       if (from && cur !== from) return lineReply(ev.replyToken, staleCard(id, cur));
       return act(ev, uid, id, 'status', { status: q.s });
+    }
+    case 'close': {                                    // 數位發展部：還沒到待驗收就結案 → 先回確認卡
+      if (actor.role !== 'executor') throw new Error('只有數位發展部可以結案');
+      const rec = loadRec(id);
+      if (['已核准', '排程中', '進行中'].indexOf(rec.status) < 0) return lineReply(ev.replyToken, staleCard(id, rec.status));
+      return lineReply(ev.replyToken, closeCard(rec));
+    }
+    case 'closeok': {
+      if (actor.role !== 'executor') throw new Error('只有數位發展部可以結案');
+      const cur = loadRec(id).status;
+      if (['已核准', '排程中', '進行中'].indexOf(cur) < 0 || cur !== q.from) return lineReply(ev.replyToken, staleCard(id, cur));
+      return act(ev, uid, id, 'status', { status: '已結案' });
     }
     case 'xpick':                                      // 數位發展部選面談：日曆 → 點一天 → 時段
     case 'xday': {
