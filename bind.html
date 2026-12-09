@@ -179,26 +179,17 @@ window.liffReady = new Promise((ok, no) => { const s = document.createElement('s
     loaded();
   }
   function codeBox(){
-    $('box').innerHTML = '<div class="grid">' +
-      '<div class="fld full"><label class="lbl" for="bDept">部門</label><select id="bDept"><option value="">請選擇部門</option>' + (C.departments || []).map(d => '<option>' + esc(d.name) + '</option>').join('') + '</select></div>' +
-      '<div class="fld full"><label class="lbl" for="bName">姓名</label><select id="bName" disabled><option value="">請先選部門</option></select></div>' +
-      '<div class="fld full"><label class="lbl" for="bCode">綁定碼</label><input id="bCode" type="text" inputmode="numeric" autocomplete="off" maxlength="6" placeholder="六位數字"></div></div>' +
+    $('box').innerHTML = '<div class="grid"><div class="fld full"><label class="lbl" for="bCode">綁定碼</label><input id="bCode" type="text" inputmode="numeric" autocomplete="off" maxlength="6" placeholder="六位數字"></div></div>' +
       '<div class="err" id="bErr" hidden></div><div class="actions"><button type="button" class="primary" id="loginB">綁定</button><button type="button" class="ghost" id="backB">返回</button></div>';
-    $('bDept').onchange = () => {
-      const s = $('bName'), list = people($('bDept').value);
-      s.innerHTML = '<option value="">' + (list.length ? '請選擇姓名' : '請先選部門') + '</option>' +
-        list.map(p => '<option value="' + esc(p.name) + '"' + (p.title ? ' data-tag="' + esc(p.title) + '"' : '') + '>' + esc(p.name) + '</option>').join('');
-      s.disabled = !list.length;
-    };
     $('backB').onclick = loginBox;
+    setTimeout(() => $('bCode') && $('bCode').focus(), 50);
     const err = t => { $('bErr').hidden = !t; $('bErr').textContent = t || ''; };
     $('loginB').onclick = e => {
-      const name = $('bName').value, code = $('bCode').value.replace(/\D/g, '');
-      if(!name) return err('請選擇姓名');
+      const code = $('bCode').value.replace(/\D/g, '');
       if(code.length !== 6) return err('請輸入六位數字的綁定碼');
       err('');
       run(e.target, '綁定中…', async () => {
-        const j = await call({ action:'pcCode', name, code, ua: navigator.userAgent });
+        const j = await call({ action:'pcCode', code, ua: navigator.userAgent });   // 不帶名字：後端用綁定碼認出是誰
         try{ localStorage.setItem(SESS, JSON.stringify({ k: j.session, n: j.name, t: Date.now() + 36500 * 864e5 })); }catch(x){}
         if(wantBack()){ try{ sessionStorage.removeItem('dd-back'); }catch(x){} return location.replace('index.html'); }
         who = { name: j.name, guess: '', choices: [], role: j.role || '' }; render(); toast('這台電腦已記住你');

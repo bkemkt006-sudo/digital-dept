@@ -704,6 +704,17 @@ function checkCode(name, code) {
   cache.remove(k);
   return hit.row;
 }
+/* 只用綁定碼認人（電腦綁定頁只打數字，2026-12-09）：對到剛好一個人就回他的名字。
+   沒有名字可以鎖，所以錯誤次數全公司一起算：10 分鐘內錯 20 次先停 10 分鐘 */
+function codeOwner(code) {
+  const c = half(code).replace(/\s+/g, '');
+  if (!/^\d{6}$/.test(c)) { const e = new Error('請輸入六位數字的綁定碼'); e.needCode = true; throw e; }
+  const cache = CacheService.getScriptCache(), k = 'cfail:*', fails = +(cache.get(k) || 0);
+  if (fails >= 20) throw new Error('綁定碼錯太多次，請 10 分鐘後再試');
+  const hits = codeRows().filter(r => r.code === c && guarded(r.name));
+  if (hits.length !== 1) { cache.put(k, String(fails + 1), 600); const e = new Error('綁定碼不正確，請跟數位發展部確認'); e.needCode = true; throw e; }
+  return hits[0].name;
+}
 /* 產生某人的綁定碼（後台按鈕用；也可以在編輯器執行 bindCodeLog） */
 function bindCodeFor(name) {
   name = String(name || '').trim();
@@ -712,8 +723,11 @@ function bindCodeFor(name) {
   const lock = LockService.getScriptLock(); lock.waitLock(20000);
   try {
     const sh = codeTab(), now = Date.now();
-    codeRows().filter(r => r.name === name).reverse().forEach(r => sh.deleteRow(r.row));   // 蓋掉舊的
-    const code = String(100000 + parseInt(Utilities.getUuid().replace(/-/g, '').slice(0, 8), 16) % 900000);   // 六位數、不以 0 開頭（試算表不會吃掉開頭的 0）
+    const rows = codeRows(), used = rows.filter(r => r.name !== name).map(r => r.code);
+    rows.filter(r => r.name === name).reverse().forEach(r => sh.deleteRow(r.row));   // 蓋掉舊的
+    let code = '';
+    do code = String(100000 + parseInt(Utilities.getUuid().replace(/-/g, '').slice(0, 8), 16) % 900000);   // 六位數、不以 0 開頭（試算表不會吃掉開頭的 0）
+    while (used.indexOf(code) >= 0);                     // 不跟別人的重複（只打數字就能認出是誰）
     sh.appendRow([name, code, fmtTime(now), '不會過期']);
     return code;
   } finally { lock.releaseLock(); }
@@ -782,9 +796,12 @@ function sessionEnd(session) {
 function webBind(req) {
   if (req.action === 'pcLogout') return { ok: true, removed: sessionEnd(req.session) };   // 這台電腦登出（刪掉金鑰）
   if (req.action === 'pcCode') {                       // 電腦輸入綁定碼登入（主管）：對了發一把不會過期的金鑰
-    const name = String(req.name || '').trim();
-    if (!guarded(name)) throw new Error('「' + name + '」不用登入，直接選名字送單就可以');
-    checkCode(name, req.code);
+    let name = String(req.name || '').trim();
+    if (!name) name = codeOwner(req.code);               // 綁定頁只打數字：用綁定碼認出是誰
+    else {
+      if (!guarded(name)) throw new Error('「' + name + '」不用登入，直接選名字送單就可以');
+      checkCode(name, req.code);
+    }
     return { ok: true, name: name, role: roleOf(name), session: sessionNew('pin:' + name, name, req.ua, SESS_FOREVER) };
   }
   let id = req.action === 'whoami' ? lineIdentity(req.idToken) : { uid: lineIdTokenUser(req.idToken), display: null }, via = 'liff';

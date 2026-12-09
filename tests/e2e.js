@@ -616,7 +616,16 @@ sec('12. 主管身分（綁定碼、電腦掃碼登入、送單要本人、紀�
     { const cy = codeOf(t.post({ action: 'bindCode', pin: 'exec-pin-1', name: '黃沛瑜' }).items, '黃沛瑜').code, ry = t.post({ action: 'pcCode', name: '黃沛瑜', code: cy });
       ok('沒綁過手機的主管也能直接在電腦用綁定碼登入、送單', binds().indexOf('黃沛瑜') < 0 && ry.ok && t.post({ action: 'whoami', session: ry.session }).name === '黃沛瑜' &&
         sub({ session: ry.session }, { dept: '品牌行銷部', name: '黃沛瑜', manager: '葉士豪' }).ok === true, JSON.stringify(ry));
-      ok('之後再用同一組碼綁手機也可以', bindLine(t, t.user('沛瑜手機', '沛瑜'), '黃沛瑜').ok === true); } }
+      ok('之後再用同一組碼綁手機也可以', bindLine(t, t.user('沛瑜手機', '沛瑜'), '黃沛瑜').ok === true); }
+    { const cz = codeOf(t.post({ action: 'bindCode', pin: 'exec-pin-1', name: '林軒竹' }).items, '林軒竹').code, rz = t.post({ action: 'pcCode', code: cz });
+      ok('電腦綁定頁只打綁定碼：自動認出是林軒竹', rz.ok && rz.name === '林軒竹' && t.post({ action: 'whoami', session: rz.session }).name === '林軒竹', JSON.stringify(rz));
+      const all = t.state.sheets['綁定碼'].rows.slice(1).map(x => String(x[1]));
+      ok('每個人的綁定碼都不重複', all.length === new Set(all).size);
+      const bad = ['000000', '000001'].find(x => all.indexOf(x) < 0);
+      ok('只打錯的數字：認不出、不發金鑰', t.post({ action: 'pcCode', code: bad }).ok === false);
+      for (let i = 0; i < 20; i++) t.post({ action: 'pcCode', code: bad });
+      ok('只打數字錯 20 次：全部先停 10 分鐘', /太多次/.test(t.post({ action: 'pcCode', code: cz }).error || ''));
+      Object.keys(t.state.cache).forEach(k => { if (/^cfail:/.test(k)) delete t.state.cache[k]; }); } }
 
   // 電腦上審核、紀錄來源
   const tk =sub({ idToken: A.tok }, { dept: '影音設計部', name: '邱昱華', manager: '高苗琳' });
