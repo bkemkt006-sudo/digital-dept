@@ -97,7 +97,7 @@ window.liffReady = new Promise((ok, no) => { const s = document.createElement('s
   function render(){
     if(who.name){
       const pc = !inClient() && getSess();              // 電腦：這台已登入
-      $('box').innerHTML = '<div class="d-head"><span class="st done">' + (pc && !tok ? '已登入' : '已綁定') + '</span></div>' +
+      $('box').innerHTML = '<div class="d-head"><span class="st done">' + '已綁定' + '</span></div>' +
         '<h3 class="d-title" style="margin:10px 0 6px">' + esc(who.name) + '</h3>' +
         (pc && !tok ? '' : '<p style="margin:0 0 4px;color:var(--muted)">你的申請有進度會在 LINE 通知你。</p>') +
         (ROLE[who.role] ? '<p style="margin:0 0 4px;color:var(--accent);font-weight:500">' + ROLE[who.role] + '</p>' : '') +
@@ -169,35 +169,35 @@ window.liffReady = new Promise((ok, no) => { const s = document.createElement('s
     loaded();
   }
 
-  /* 電腦等一般瀏覽器：這台登入過就顯示是誰；沒有就選姓名＋輸入綁定碼（2026-12-09 起，不用先綁手機、不用掃 LINE），這台電腦一直記住 */
+  /* 電腦等一般瀏覽器：這台登入過就顯示是誰；沒有就用 LINE 登入，或按「我有綁定碼」選姓名＋輸入綁定碼（2026-12-09，不用先綁手機），這台電腦一直記住 */
   function loginBox(){
-    // 選到主管：輸入綁定碼登入這台電腦；選到同仁：用 LINE 登入（手機掃碼）綁定通知，跟以前一樣
+    // 跟以前一樣用 LINE 登入（手機掃碼）；主管多一顆「我有綁定碼」：選姓名＋輸入綁定碼就綁好這台電腦
+    $('box').innerHTML = '<p style="margin:0">在電腦上要先登入 LINE，才知道你是誰。用手機 LINE 掃碼，只要一次，這台電腦會記住。</p>' +
+      '<div class="actions"><button type="button" class="primary" id="lineB">用 LINE 登入</button><button type="button" class="ghost" id="haveCode">我有綁定碼</button></div>';
+    $('lineB').onclick = () => liff.login({ redirectUri: location.origin + location.pathname });
+    $('haveCode').onclick = codeBox;
+    loaded();
+  }
+  function codeBox(){
     $('box').innerHTML = '<div class="grid">' +
       '<div class="fld full"><label class="lbl" for="bDept">部門</label><select id="bDept"><option value="">請選擇部門</option>' + (C.departments || []).map(d => '<option>' + esc(d.name) + '</option>').join('') + '</select></div>' +
       '<div class="fld full"><label class="lbl" for="bName">姓名</label><select id="bName" disabled><option value="">請先選部門</option></select></div>' +
-      '<div class="fld full" id="codeF" hidden><label class="lbl" for="bCode">綁定碼</label><input id="bCode" type="text" inputmode="numeric" autocomplete="off" maxlength="6" placeholder="六位數字">' +
-      '<div class="hint">輸入數位發展部給你的綁定碼，只要一次，這台電腦會記住。</div></div>' +
-      '<div class="fld full" id="staffF" hidden><p style="margin:0;color:var(--muted)">同仁用電腦填單不用登入。要收 LINE 通知，用手機 LINE 點「綁定通知」，或按「用 LINE 登入」掃碼綁定。</p>' +
-      '<p style="margin:6px 0 0"><a href="#" id="haveCode">我有綁定碼</a></p></div></div>' +
-      '<div class="err" id="bErr" hidden></div><div class="actions"><button type="button" class="primary" id="loginB" hidden>登入</button><button type="button" class="primary" id="lineB" hidden>用 LINE 登入</button></div>';
-    const isBoss = n => (C.departments || []).some(d => d.manager === n || Object.values(d.bosses || {}).indexOf(n) >= 0);
-    const mode = m => { $('codeF').hidden = $('loginB').hidden = m !== 'code'; $('staffF').hidden = $('lineB').hidden = m !== 'staff'; };
+      '<div class="fld full"><label class="lbl" for="bCode">綁定碼</label><input id="bCode" type="text" inputmode="numeric" autocomplete="off" maxlength="6" placeholder="六位數字"></div></div>' +
+      '<div class="err" id="bErr" hidden></div><div class="actions"><button type="button" class="primary" id="loginB">綁定</button><button type="button" class="ghost" id="backB">返回</button></div>';
     $('bDept').onchange = () => {
       const s = $('bName'), list = people($('bDept').value);
       s.innerHTML = '<option value="">' + (list.length ? '請選擇姓名' : '請先選部門') + '</option>' +
         list.map(p => '<option value="' + esc(p.name) + '"' + (p.title ? ' data-tag="' + esc(p.title) + '"' : '') + '>' + esc(p.name) + '</option>').join('');
-      s.disabled = !list.length; mode('');
+      s.disabled = !list.length;
     };
-    $('bName').onchange = () => { const n = $('bName').value; mode(!n ? '' : isBoss(n) ? 'code' : 'staff'); };
-    $('haveCode').onclick = e => { e.preventDefault(); mode('code'); };
-    $('lineB').onclick = () => liff.login({ redirectUri: location.origin + location.pathname });
+    $('backB').onclick = loginBox;
     const err = t => { $('bErr').hidden = !t; $('bErr').textContent = t || ''; };
     $('loginB').onclick = e => {
       const name = $('bName').value, code = $('bCode').value.replace(/\D/g, '');
       if(!name) return err('請選擇姓名');
       if(code.length !== 6) return err('請輸入六位數字的綁定碼');
       err('');
-      run(e.target, '登入中…', async () => {
+      run(e.target, '綁定中…', async () => {
         const j = await call({ action:'pcCode', name, code, ua: navigator.userAgent });
         try{ localStorage.setItem(SESS, JSON.stringify({ k: j.session, n: j.name, t: Date.now() + 36500 * 864e5 })); }catch(x){}
         if(wantBack()){ try{ sessionStorage.removeItem('dd-back'); }catch(x){} return location.replace('index.html'); }
@@ -209,7 +209,6 @@ window.liffReady = new Promise((ok, no) => { const s = document.createElement('s
     loaded();
   }
   async function pcStart(){
-    document.title = '電腦綁定｜數位發展部'; const h = document.querySelector('.hero h1'); if(h) h.textContent = '電腦綁定';
     const s = getSess();
     if(s && !wantBack()){
       try{ const j = await call({ action:'whoami', session: s.k }); if(j.name){ who = { name: j.name, guess: '', choices: [], role: j.role || '' }; return render(); } }catch(e){}
