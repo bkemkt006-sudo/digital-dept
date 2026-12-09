@@ -97,11 +97,11 @@ window.liffReady = new Promise((ok, no) => { const s = document.createElement('s
   function render(){
     if(who.name){
       const pc = !inClient() && getSess();              // 電腦：這台已登入
-      $('box').innerHTML = '<div class="d-head"><span class="st done">已綁定</span></div>' +
+      $('box').innerHTML = '<div class="d-head"><span class="st done">' + (pc && !tok ? '已登入' : '已綁定') + '</span></div>' +
         '<h3 class="d-title" style="margin:10px 0 6px">' + esc(who.name) + '</h3>' +
-        '<p style="margin:0 0 4px;color:var(--muted)">你的申請有進度會在 LINE 通知你。</p>' +
+        (pc && !tok ? '' : '<p style="margin:0 0 4px;color:var(--muted)">你的申請有進度會在 LINE 通知你。</p>') +
         (ROLE[who.role] ? '<p style="margin:0 0 4px;color:var(--accent);font-weight:500">' + ROLE[who.role] + '</p>' : '') +
-        (pc ? '<p style="margin:0 0 4px;color:var(--muted)">這台電腦已登入，之後填申請單不用再掃碼。</p>' : '') +
+        (pc ? '<p style="margin:0 0 4px;color:var(--muted)">這台電腦已登入，之後填申請單不用再登入。</p>' : '') +
         '<div class="actions">' + (inClient() ? '<button type="button" class="primary" id="doneB">完成</button>' : '') +
         (pc ? '<button type="button" class="primary" id="formB">填申請單</button><button type="button" class="ghost" id="outB">登出這台電腦</button>' : '') +
         (tok ? '<button type="button" class="ghost" id="unbindB">解除綁定</button>' : '') + '</div>';
@@ -169,14 +169,38 @@ window.liffReady = new Promise((ok, no) => { const s = document.createElement('s
     loaded();
   }
 
-  /* 電腦等一般瀏覽器：這台登入過就顯示是誰；沒有就先用 LINE 登入（手機掃 QR 碼），登入完回到這頁 */
+  /* 電腦等一般瀏覽器：這台登入過就顯示是誰；沒有就選姓名＋輸入綁定碼（2026-12-09 起，不用先綁手機、不用掃 LINE），這台電腦一直記住 */
   function loginBox(){
-    $('box').innerHTML = '<p style="margin:0">在電腦上要先登入 LINE，才知道你是誰。用手機 LINE 掃碼，只要一次，這台電腦會記住。</p>' +
-      '<div class="actions"><button type="button" class="primary" id="loginB">用 LINE 登入</button></div>';
-    $('loginB').onclick = () => liff.login({ redirectUri: location.origin + location.pathname });
+    $('box').innerHTML = '<p style="margin:0 0 14px;color:var(--muted)">輸入數位發展部給你的綁定碼，只要一次，這台電腦會記住。同仁不用登入。</p><div class="grid">' +
+      '<div class="fld full"><label class="lbl" for="bDept">部門</label><select id="bDept"><option value="">請選擇部門</option>' + (C.departments || []).map(d => '<option>' + esc(d.name) + '</option>').join('') + '</select></div>' +
+      '<div class="fld full"><label class="lbl" for="bName">姓名</label><select id="bName" disabled><option value="">請先選部門</option></select></div>' +
+      '<div class="fld full"><label class="lbl" for="bCode">綁定碼</label><input id="bCode" type="text" inputmode="numeric" autocomplete="off" maxlength="6" placeholder="六位數字"></div></div>' +
+      '<div class="err" id="bErr" hidden></div><div class="actions"><button type="button" class="primary" id="loginB">登入</button></div>';
+    $('bDept').onchange = () => {
+      const s = $('bName'), list = people($('bDept').value);
+      s.innerHTML = '<option value="">' + (list.length ? '請選擇姓名' : '請先選部門') + '</option>' +
+        list.map(p => '<option value="' + esc(p.name) + '"' + (p.title ? ' data-tag="' + esc(p.title) + '"' : '') + '>' + esc(p.name) + '</option>').join('');
+      s.disabled = !list.length;
+    };
+    const err = t => { $('bErr').hidden = !t; $('bErr').textContent = t || ''; };
+    $('loginB').onclick = e => {
+      const name = $('bName').value, code = $('bCode').value.replace(/\D/g, '');
+      if(!name) return err('請選擇姓名');
+      if(code.length !== 6) return err('請輸入六位數字的綁定碼');
+      err('');
+      run(e.target, '登入中…', async () => {
+        const j = await call({ action:'pcCode', name, code, ua: navigator.userAgent });
+        try{ localStorage.setItem(SESS, JSON.stringify({ k: j.session, n: j.name, t: Date.now() + 36500 * 864e5 })); }catch(x){}
+        if(wantBack()){ try{ sessionStorage.removeItem('dd-back'); }catch(x){} return location.replace('index.html'); }
+        who = { name: j.name, guess: '', choices: [], role: j.role || '' }; render(); toast('這台電腦已記住你');
+      });
+    };
+    $('bCode').onkeydown = e => { if(e.key === 'Enter') $('loginB').click(); };
+    FX.enhanceAll && FX.enhanceAll(document);
     loaded();
   }
   async function pcStart(){
+    document.title = '主管電腦登入｜數位發展部'; const h = document.querySelector('.hero h1'); if(h) h.textContent = '主管電腦登入';
     const s = getSess();
     if(s && !wantBack()){
       try{ const j = await call({ action:'whoami', session: s.k }); if(j.name){ who = { name: j.name, guess: '', choices: [], role: j.role || '' }; return render(); } }catch(e){}

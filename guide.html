@@ -560,7 +560,7 @@
   const bar = n => '<div class="mk-bar">' + LABELS.map((_, k) => '<i' + (k <= n ? ' class="on"' : '') + '></i>').join('') + '</div>';
   const CODE = n => '<small>綁定碼</small><div class="mk-in code">' + n + '</div>';
   const pcLogin = (who, code) => [
-    { t: '選到自己', d: ['電腦打開' + link('index.html', '申請單') + '，選你的部門和名字。', '主管的名字會出現「輸入綁定碼」。'],
+    { t: '電腦登入', d: ['打開' + link('bind.html', '主管電腦登入') + '：<br>' + link('bind.html', U('bind.html')), '選部門、姓名，輸入綁定碼。直接在申請單選你的名字，也會出現同一格。'],
       m: PCW('…/digital-dept/', fld('申請人', who) + '<small>用「' + who + '」送單要輸入綁定碼</small>' + CODE(code).replace('<small>綁定碼</small>', '') + bt('登入')) },
     { t: '輸入綁定碼', d: ['輸入數位發展部給的六位數綁定碼，按「登入」；不用先綁手機。', '只要一次，這台電腦會一直記住，之後不用再輸入。'],
       m: PCW('…/digital-dept/', me('申請人', who) + '<small class="mk-ok">這台電腦已記住你</small>' + bt('送出申請')) },
