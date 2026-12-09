@@ -612,7 +612,11 @@ sec('12. 主管身分（綁定碼、電腦掃碼登入、送單要本人、紀�
     Object.keys(t.state.cache).forEach(k => { if (/^cfail:/.test(k)) delete t.state.cache[k]; });
     { const me = t.post({ action: 'bindCodes', pin: 'exec-pin-1' }).items.find(x => x.name === '劉怡伶') || {}, pc = (me.pcs || [])[0] || {};
       ok('後台面板：列出綁定碼登入的電腦、不寫到期、不露出金鑰', pc.pin === true && pc.until === '' && pc.ua === 'Chrome・Windows' && JSON.stringify(me).indexOf(pk) < 0, JSON.stringify(me.pcs)); }
-    ok('不是你？登出：金鑰失效', t.post({ action: 'pcLogout', session: pk }).removed === 1 && t.post({ action: 'whoami', session: pk }).ok === false); }
+    ok('不是你？登出：金鑰失效', t.post({ action: 'pcLogout', session: pk }).removed === 1 && t.post({ action: 'whoami', session: pk }).ok === false);
+    { const cy = codeOf(t.post({ action: 'bindCode', pin: 'exec-pin-1', name: '黃沛瑜' }).items, '黃沛瑜').code, ry = t.post({ action: 'pcCode', name: '黃沛瑜', code: cy });
+      ok('沒綁過手機的主管也能直接在電腦用綁定碼登入、送單', binds().indexOf('黃沛瑜') < 0 && ry.ok && t.post({ action: 'whoami', session: ry.session }).name === '黃沛瑜' &&
+        sub({ session: ry.session }, { dept: '品牌行銷部', name: '黃沛瑜', manager: '葉士豪' }).ok === true, JSON.stringify(ry));
+      ok('之後再用同一組碼綁手機也可以', bindLine(t, t.user('沛瑜手機', '沛瑜'), '黃沛瑜').ok === true); } }
 
   // 電腦上審核、紀錄來源
   const tk =sub({ idToken: A.tok }, { dept: '影音設計部', name: '邱昱華', manager: '高苗琳' });
